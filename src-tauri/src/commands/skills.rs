@@ -581,8 +581,12 @@ fn import_skill_zip(
                 .map_err(|e| AppError::Validation(format!("Lecture de l'archive ZIP: {e}")))?;
             let path = entry.enclosed_name()
                 .ok_or_else(|| AppError::Validation("Chemin dangereux détecté dans l'archive ZIP.".into()))?;
+            if !path.starts_with(&prefix) {
+                if entry.is_dir() && prefix.starts_with(&path) { continue; }
+                return Err(AppError::Validation("L'archive contient des fichiers hors du dossier du Skill.".into()));
+            }
             let relative = path.strip_prefix(&prefix)
-                .map_err(|_| AppError::Validation("L'archive contient des fichiers hors du dossier du Skill.".into()))?;
+                .map_err(|_| AppError::Validation("Chemin de Skill invalide dans l'archive ZIP.".into()))?;
 
             if relative.as_os_str().is_empty() {
                 if entry.is_dir() { continue; }
@@ -696,9 +700,11 @@ mod tests {
         use std::io::Write;
         use zip::write::SimpleFileOptions;
         let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        writer.start_file("demo/SKILL.md", SimpleFileOptions::default()).unwrap();
+        writer.add_directory("bundle/", SimpleFileOptions::default()).unwrap();
+        writer.add_directory("bundle/demo/", SimpleFileOptions::default()).unwrap();
+        writer.start_file("bundle/demo/SKILL.md", SimpleFileOptions::default()).unwrap();
         writer.write_all(b"---\nname: demo\n description: demo\nversion: 1.0.0\n---\nInstructions").unwrap();
-        writer.start_file("demo/references/guide.md", SimpleFileOptions::default()).unwrap();
+        writer.start_file("bundle/demo/references/guide.md", SimpleFileOptions::default()).unwrap();
         writer.write_all(b"Guide").unwrap();
         let archive = writer.finish().unwrap().into_inner();
         let temp = tempfile::tempdir().unwrap();
