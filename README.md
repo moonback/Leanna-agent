@@ -2,7 +2,7 @@
 
 **Leanna** est une application desktop local-first pour créer, exécuter et superviser des agents IA autonomes. Elle repose sur Tauri, React et Rust, avec OpenRouter comme passerelle vers les modèles.
 
-> **État du projet : phases 1 à 6 intégrées dans master.**
+> **État du projet : phases 1 à 6 intégrées dans master ; Phase 7 en cours sur `feat/phase-7-stabilization-release`.**
 > Le produit inclut le runtime d'agents, le moteur d'outils, les contrôles de sécurité, la mémoire locale, le suivi d'exécution et les paramètres. Voir la [roadmap](ROADMAP.md).
 
 ## Fonctionnalités
@@ -15,6 +15,15 @@
 - **Execution Monitor** : suivi des exécutions, étapes, appels IA et outils, durée, tokens, coûts et erreurs.
 - **Statistiques** : agrégats par agent, modèle et jour, avec filtres de dates.
 - **Paramètres** : thème, langue, notifications, politique réseau globale, permissions par défaut et sauvegardes SQLite.
+
+## Phase 7 — Stabilisation et préparation de release (en cours)
+
+- Internationalisation française/anglaise : dictionnaire partagé et traduction progressive de l'interface ; certains libellés de modules restent à couvrir.
+- Chargement différé des pages pour répartir le JavaScript en chunks par module.
+- CI corrigée pour valider `master` et la branche Phase 7.
+- Workflow de release Windows NSIS déclenché par tag `v*` ou lancement manuel ; vérifications frontend/Rust avant packaging.
+
+La Phase 7 n'est pas encore terminée et les workflows doivent être validés par CI avant toute publication.
 
 ## Stack technique
 
