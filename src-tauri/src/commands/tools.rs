@@ -17,11 +17,11 @@ pub struct AgentToolPermissions {
 }
 impl Default for AgentToolPermissions {fn default()->Self{Self{fs_read:false,fs_write:false,fs_create:false,fs_modify:false,fs_delete:false,execute_enabled:false,network_enabled:false,allowed_dirs:vec![],allowed_domains:vec![],allowed_methods:vec!["GET".into()],max_actions:50,max_iterations:10,timeout_secs:300,budget_usd:1.0,approval_mode:"manual".into()}}}
 
-fn ensure_tool_execution_enabled(enabled:bool)->AppResult<()>{
+pub(crate) fn ensure_tool_execution_enabled(enabled:bool)->AppResult<()>{
  if !enabled{return Err(AppError::Validation("Permission d'exécution des outils refusée.".into()))}
  Ok(())
 }
-fn authorize_file_write_operation(operation:&str,exists:bool,can_create:bool,can_modify:bool)->AppResult<()>{
+pub(crate) fn authorize_file_write_operation(operation:&str,exists:bool,can_create:bool,can_modify:bool)->AppResult<()>{
  match operation{
   "create" if exists=>Err(AppError::Validation("La création exige une destination inexistante.".into())),
   "create" if !can_create=>Err(AppError::Validation("Permission de création de fichiers refusée.".into())),
