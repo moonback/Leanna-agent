@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{ipc::Channel, State};
 use tokio_util::sync::CancellationToken;
-use crate::{audit::{self, Outcome}, core::error::{AppError, AppResult}, database::Database, openrouter::{OpenRouterClient, types::{ChatMessage, ChatRequest}}, security::secrets::{self, OPENROUTER_API_KEY}};
+use crate::{audit::{self, Outcome}, core::error::{AppError, AppResult}, database::Database, openrouter::types::{ChatMessage, ChatRequest}, security::secrets::{self, OPENROUTER_API_KEY}};
 
 #[derive(Clone)]
 struct Control { cancel: CancellationToken, paused: Arc<AtomicBool> }
