@@ -165,6 +165,8 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
     let result_text=serde_json::to_string(&result).unwrap_or_else(|_|"{\"error\":\"Résultat indisponible\"}".into());
     let tool_message=ChatMessage{role:"tool".into(),content:result_text.clone(),tool_calls:None,tool_call_id:Some(call.id.clone()),name:Some(call.function.name.clone())};
     sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content,tool_call_id) VALUES(?,?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind((messages.len()) as i64).bind("tool").bind(&result_text).bind(&call.id).execute(&db.pool).await?;
+    sqlx::query("INSERT INTO memory_entries(id,agent_id,kind,key,content,run_id) VALUES(?,?, 'conversation',NULL,?,?)")
+     .bind(uuid::Uuid::new_v4().to_string()).bind(&agent_id).bind(&result_text).bind(&run).execute(&db.pool).await?;
     messages.push(tool_message);
    }
    if step==a.max_iterations {final_status="failed".into();failure=Some("Nombre maximal d'itérations atteint après un appel d'outil.".into());break}
