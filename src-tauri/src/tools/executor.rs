@@ -88,6 +88,36 @@ fn file_writer(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let content=args["content"].as_str().unwrap_or_default();if content.len()>1_048_576{return Err(AppError::Validation("Contenu trop volumineux.".into()))}
     fs::write(&path,content)?;Ok(json!({"written":true,"bytes":content.len()}))
 }
+pub fn explorer_list(raw:&str,roots:&[String])->AppResult<Value>{
+    let path=safe_target(raw,roots,false)?;
+    if !path.is_dir(){return Err(AppError::Validation("La cible n'est pas un dossier.".into()))}
+    let mut entries=Vec::new();
+    for item in fs::read_dir(&path)?.take(200){
+        let entry=item?;let child=entry.path();let meta=fs::symlink_metadata(&child)?;
+        let mut blocked=meta.file_type().is_symlink();
+        #[cfg(windows)] {use std::os::windows::fs::MetadataExt;blocked|=(meta.file_attributes()&0x400)!=0;}
+        if blocked {continue}
+        let name=entry.file_name().to_string_lossy().to_string();
+        entries.push(json!({"name":name,"kind":if meta.is_dir(){"directory"}else if meta.is_file(){"file"}else{"other"},"size":if meta.is_file(){meta.len()}else{0}}));
+    }
+    entries.sort_by(|a,b|{
+        let ad=a["kind"]=="directory";let bd=b["kind"]=="directory";
+        bd.cmp(&ad).then_with(||a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase()))
+    });
+    Ok(json!({"path":path.to_string_lossy(),"entries":entries,"truncated":fs::read_dir(&path)?.count()>200}))
+}
+pub fn explorer_preview(raw:&str,roots:&[String])->AppResult<Value>{
+    let path=safe_target(raw,roots,false)?;
+    if !path.is_file(){return Err(AppError::Validation("La cible n'est pas un fichier.".into()))}
+    let ext=path.extension().and_then(|v|v.to_str()).unwrap_or("").to_ascii_lowercase();
+    let supported=["txt","md","markdown","json","toml","yaml","yml","xml","csv","log","rs","ts","tsx","js","jsx","css","html","py","sql","sh","ps1","c","cpp","h","hpp","java","go","kt","swift","vue","svelte","ini","conf","env.example"];
+    if !supported.contains(&ext.as_str()){return Err(AppError::Validation("Aperçu indisponible pour ce type de fichier.".into()))}
+    let meta=fs::metadata(&path)?;
+    if meta.len()>262_144{return Err(AppError::Validation("Fichier trop volumineux pour l'aperçu (256 Kio max).".into()))}
+    let bytes=fs::read(&path)?;
+    let content=String::from_utf8(bytes).map_err(|_|AppError::Validation("Le fichier n'est pas un texte UTF-8.".into()))?;
+    Ok(json!({"name":path.file_name().unwrap_or_default().to_string_lossy(),"content":content,"size":meta.len(),"extension":ext}))
+}
 fn directory_listing(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let path=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,false)?;
     if !path.is_dir(){return Err(AppError::Validation("La cible n'est pas un dossier.".into()))}
