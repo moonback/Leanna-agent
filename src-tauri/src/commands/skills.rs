@@ -1151,6 +1151,26 @@ mod tests {
     }
 
     #[test]
+    fn imports_openai_skill_zip_and_keeps_openai_metadata() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        writer.add_directory("bundle/", SimpleFileOptions::default()).unwrap();
+        writer.add_directory("bundle/demo/", SimpleFileOptions::default()).unwrap();
+        writer.start_file("bundle/demo/SKILL.md", SimpleFileOptions::default()).unwrap();
+        writer.write_all(b"---\nname: demo\ndescription: A demo skill\n---\nInstructions").unwrap();
+        writer.add_directory("bundle/demo/agents/", SimpleFileOptions::default()).unwrap();
+        writer.start_file("bundle/demo/agents/openai.yaml", SimpleFileOptions::default()).unwrap();
+        writer.write_all(b"interface:\n  display_name: Demo\n").unwrap();
+        let archive = writer.finish().unwrap().into_inner();
+        let temp = tempfile::tempdir().unwrap();
+        let skill = import_skill_zip(&archive, temp.path(), &HashMap::new(), &HashMap::new()).unwrap();
+        assert_eq!(skill.source_format, "openai");
+        assert!(skill.resources.contains(&"agents/openai.yaml".to_string()));
+        assert!(temp.path().join("demo/agents/openai.yaml").is_file());
+    }
+
+    #[test]
     fn rejects_zip_path_traversal() {
         use std::io::Write;
         use zip::write::SimpleFileOptions;
