@@ -325,12 +325,28 @@ pub async fn openrouter_chat(
     state: State<'_, OpenRouterState>,
     db: State<'_, Database>,
 ) -> AppResult<ChatResult> {
+    let key = api_key()?;
+    openrouter_chat_runtime(request_id, model, messages, temperature, max_tokens, on_event, state.inner(), db.inner(), key).await
+}
+
+/// Shared command lifecycle with an injected credential for deterministic SQLite/provider tests.
+async fn openrouter_chat_runtime(
+    request_id: String,
+    model: String,
+    messages: Vec<ChatMessage>,
+    temperature: Option<f32>,
+    max_tokens: Option<u32>,
+    on_event: Channel<ChatStreamEvent>,
+    state: &OpenRouterState,
+    db: &Database,
+    key: String,
+) -> AppResult<ChatResult> {
     if request_id.is_empty() || request_id.len() > 64 {
         return Err(AppError::Validation("request_id invalide".into()));
     }
     let model = validate_model_id(&model)?.to_string();
     validate_chat(&messages, temperature, max_tokens)?;
-    let key = api_key()?;
+
 
     let token = CancellationToken::new();
     let req = ChatRequest { model: &model, messages: &messages, temperature, max_tokens, stream: true, tools: None, tool_choice: None };
