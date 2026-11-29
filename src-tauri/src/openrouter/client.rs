@@ -133,6 +133,9 @@ impl OpenRouterClient {
 /// Applies one SSE `data` payload. Returns `true` on `[DONE]`.
 pub fn apply_event(data: &str, out: &mut ChatOutcome, on_delta: &mut impl FnMut(&str)) -> AppResult<bool> {
     if data.trim() == "[DONE]" {
+        if out.tool_calls.iter().any(|c|c.id.is_empty()||c.function.name.is_empty()||c.kind!="function") {
+            return Err(AppError::provider(Kind::InvalidResponse, "Appel d'outil incomplet ou invalide."));
+        }
         return Ok(true);
     }
     let chunk: ChatChunk = serde_json::from_str(data).map_err(|e| {
@@ -172,7 +175,6 @@ pub fn apply_event(data: &str, out: &mut ChatOutcome, on_delta: &mut impl FnMut(
         }
         if choice.finish_reason.is_some() { out.finish_reason = choice.finish_reason; }
     }
-    out.tool_calls.retain(|call| !call.id.is_empty() || !call.function.name.is_empty());
     if chunk.usage.is_some() {
         out.usage = chunk.usage;
     }
