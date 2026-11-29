@@ -74,13 +74,13 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
+      <div className="page-heading"><div className="space-y-1">
         <h2 className="text-xl font-semibold tracking-tight">{t("Vue d'ensemble")}</h2>
         <p className="text-sm text-muted-foreground">
           {t("État du runtime local, activité des agents et consommation OpenRouter.")}{" "}
           {t("Actualisation automatique toutes les 5 secondes.")}
         </p>
-      </div>
+      </div></div>
 
       {status.isError && <ErrorState error={status.error} onRetry={() => void status.refetch()} />}
       {usage.isError && <ErrorState title="Consommation indisponible" error={usage.error} onRetry={() => void usage.refetch()} />}

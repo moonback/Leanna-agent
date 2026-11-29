@@ -7,6 +7,7 @@ import {toast} from "sonner";
 import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
 import {Card} from "@/components/ui/card";
+import {Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import {Textarea} from "@/components/ui/textarea";
@@ -47,7 +48,7 @@ export function MemoryPage(){
  const counts=useMemo(()=>({total:memories.data?.length??0,persistent:memories.data?.filter(x=>x.kind==="persistent").length??0}),[memories.data]);
  const save=()=>{if(!draft)return;const value={...draft,key:draft.key?.trim()||null,runId:draft.runId?.trim()||null};if(editing)update.mutate({id:editing.id,input:value});else create.mutate(value);};
  return <div className="space-y-5">
-  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{t("Mémoire locale")}</h2><p className="text-sm text-muted-foreground">{t("Chaque mémoire est isolée par agent. Recherche textuelle locale, sans index vectoriel.")}</p></div><Button onClick={()=>{setEditing(null);setDraft(blank());}} disabled={!activeAgent}><Plus/> {t("Ajouter une mémoire")}</Button></div>
+  <div className="page-heading"><div><h2 className="text-xl font-semibold">{t("Mémoire locale")}</h2><p className="text-sm text-muted-foreground">{t("Chaque mémoire est isolée par agent. Recherche textuelle locale, sans index vectoriel.")}</p></div><Button onClick={()=>{setEditing(null);setDraft(blank());}} disabled={!activeAgent}><Plus/> {t("Ajouter une mémoire")}</Button></div>
   {agentList.isError&&<p className="text-sm text-destructive">Impossible de charger les agents : {String(agentList.error)}</p>}
   <Card className="flex flex-wrap items-end gap-3 p-4">
    <div className="min-w-52 flex-1 space-y-1"><Label>{t("Agent")}</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={activeAgent} onChange={e=>{setAgentId(e.target.value);setDraft(null);setEditing(null);}}>{(agentList.data??[]).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
@@ -55,11 +56,10 @@ export function MemoryPage(){
    <div className="min-w-52 flex-[2] space-y-1"><Label>{t("Rechercher")}</Label><div className="relative"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground"/><Input className="pl-9" placeholder={t("Texte ou clé…")} value={query} onChange={e=>setQuery(e.target.value)}/></div></div>
    <div className="text-xs text-muted-foreground">{counts.total} résultat(s) · {counts.persistent} persistante(s)</div>
   </Card>
-  {draft&&<Card className="space-y-3 p-4"><div className="flex items-center justify-between"><h3 className="font-semibold">{editing?"Modifier la mémoire":"Nouvelle mémoire"}</h3><Button size="sm" variant="ghost" onClick={()=>{setDraft(null);setEditing(null);}}>Fermer</Button></div>
+  <Dialog open={!!draft} onOpenChange={open=>{if(!open){setDraft(null);setEditing(null);}}}><DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>{editing?"Modifier la mémoire":"Nouvelle mémoire"}</DialogTitle><DialogDescription>Cette entrée sera conservée localement et associée à l’agent sélectionné.</DialogDescription></DialogHeader>{draft&&<div className="space-y-4">
    <div className="grid gap-3 md:grid-cols-2"><div className="space-y-1"><Label>{t("Type")}</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value as MemoryKind})}>{kinds.map(k=><option key={k.value} value={k.value}>{k.label}</option>)}</select></div><div className="space-y-1"><Label>{t("Clé (facultative)")}</Label><Input value={draft.key??""} onChange={e=>setDraft({...draft,key:e.target.value})} placeholder="ex. préférences_projet"/></div></div>
-   <div className="space-y-1"><Label>{t("Contenu")}</Label><Textarea rows={5} value={draft.content} onChange={e=>setDraft({...draft,content:e.target.value})} placeholder={t("Informations à conserver pour cet agent…")}/></div>
-   <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>{setDraft(null);setEditing(null);}}>Annuler</Button><Button onClick={save} disabled={!draft.content.trim()||create.isPending||update.isPending}>Enregistrer</Button></div>
-  </Card>}
+   <div className="space-y-1"><Label>{t("Contenu")}</Label><Textarea rows={6} value={draft.content} onChange={e=>setDraft({...draft,content:e.target.value})} placeholder={t("Informations à conserver pour cet agent…")}/></div>
+  </div>}<DialogFooter><Button variant="outline" onClick={()=>{setDraft(null);setEditing(null);}}>Annuler</Button><Button onClick={save} disabled={!draft?.content.trim()||create.isPending||update.isPending}>Enregistrer</Button></DialogFooter></DialogContent></Dialog>
   {memories.isError&&<p className="text-sm text-destructive">Impossible de charger la mémoire : {String(memories.error)}</p>}
   <div className="space-y-3">{(memories.data??[]).map(entry=><Card key={entry.id} id={selectedMemoryId===entry.id?"global-search-selected":undefined} className={`gap-3 p-4 ${selectedMemoryId===entry.id?"ring-2 ring-primary":""}`}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Badge variant="secondary">{kinds.find(k=>k.value===entry.kind)?.label??entry.kind}</Badge>{entry.key&&<span className="font-mono text-xs text-muted-foreground">{entry.key}</span>}</div><div className="flex gap-1"><Button size="icon-sm" variant="ghost" aria-label="Modifier" onClick={()=>startEdit(entry)}><Pencil/></Button><Button size="icon-sm" variant="ghost" aria-label="Supprimer" onClick={()=>{if(confirm(t("Supprimer définitivement cette mémoire ?")))remove.mutate(entry.id);}}><Trash2/></Button></div></div><p className="whitespace-pre-wrap break-words text-sm">{entry.content}</p><p className="text-[11px] text-muted-foreground">Modifiée le {new Date(entry.updatedAt).toLocaleString()}</p></Card>)}</div>
   {activeAgent&&memories.data?.length===0&&<Card className="p-8 text-center text-sm text-muted-foreground">{t("Aucune mémoire pour cet agent.")}</Card>}
