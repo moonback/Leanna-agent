@@ -32,6 +32,7 @@ describe("chat message lifecycle", () => {
 
   it("classifies common provider errors and masks credential-like values", () => {
     expect(classifyChatError(new Error("HTTP 429 rate limit")).category).toBe("quota");
+    expect(classifyChatError({ code: "authentication", message: "provider request rejected" }).category).toBe("authentication");
     const error = classifyChatError(new Error("request failed sk-or-v1-abcdefghijklmnop"));
     expect(error.technicalMessage).not.toContain("sk-or-v1-abcdefghijklmnop");
   });
