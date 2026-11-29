@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Activity, Bot, MessageSquare, Plus, Send, Settings2, Square, Trash2 } from "lucide-react";
+import { Activity, ArrowUp, Bot, MessageSquare, Plus, Settings2, Sparkles, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useAgents } from "@/hooks/use-agents";
 import { useOpenRouterStatus } from "@/hooks/use-openrouter";
@@ -45,7 +44,6 @@ export function ChatWorkspace() {
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-100)));
-    // JSDOM does not implement scrollIntoView; keep the effect safe in tests and non-browser environments.
     if (typeof bottomRef.current?.scrollIntoView === "function") {
       bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
     }
@@ -151,99 +149,119 @@ export function ChatWorkspace() {
   };
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
-      <Card className="flex min-h-[620px] flex-col gap-0 overflow-hidden p-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
-          <div className="flex items-center gap-2">
-            <MessageSquare className="size-4 text-primary" />
-            <div>
-              <h3 className="font-semibold">Discussion</h3>
-              <p className="text-xs text-muted-foreground">Chat IA et lancement de missions</p>
-            </div>
+    <section className="mx-auto flex min-h-[min(760px,calc(100vh-11rem))] w-full max-w-5xl flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-1 pb-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            {selectedAgent ? <Bot className="size-5" /> : <Sparkles className="size-5" />}
           </div>
-          <div className="flex items-center gap-2">
-            <select aria-label="Assistant ou agent" className="h-9 max-w-[220px] rounded-md border bg-background px-3 text-sm" value={target} onChange={(event) => setTarget(event.target.value)} disabled={busy}>
-              <option value="leanna">Leanna · Chat OpenRouter</option>
-              {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-            </select>
-            <Button size="icon" variant="ghost" aria-label="Effacer la conversation" title="Effacer la conversation" onClick={clearHistory} disabled={!history.length || busy}><Trash2 /></Button>
+          <div className="min-w-0">
+            <h3 className="truncate text-sm font-semibold">{selectedAgent?.name ?? "Leanna"}</h3>
+            <p className="truncate text-xs text-muted-foreground">{selectedAgent ? "Agent · Mission personnalisée" : ai.data?.defaultModel ?? "Assistant IA"}</p>
           </div>
+          <Badge variant={selectedAgent ? "secondary" : ai.data?.configured && ai.data.defaultModel ? "outline" : "destructive"} className="hidden sm:inline-flex">
+            {selectedAgent ? "Agent" : ai.data?.configured && ai.data.defaultModel ? "En ligne" : "À configurer"}
+          </Badge>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          {!history.length ? (
-            <div className="flex min-h-[390px] flex-col items-center justify-center text-center">
-              <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary/10"><MessageSquare className="size-7 text-primary" /></div>
-              <h4 className="text-lg font-semibold">Que souhaitez-vous faire ?</h4>
-              <p className="mt-2 max-w-md text-sm text-muted-foreground">Discutez avec Leanna ou sélectionnez un agent pour lui confier directement une mission.</p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => setDraft("Aide-moi à organiser mon prochain projet.")}>Organiser un projet</Button>
-                <Button variant="outline" size="sm" onClick={() => setDraft("Analyse le code de mon projet et propose des améliorations.")}>Analyser un projet</Button>
-              </div>
-            </div>
-          ) : history.map((entry) => (
-            <div key={entry.id} className={entry.role === "user" ? "flex justify-end" : "flex justify-start"}>
-              <div className={entry.role === "user" ? "max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-3 text-primary-foreground" : "max-w-[90%] rounded-2xl rounded-bl-sm bg-muted px-4 py-3"}>
-                {entry.agentName && <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-primary"><Bot className="size-3.5" />{entry.agentName}</div>}
-                <p className="whitespace-pre-wrap break-words text-sm">{entry.content || (busy ? "…" : "Aucune réponse retournée.")}</p>
-                <p className="mt-2 text-[10px] opacity-60">{new Date(entry.createdAt).toLocaleTimeString()}</p>
-              </div>
-            </div>
-          ))}
-          <div ref={bottomRef} />
+        <div className="flex items-center gap-2">
+          <label className="sr-only" htmlFor="chat-target">Choisir un assistant</label>
+          <select id="chat-target" aria-label="Assistant ou agent" className="h-9 max-w-[210px] rounded-xl border border-border/70 bg-background px-3 text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" value={target} onChange={(event) => setTarget(event.target.value)} disabled={busy}>
+            <option value="leanna">Leanna · OpenRouter</option>
+            {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+          </select>
+          <Button asChild size="icon" variant="ghost" aria-label="Gérer les agents" title="Gérer les agents">
+            <Link to="/agents"><Bot /></Link>
+          </Button>
+          <Button asChild size="icon" variant="ghost" aria-label="Paramètres des modèles" title="Paramètres des modèles">
+            <Link to="/models"><Settings2 /></Link>
+          </Button>
+          <Button size="icon" variant="ghost" aria-label="Effacer la conversation" title="Nouvelle conversation" onClick={clearHistory} disabled={!history.length || busy}>
+            <Plus />
+          </Button>
         </div>
+      </header>
 
-        {selectedAgent && (
-          <div className="border-t bg-muted/30 px-5 py-3">
-            <div className="flex items-center gap-2 text-xs"><Bot className="size-3.5" /><span className="font-medium">{selectedAgent.name}</span><Badge variant="outline">{selectedAgent.modelId}</Badge></div>
-            <p className="mt-1 text-xs text-muted-foreground">Votre message sera envoyé comme mission à cet agent.</p>
-            {runStatus && <p className="mt-1 text-xs text-primary">{runStatus}</p>}
+      <div className="flex-1 overflow-y-auto px-1 py-7 sm:px-5">
+        {!history.length ? (
+          <div className="flex min-h-[430px] flex-col items-center justify-center pb-8 text-center">
+            <div className="mb-6 flex size-14 items-center justify-center rounded-2xl border border-primary/15 bg-primary/10 text-primary shadow-sm">
+              <Sparkles className="size-7" />
+            </div>
+            <h4 className="text-2xl font-semibold tracking-tight sm:text-3xl">Que souhaitez-vous faire ?</h4>
+            <p className="mt-3 max-w-lg text-sm leading-6 text-muted-foreground">
+              Posez une question, explorez une idée ou confiez une tâche à l’un de vos agents.
+            </p>
+            <div className="mt-8 grid w-full max-w-2xl gap-3 sm:grid-cols-2">
+              <button type="button" onClick={() => setDraft("Aide-moi à organiser mon prochain projet.")} className="group rounded-2xl border border-border/70 bg-card/60 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-accent/60">
+                <MessageSquare className="mb-3 size-4 text-primary" />
+                <span className="block text-sm font-medium">Organiser un projet</span>
+                <span className="mt-1 block text-xs leading-5 text-muted-foreground">Structurer les étapes et définir les priorités.</span>
+              </button>
+              <button type="button" onClick={() => setDraft("Analyse le code de mon projet et propose des améliorations.")} className="group rounded-2xl border border-border/70 bg-card/60 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-accent/60">
+                <Activity className="mb-3 size-4 text-primary" />
+                <span className="block text-sm font-medium">Analyser un projet</span>
+                <span className="mt-1 block text-xs leading-5 text-muted-foreground">Repérer les améliorations possibles dans le code.</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto flex max-w-3xl flex-col gap-8">
+            {history.map((entry) => (
+              <article key={entry.id} className={entry.role === "user" ? "flex justify-end" : "flex items-start gap-3 sm:gap-4"}>
+                {entry.role === "assistant" && (
+                  <div className="mt-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                    {entry.agentName ? <Bot className="size-4" /> : <Sparkles className="size-4" />}
+                  </div>
+                )}
+                <div className={entry.role === "user" ? "max-w-[88%] rounded-3xl rounded-br-lg bg-muted px-4 py-3 text-foreground sm:px-5" : "min-w-0 max-w-[calc(100%-2.75rem)] flex-1 pt-1"}>
+                  {entry.agentName && <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-primary"><Bot className="size-3.5" />{entry.agentName}</div>}
+                  <p className="whitespace-pre-wrap break-words text-[14px] leading-7 sm:text-[15px]">{entry.content || (busy ? " " : "Aucune réponse retournée.")}</p>
+                  {!entry.content && busy && entry.role === "assistant" && <span className="inline-block h-4 w-1.5 animate-pulse rounded-sm bg-primary/70" />}
+                  {entry.role === "assistant" && entry.content && <p className="mt-2 text-[10px] text-muted-foreground/70">{new Date(entry.createdAt).toLocaleTimeString()}</p>}
+                </div>
+              </article>
+            ))}
+            <div ref={bottomRef} />
           </div>
         )}
+      </div>
 
-        <div className="border-t p-4">
-          <div className="flex items-end gap-2">
-            <Textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={selectedAgent ? "Décrivez la mission à confier à l'agent…" : "Écrivez votre message à Leanna…"} className="max-h-40 min-h-12 resize-y" disabled={busy} />
-            {busy ? <Button onClick={() => void stop()} variant="destructive" size="icon" aria-label="Arrêter"><Square /></Button> : <Button onClick={() => void send()} size="icon" aria-label="Envoyer" disabled={!draft.trim()}><Send /></Button>}
+      <footer className="sticky bottom-0 z-10 bg-gradient-to-t from-background via-background/95 to-transparent px-0 pb-2 pt-5 sm:px-5">
+        {selectedAgent && (
+          <div className="mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Bot className="size-3.5 text-primary" />
+            <span>Mission envoyée à <strong className="font-medium text-foreground">{selectedAgent.name}</strong></span>
+            <Badge variant="outline" className="max-w-[180px] truncate">{selectedAgent.modelId}</Badge>
+            {runStatus && <span className="text-primary">{runStatus}</span>}
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">Entrée pour envoyer · Maj + Entrée pour un retour à la ligne</p>
-        </div>
-      </Card>
-
-      <aside className="space-y-4">
-        <Card className="gap-3 p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2"><Activity className="size-4 text-primary" /><h3 className="font-semibold">Agents en activité</h3></div>
-            <Badge variant={runningAgents.length ? "default" : "outline"}>{runningAgents.length}</Badge>
-          </div>
-          {runningAgents.length ? runningAgents.map((agent) => (
-            <div key={agent.id} className="rounded-lg border p-3">
-              <div className="flex items-center gap-2 text-sm font-medium"><span className="size-2 animate-pulse rounded-full bg-success" />{agent.name}</div>
-              <p className="mt-1 truncate text-xs text-muted-foreground">{agent.modelId}</p>
+        )}
+        <div className="mx-auto max-w-3xl rounded-[1.65rem] border border-border/80 bg-card shadow-[0_8px_35px_-18px_rgba(0,0,0,0.28)] transition-all focus-within:border-primary/35 focus-within:shadow-[0_10px_40px_-18px_rgba(0,0,0,0.35)]">
+          <Textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
+            placeholder={selectedAgent ? "Décrivez la mission à confier à l'agent…" : "Envoyer un message à Leanna…"}
+            className="min-h-14 max-h-48 resize-none border-0 bg-transparent px-5 pb-2 pt-4 text-sm leading-6 shadow-none ring-0 focus-visible:ring-0"
+            disabled={busy}
+          />
+          <div className="flex items-center justify-between gap-3 px-3 pb-3">
+            <div className="flex min-w-0 items-center gap-2 pl-2 text-[11px] text-muted-foreground">
+              <span className="hidden sm:inline">Entrée pour envoyer · Maj + Entrée pour une nouvelle ligne</span>
+              {runningAgents.length > 0 && <span className="inline-flex items-center gap-1.5"><span className="size-1.5 animate-pulse rounded-full bg-success" />{runningAgents.length} agent{runningAgents.length > 1 ? "s" : ""} actif{runningAgents.length > 1 ? "s" : ""}</span>}
             </div>
-          )) : <p className="text-sm text-muted-foreground">Aucun agent en cours d'exécution.</p>}
-          <Button asChild variant="outline" size="sm" className="w-full"><Link to="/agents"><Bot /> Gérer les agents</Link></Button>
-        </Card>
-
-        <Card className="gap-3 p-4">
-          <div className="flex items-center gap-2"><Settings2 className="size-4 text-primary" /><h3 className="font-semibold">Configuration IA</h3></div>
-          <div className="space-y-1 text-sm"><p className="text-xs text-muted-foreground">Fournisseur</p><p>OpenRouter</p></div>
-          <div className="space-y-1 text-sm"><p className="text-xs text-muted-foreground">Modèle par défaut</p><p className="break-all font-mono text-xs">{ai.data?.defaultModel ?? "Non défini"}</p></div>
-          <Badge variant={ai.data?.configured && ai.data.defaultModel ? "default" : "destructive"}>{ai.data?.configured && ai.data.defaultModel ? "Prêt" : "Configuration requise"}</Badge>
-          <Button asChild variant="outline" size="sm" className="w-full"><Link to="/models"><Plus /> Configurer OpenRouter</Link></Button>
-        </Card>
-
-        <Card className="gap-2 p-4">
-          <div className="flex items-center justify-between"><h3 className="font-semibold">Tous les agents</h3><Badge variant="outline">{agents.length}</Badge></div>
-          {agents.slice(0, 6).map((agent) => (
-            <button key={agent.id} type="button" onClick={() => setTarget(agent.id)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent">
-              <span className="flex min-w-0 items-center gap-2"><Bot className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{agent.name}</span></span>
-              <Badge variant={agent.status === "running" ? "default" : "outline"}>{agent.status === "running" ? "Actif" : agent.status}</Badge>
-            </button>
-          ))}
-          {!agents.length && <p className="text-xs text-muted-foreground">Créez votre premier agent pour le lancer depuis cette discussion.</p>}
-        </Card>
-      </aside>
-    </div>
+            {busy ? (
+              <Button onClick={() => void stop()} variant="destructive" size="icon" className="size-9 rounded-xl" aria-label="Arrêter la génération"><Square className="size-4" /></Button>
+            ) : (
+              <Button onClick={() => void send()} size="icon" className="size-9 rounded-xl" aria-label="Envoyer le message" disabled={!draft.trim()}><ArrowUp className="size-4" /></Button>
+            )}
+          </div>
+        </div>
+        <div className="mx-auto mt-2 flex max-w-3xl items-center justify-between px-2 text-[10px] text-muted-foreground/70">
+          <span>{selectedAgent ? "Votre message lancera une mission." : "Leanna peut faire des erreurs. Vérifiez les informations importantes."}</span>
+          <Link to="/agents" className="inline-flex items-center gap-1 transition-colors hover:text-foreground"><Activity className="size-3" />{runningAgents.length ? `${runningAgents.length} en cours` : "Agents"}</Link>
+        </div>
+      </footer>
+    </section>
   );
 }
