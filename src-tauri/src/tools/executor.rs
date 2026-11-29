@@ -1,0 +1,147 @@
+use std::{fs, net::{IpAddr, ToSocketAddrs}, path::{Component, Path, PathBuf}, time::Duration};
+use futures_util::StreamExt;
+use serde_json::{json, Map, Value};
+use crate::core::error::{AppError, AppResult};
+use super::{calculator, registry::{descriptor, ToolDescriptor}};
+
+#[derive(Clone, Debug)]
+pub struct ToolContext {
+    pub allowed_dirs: Vec<String>,
+    pub allowed_domains: Vec<String>,
+    pub allowed_methods: Vec<String>,
+}
+#[derive(Debug)]
+pub struct ToolExecutionResult { pub value: Value, pub duration_ms: u64 }
+
+fn schema_check(schema:&Value,value:&Value,path:&str)->AppResult<()> {
+    let kind=schema.get("type").and_then(Value::as_str).unwrap_or("object");
+    let valid=match kind {
+        "object"=>value.is_object(),"string"=>value.is_string(),"integer"=>value.as_i64().is_some(),
+        "number"=>value.as_f64().is_some_and(f64::is_finite),"boolean"=>value.is_boolean(),"array"=>value.is_array(),"null"=>value.is_null(),_=>false
+    };
+    if !valid{return Err(AppError::Validation(format!("Paramètre {path}: type {kind} attendu.")))}
+    if let Some(s)=value.as_str(){
+        if schema.get("minLength").and_then(Value::as_u64).is_some_and(|n|s.chars().count()<n as usize)||schema.get("maxLength").and_then(Value::as_u64).is_some_and(|n|s.chars().count()>n as usize){return Err(AppError::Validation(format!("Paramètre {path}: longueur hors limites.")))}
+        if let Some(items)=schema.get("enum").and_then(Value::as_array){if !items.iter().any(|v|v.as_str()==Some(s)){return Err(AppError::Validation(format!("Paramètre {path}: valeur non autorisée.")))}}
+    }
+    if let Some(n)=value.as_f64(){
+        if schema.get("minimum").and_then(Value::as_f64).is_some_and(|m|n<m)||schema.get("maximum").and_then(Value::as_f64).is_some_and(|m|n>m){return Err(AppError::Validation(format!("Paramètre {path}: valeur hors limites.")))}
+    }
+    if let Some(obj)=value.as_object(){
+        let props=schema.get("properties").and_then(Value::as_object).ok_or_else(||AppError::Validation("Schéma d'outil invalide.".into()))?;
+        if schema.get("additionalProperties")==Some(&Value::Bool(false)) && obj.keys().any(|k|!props.contains_key(k)){return Err(AppError::Validation("Paramètre inconnu.".into()))}
+        if let Some(required)=schema.get("required").and_then(Value::as_array){for k in required.iter().filter_map(Value::as_str){if !obj.contains_key(k){return Err(AppError::Validation(format!("Paramètre obligatoire manquant : {k}.")))}}}
+        for (k,v) in obj {if let Some(s)=props.get(k){schema_check(s,v,&format!("{path}.{k}"))?}}
+        if schema.get("maxProperties").and_then(Value::as_u64).is_some_and(|n|obj.len()>n as usize){return Err(AppError::Validation(format!("Paramètre {path}: trop de propriétés.")))}
+    }
+    Ok(())
+}
+pub fn validate_arguments(tool:&ToolDescriptor,args:&Value)->AppResult<()> {schema_check(&tool.parameters,args,"arguments")}
+
+fn reject_reparse(path:&Path)->AppResult<()> {
+    let mut current=PathBuf::new();
+    for component in path.components(){
+        current.push(component);
+        if current.as_os_str().is_empty(){continue}
+        if let Ok(meta)=fs::symlink_metadata(&current){
+            let mut bad=meta.file_type().is_symlink();
+            #[cfg(windows)] { use std::os::windows::fs::MetadataExt; bad |= (meta.file_attributes() & 0x400)!=0; }
+            if bad{return Err(AppError::Validation("Les liens symboliques et jonctions sont interdits.".into()))}
+        }
+    }
+    Ok(())
+}
+fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
+    let input=Path::new(raw);
+    if input.components().any(|c|matches!(c,Component::ParentDir|Component::Prefix(_))){return Err(AppError::Validation("Chemin interdit (.. ou préfixe de volume).".into()))}
+    if roots.is_empty(){return Err(AppError::Validation("Aucun dossier autorisé pour cet agent.".into()))}
+    for root in roots {
+        let root_path=fs::canonicalize(root).map_err(|_|AppError::Validation("Un dossier autorisé est introuvable.".into()))?;
+        reject_reparse(&root_path)?;
+        let candidate=if input.is_absolute(){input.to_path_buf()}else{root_path.join(input)};
+        let check=if for_write {
+            let parent=candidate.parent().ok_or_else(||AppError::Validation("Chemin de destination invalide.".into()))?;
+            fs::canonicalize(parent).map_err(|_|AppError::Validation("Le dossier parent n'existe pas.".into()))?
+        }else{fs::canonicalize(&candidate).map_err(|_|AppError::Validation("Fichier ou dossier introuvable.".into()))?};
+        reject_reparse(&check)?;
+        if !check.starts_with(&root_path){continue}
+        if for_write {
+            if candidate.exists(){reject_reparse(&candidate)?;if !candidate.is_file(){return Err(AppError::Validation("La destination doit être un fichier.".into()))}}
+            return Ok(candidate)
+        }
+        reject_reparse(&check)?;
+        return Ok(check)
+    }
+    Err(AppError::Validation("Chemin en dehors des dossiers autorisés.".into()))
+}
+fn file_reader(args:&Value,ctx:&ToolContext)->AppResult<Value>{
+    let path=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,false)?;
+    if !path.is_file(){return Err(AppError::Validation("La cible n'est pas un fichier.".into()))}
+    let meta=fs::metadata(&path)?;if meta.len()>1_048_576{return Err(AppError::Validation("Fichier trop volumineux (1 Mio max).".into()))}
+    let bytes=fs::read(path)?;let text=String::from_utf8(bytes).map_err(|_|AppError::Validation("Le fichier n'est pas du texte UTF-8.".into()))?;
+    Ok(json!({"content":text}))
+}
+fn file_writer(args:&Value,ctx:&ToolContext)->AppResult<Value>{
+    let path=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,true)?;
+    let content=args["content"].as_str().unwrap_or_default();if content.len()>1_048_576{return Err(AppError::Validation("Contenu trop volumineux.".into()))}
+    fs::write(&path,content)?;Ok(json!({"written":true,"bytes":content.len()}))
+}
+fn directory_listing(args:&Value,ctx:&ToolContext)->AppResult<Value>{
+    let path=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,false)?;
+    if !path.is_dir(){return Err(AppError::Validation("La cible n'est pas un dossier.".into()))}
+    let mut entries=Vec::new();
+    for entry in fs::read_dir(path)?.take(200){let e=entry?;let p=e.path();let meta=fs::symlink_metadata(&p)?;let mut blocked=meta.file_type().is_symlink();
+        #[cfg(windows)] {use std::os::windows::fs::MetadataExt;blocked|=(meta.file_attributes()&0x400)!=0;}
+        entries.push(json!({"name":e.file_name().to_string_lossy(),"kind":if blocked{"link"}else if meta.is_dir(){"directory"}else{"file"},"size":if meta.is_file(){meta.len()}else{0}}));
+    }
+    Ok(json!({"entries":entries}))
+}
+fn text_search(args:&Value,ctx:&ToolContext)->AppResult<Value>{
+    let root=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,false)?;
+    if !root.is_dir(){return Err(AppError::Validation("La cible n'est pas un dossier.".into()))}
+    let query=args["query"].as_str().unwrap_or_default();let max=args["max_results"].as_u64().unwrap_or(20).min(100) as usize;
+    let mut stack=vec![(root,0usize)];let mut matches=Vec::new();let mut scanned=0usize;
+    while let Some((dir,depth))=stack.pop(){if depth>8||matches.len()>=max||scanned>=1000{continue}
+        for item in fs::read_dir(dir)?{let e=item?;let p=e.path();let m=fs::symlink_metadata(&p)?;let mut link=m.file_type().is_symlink();
+            #[cfg(windows)] {use std::os::windows::fs::MetadataExt;link|=(m.file_attributes()&0x400)!=0;}
+            if link{continue} if m.is_dir(){stack.push((p,depth+1));continue} if !m.is_file()||m.len()>1_048_576{continue}
+            scanned+=1;if let Ok(s)=fs::read_to_string(&p){for (i,line) in s.lines().enumerate(){if line.contains(query){matches.push(json!({"path":p.to_string_lossy(),"line":i+1,"text":line.chars().take(500).collect::<String>()}));if matches.len()>=max{break}}}}
+        }
+    } Ok(json!({"matches":matches,"filesScanned":scanned}))
+}
+fn is_public(ip:IpAddr)->bool{match ip{
+    IpAddr::V4(v)=>!(v.is_private()||v.is_loopback()||v.is_link_local()||v.is_broadcast()||v.is_unspecified()||v.is_multicast()||v.octets()[0]==0||v.octets()[0]>=224||v.octets()[0]==100&& (64..=127).contains(&v.octets()[1])||v.octets()[0]==192&&v.octets()[1]==0&&v.octets()[2]==0),
+    IpAddr::V6(v)=>!(v.is_loopback()||v.is_unspecified()||v.is_multicast()||v.is_unicast_link_local()||(v.segments()[0]&0xfe00)==0xfc00||v.to_ipv4_mapped().is_some_and(|v4|!is_public(IpAddr::V4(v4))))
+}}
+async fn http_request(args:&Value,ctx:&ToolContext)->AppResult<Value>{
+    let url=reqwest::Url::parse(args["url"].as_str().unwrap_or_default()).map_err(|_|AppError::Validation("URL invalide.".into()))?;
+    if !matches!(url.scheme(),"http"|"https")||url.username()!=""||url.password().is_some(){return Err(AppError::Validation("Seules les URL HTTP(S) sans identifiants sont acceptées.".into()))}
+    let host=url.host_str().ok_or_else(||AppError::Validation("Hôte manquant.".into()))?.to_ascii_lowercase();
+    if host=="localhost"||host.ends_with(".localhost")||!ctx.allowed_domains.iter().any(|d|{let d=d.trim().trim_start_matches("*.").to_ascii_lowercase();host==d||host.ends_with(&format!(".{d}"))}){return Err(AppError::Validation("Domaine non autorisé pour cet agent.".into()))}
+    let method=args["method"].as_str().unwrap_or("GET").to_uppercase();
+    if !ctx.allowed_methods.iter().any(|m|m.eq_ignore_ascii_case(&method)){return Err(AppError::Validation("Méthode HTTP non autorisée.".into()))}
+    let port=url.port_or_known_default().ok_or_else(||AppError::Validation("Port invalide.".into()))?;
+    let addresses=tokio::task::spawn_blocking({let host=host.clone();move|| (host.as_str(),port).to_socket_addrs().map(|a|a.collect::<Vec<_>>())}).await.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?;
+    if addresses.is_empty()||addresses.iter().any(|a|!is_public(a.ip())){return Err(AppError::Validation("Adresse IP privée, locale ou réservée bloquée.".into()))}
+    let client=reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(5)).timeout(Duration::from_secs(15)).resolve_to_addrs(&host,&addresses).build().map_err(|_|AppError::Validation("Client HTTP indisponible.".into()))?;
+    let method=reqwest::Method::from_bytes(method.as_bytes()).map_err(|_|AppError::Validation("Méthode HTTP invalide.".into()))?;
+    let mut request=client.request(method,url);
+    if let Some(headers)=args["headers"].as_object(){for(k,v)in headers{if ["host","cookie","authorization","proxy-authorization","connection","transfer-encoding"].contains(&k.to_ascii_lowercase().as_str()){return Err(AppError::Validation("En-tête HTTP sensible interdit.".into()))}let value=v.as_str().ok_or_else(||AppError::Validation("Les en-têtes doivent être des chaînes.".into()))?;request=request.header(k,value);}}
+    if let Some(body)=args["body"].as_str(){request=request.body(body.to_string());}
+    let mut response=request.send().await.map_err(|_|AppError::Validation("La requête HTTP a échoué.".into()))?;
+    let status=response.status().as_u16();let mut bytes=Vec::new();
+    while let Some(chunk)=response.chunk().await.map_err(|_|AppError::Validation("Lecture de la réponse HTTP impossible.".into()))?{if bytes.len()+chunk.len()>1_048_576{return Err(AppError::Validation("Réponse HTTP trop volumineuse (1 Mio max).".into()))}bytes.extend_from_slice(&chunk);}
+    let body=String::from_utf8_lossy(&bytes).to_string();Ok(json!({"status":status,"body":body,"truncated":false}))
+}
+pub async fn execute_tool(id:&str,args:&Value,ctx:&ToolContext)->AppResult<ToolExecutionResult>{
+    let tool=descriptor(id).ok_or_else(||AppError::NotFound("Outil inconnu.".into()))?;validate_arguments(&tool,args)?;
+    let start=std::time::Instant::now();
+    let value=match id{
+      "file_reader"=>file_reader(args,ctx)?,"file_writer"=>file_writer(args,ctx)?,
+      "directory_listing"=>directory_listing(args,ctx)?,"text_search"=>text_search(args,ctx)?,
+      "calculator"=>json!({"result":calculator::calculate(args["expression"].as_str().unwrap_or_default())?}),
+      "date_time"=>json!({"utc":chrono::Utc::now().to_rfc3339(),"unixMs":chrono::Utc::now().timestamp_millis()}),
+      "http_request"=>http_request(args,ctx).await?,_=>return Err(AppError::NotFound("Outil inconnu.".into()))
+    };
+    Ok(ToolExecutionResult{value,duration_ms:start.elapsed().as_millis() as u64})
+}
