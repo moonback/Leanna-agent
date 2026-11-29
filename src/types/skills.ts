@@ -8,5 +8,6 @@ export type Skill = {
   version: string;
   category: string;
   dependencies: string[];
+  missingDependencies: string[];
   enabled: boolean;
 };
