@@ -36,6 +36,7 @@ describe("Leanna shell", () => {
       if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
       if (cmd === "get_usage_summary") return { requests: 2, promptTokens: 1000, completionTokens: 500, costUsd: 0.25 };
       if (cmd === "settings_get") return {};
+      if (cmd === "global_search") return [];
       if (cmd === "security_pending_approvals") return [];
       if (cmd === "database_backup_list") return [];
       throw new Error(`unexpected command ${cmd}`);
