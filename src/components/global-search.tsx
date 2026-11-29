@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 
 import { NAV_ITEMS } from "@/app/navigation";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/lib/i18n";
 
 /**
  * Global search. Phase 1 indexes the application sections; agents, runs and
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
  */
 export function GlobalSearch() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -20,9 +22,9 @@ export function GlobalSearch() {
     const q = query.trim().toLowerCase();
     if (!q) return NAV_ITEMS;
     return NAV_ITEMS.filter(
-      (i) => i.label.toLowerCase().includes(q) || i.description.toLowerCase().includes(q),
+      (i) => t(i.label).toLowerCase().includes(q) || t(i.description).toLowerCase().includes(q) || i.label.toLowerCase().includes(q) || i.description.toLowerCase().includes(q),
     );
-  }, [query]);
+  }, [query, t]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -49,10 +51,10 @@ export function GlobalSearch() {
         ref={inputRef}
         type="search"
         role="combobox"
-        aria-label="Recherche globale"
+        aria-label={t("Recherche globale")}
         aria-expanded={open}
         aria-controls="global-search-results"
-        placeholder="Rechercher…"
+        placeholder={t("Rechercher…")}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -87,7 +89,7 @@ export function GlobalSearch() {
           className="absolute top-10 z-50 w-full overflow-hidden rounded-lg border bg-popover p-1 shadow-xl"
         >
           {results.length === 0 && (
-            <li className="px-3 py-2 text-sm text-muted-foreground">Aucun résultat</li>
+            <li className="px-3 py-2 text-sm text-muted-foreground">{t("Aucun résultat")}</li>
           )}
           {results.map((item, i) => (
             <li
@@ -105,8 +107,8 @@ export function GlobalSearch() {
               )}
             >
               <item.icon className="size-4 text-muted-foreground" />
-              <span className="font-medium">{item.label}</span>
-              <span className="truncate text-xs text-muted-foreground">{item.description}</span>
+              <span className="font-medium">{t(item.label)}</span>
+              <span className="truncate text-xs text-muted-foreground">{t(item.description)}</span>
             </li>
           ))}
         </ul>
