@@ -51,11 +51,12 @@ pub async fn agents_create(input:AgentInput,db:State<'_,Database>)->AppResult<Ag
   if let Ok(v)=serde_json::from_str::<serde_json::Value>(&raw) {
    let read=v.get("fsRead").and_then(|x|x.as_bool()).unwrap_or(false);
    let write=v.get("fsWrite").and_then(|x|x.as_bool()).unwrap_or(false);
+   let execute=v.get("executeEnabled").and_then(|x|x.as_bool()).unwrap_or(false);
    let delete=v.get("fsDelete").and_then(|x|x.as_bool()).unwrap_or(false);
    let network=v.get("networkEnabled").and_then(|x|x.as_bool()).unwrap_or(false);
    let approval=v.get("approvalMode").and_then(|x|x.as_str()).filter(|x|["manual","auto","deny"].contains(x)).unwrap_or("manual");
-   sqlx::query("UPDATE agent_permissions SET fs_read=?,fs_write=?,fs_delete=?,network_enabled=?,approval_mode=? WHERE agent_id=?")
-    .bind(read as i64).bind(write as i64).bind(delete as i64).bind(network as i64).bind(approval).bind(&id).execute(&db.pool).await?;
+   sqlx::query("UPDATE agent_permissions SET fs_read=?,fs_write=0,fs_create=?,fs_modify=?,fs_delete=?,execute_enabled=?,network_enabled=?,approval_mode=? WHERE agent_id=?")
+    .bind(read as i64).bind(write as i64).bind(write as i64).bind(delete as i64).bind(execute as i64).bind(network as i64).bind(approval).bind(&id).execute(&db.pool).await?;
   }
  }
  audit::record(&db.pool,"agent.created",Outcome::Success,Some(&id),json!({})).await?; load(&db.pool,&id).await
