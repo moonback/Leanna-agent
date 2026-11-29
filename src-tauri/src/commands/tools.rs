@@ -82,7 +82,6 @@ pub async fn execute_agent_tool(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str
  result.map(|(v,_)|v)
 }
 async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,execution_id:&str,d:&ToolDescriptor,args:&Value)->AppResult<(Value,u64)>{
- use super::super::tools as _unused;
  crate::tools::executor::validate_arguments(d,args)?;
  let globally_enabled:Option<i64>=sqlx::query_scalar("SELECT enabled FROM tool_registry WHERE tool_id=?").bind(d.id).fetch_optional(pool).await?;
  if globally_enabled.unwrap_or(0)==0{return Err(AppError::Validation("Outil désactivé dans le registre central.".into()))}
