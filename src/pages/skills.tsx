@@ -16,14 +16,15 @@ export function SkillsPage(){
  const [busy,setBusy]=useState(false);
  const refresh=async()=>{setLoading(true);try{setItems(await skillsService.list())}catch(e){toast.error("Chargement des Skills impossible",{description:String(e)})}finally{setLoading(false)}};
  useEffect(()=>{void refresh()},[]);
- const pickFolder=async()=>{try{const path=await skillsService.selectFolder();if(path)setSource(path)}catch(e){toast.error("Sélection du dossier impossible",{description:String(e)})}};\n const importSkill=async()=>{if(!source.trim())return;setBusy(true);try{const skill=await skillsService.import(source.trim());toast.success(`Skill « ${skill.name} » importé`);setSource("");await refresh()}catch(e){toast.error("Import impossible",{description:String(e)})}finally{setBusy(false)}};
+ const pickFolder=async()=>{try{const path=await skillsService.selectFolder();if(path)setSource(path)}catch(e){toast.error("Sélection du dossier impossible",{description:String(e)})}};
+ const importSkill=async()=>{if(!source.trim())return;setBusy(true);try{const skill=await skillsService.import(source.trim());toast.success(`Skill « ${skill.name} » importé`);setSource("");await refresh()}catch(e){toast.error("Import impossible",{description:String(e)})}finally{setBusy(false)}};
  const remove=async(name:string)=>{if(!window.confirm(`Supprimer le Skill « ${name} » de la bibliothèque locale ?`))return;try{await skillsService.remove(name);toast.success("Skill supprimé");await refresh()}catch(e){toast.error("Suppression impossible",{description:String(e)})}};
  return <div className="space-y-6">
   <div className="page-heading"><div><h2 className="text-xl font-semibold">Skills</h2><p className="text-sm text-muted-foreground">Importer, consulter et supprimer les compétences spécialisées de Leanna.</p></div><Button variant="outline" size="sm" onClick={()=>void refresh()} disabled={loading}><RefreshCw/> Actualiser</Button></div>
   <Card className="space-y-3 p-4">
    <div className="flex items-center gap-2"><Download className="size-4"/><h3 className="font-semibold">Importer un Skill depuis un dossier</h3></div>
    <p className="text-sm text-muted-foreground">Sélectionnez le dossier d'un Skill contenant un fichier <code>SKILL.md</code>. Le dossier sera copié dans la bibliothèque locale de Leanna.</p>
-   <div className="space-y-1"><Label htmlFor="skill-source">Chemin du dossier</Label><Input id="skill-source" value={source} onChange={e=>setSource(e.target.value)} placeholder="C:\\Users\\vous\\skills\\mon-skill"/></div>
+   <div className="space-y-1"><Label htmlFor="skill-source">Dossier sélectionné</Label><div className="flex gap-2"><Input id="skill-source" value={source} onChange={e=>setSource(e.target.value)} placeholder="Sélectionnez un dossier contenant SKILL.md"/><Button type="button" variant="outline" onClick={()=>void pickFolder()}><FolderOpen/> Parcourir</Button></div></div>
    <div className="flex justify-end"><Button onClick={()=>void importSkill()} disabled={busy||!source.trim()}>{busy?"Import en cours…":"Importer le Skill"}</Button></div>
   </Card>
   <section className="space-y-3"><div className="flex items-center justify-between"><div><h3 className="font-semibold">Bibliothèque</h3><p className="text-xs text-muted-foreground">{items.length} compétence(s) détectée(s)</p></div></div>
