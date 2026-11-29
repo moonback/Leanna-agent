@@ -45,7 +45,10 @@ export function ChatWorkspace() {
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-100)));
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    // JSDOM does not implement scrollIntoView; keep the effect safe in tests and non-browser environments.
+    if (typeof bottomRef.current?.scrollIntoView === "function") {
+      bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
   }, [history]);
 
   const addEntry = (entry: ChatEntry) => setHistory((current) => [...current, entry].slice(-100));
