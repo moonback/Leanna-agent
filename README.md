@@ -1,90 +1,108 @@
 # Leanna
 
-Runtime desktop **local-first** pour agents IA autonomes, sous Windows 10/11.
-Principe : *l'IA propose, Leanna contrôle, le moteur de sécurité autorise, le runtime exécute.*
+**Leanna** est une application desktop local-first pour créer, exécuter et superviser des agents IA autonomes. Elle repose sur Tauri, React et Rust, avec OpenRouter comme passerelle vers les modèles.
 
-> État : **Phases 1 (Foundation) et 2 (OpenRouter) terminées.** Voir
-> [docs/phase-1-report.md](docs/phase-1-report.md) et [docs/phase-2-report.md](docs/phase-2-report.md).
-> Les modules Agents, Tools, Security, Activity et Memory affichent explicitement
-> la phase qui les livrera ; aucune donnée n'est simulée.
+> **État du projet : phases 1 à 6 intégrées dans master.**
+> Le produit inclut le runtime d'agents, le moteur d'outils, les contrôles de sécurité, la mémoire locale, le suivi d'exécution et les paramètres. Voir la [roadmap](ROADMAP.md).
+
+## Fonctionnalités
+
+- **Agents** : création et gestion des agents, configuration des modèles et exécution de missions.
+- **Runtime IA** : appels OpenRouter en streaming, gestion des tool calls, limites de temps/itérations/budget, reprise et arrêt des exécutions.
+- **Moteur d'outils** : registre central, validation des paramètres JSON Schema, permissions, niveaux de risque et délais d'expiration. Outils intégrés pour les fichiers, la recherche, le calcul, la date/heure et les requêtes HTTP contrôlées.
+- **Sécurité** : approbations manuelles persistées, autorisations ponctuelles liées aux paramètres, révocation, refus des opérations critiques et arrêt global coopératif.
+- **Mémoire locale** : mémoire de conversation, de mission et persistante par agent, avec recherche textuelle et opérations CRUD. Les données sont isolées par agent. La recherche vectorielle n'est pas encore implémentée.
+- **Execution Monitor** : suivi des exécutions, étapes, appels IA et outils, durée, tokens, coûts et erreurs.
+- **Statistiques** : agrégats par agent, modèle et jour, avec filtres de dates.
+- **Paramètres** : thème, langue, notifications, politique réseau globale, permissions par défaut et sauvegardes SQLite.
+
+## Stack technique
+
+- **Desktop** : Tauri 2
+- **Frontend** : React 19, TypeScript, Vite, Tailwind CSS 4
+- **Backend** : Rust
+- **Données** : SQLite via SQLx et migrations versionnées
+- **IA** : OpenRouter
+- **Tests frontend** : Vitest et React Testing Library
 
 ## Prérequis
 
-| Outil | Version testée |
-|---|---|
-| Windows | 10 22H2 (x64) |
-| Node.js | 24 |
-| pnpm | 10 |
-| Rust (toolchain MSVC) | 1.94 stable |
-| Visual Studio Build Tools | 2022, composant « C++ x64/x86 » |
-| WebView2 Runtime | préinstallé sur Windows 10/11 |
+- Windows 10/11 (environnement desktop ciblé)
+- Node.js et pnpm
+- Rust stable avec toolchain MSVC
+- Visual Studio Build Tools avec les outils C++ pour Windows
+- WebView2 Runtime
 
-## Commandes
+Les versions précises peuvent évoluer ; consulter les fichiers de configuration du dépôt pour les versions utilisées par le projet.
 
-```powershell
-pnpm install          # dépendances frontend + CLI Tauri
-pnpm tauri dev        # application desktop en mode développement
-pnpm test             # tests frontend (Vitest + React Testing Library)
-pnpm test:rust        # tests Rust (migrations, contraintes SQLite)
-pnpm typecheck        # vérification TypeScript stricte
-pnpm tauri build      # exécutable release + installateur NSIS
-```
+## Installation et développement
 
-L'installateur est produit dans `src-tauri/target/release/bundle/nsis/`.
-Il installe Leanna pour l'utilisateur courant, **sans droits administrateur**.
+~~~powershell
+pnpm install --frozen-lockfile
+pnpm tauri dev
+~~~
+
+## Vérifications
+
+~~~powershell
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm test:rust
+cargo check --manifest-path src-tauri/Cargo.toml
+~~~
+
+Pour lancer les tests Rust directement :
+
+~~~powershell
+cargo test --manifest-path src-tauri/Cargo.toml
+~~~
+
+## Build desktop
+
+~~~powershell
+pnpm tauri build
+~~~
+
+Les artefacts sont générés dans src-tauri/target/release/bundle/ selon les formats activés dans la configuration Tauri.
 
 ## Architecture
 
-```
-src/                      Frontend React (aucun accès direct aux fichiers, à la base ou aux secrets)
-  app/                    Providers, routeur (hash), table de navigation
-  components/ui/          Composants shadcn/ui (Radix + Tailwind v4)
-  components/             Composants partagés (états vides, erreurs, recherche globale)
-  layouts/                Layout principal : sidebar, header
-  pages/                  Pages ; les modules futurs utilisent PlannedPage
-  services/ipc.ts         Point d'entrée unique vers le backend (invoke + erreurs typées)
-  hooks/, types/, lib/    Requêtes TanStack Query, types miroirs du Rust, utilitaires
+~~~text
+src/
+  app/                 Providers, routage et navigation
+  components/          Composants UI partagés
+  pages/               Pages Agents, Tools, Security, Activity,
+                       Memory, Monitor, Statistics et Settings
+  services/            Accès frontend au backend via IPC Tauri
+  hooks/ types/ lib/   Hooks, contrats TypeScript et utilitaires
+
 src-tauri/
-  src/core/error.rs       AppError central, sérialisé en { code, message }, jamais de secret
-  src/database/           Pool SQLx, options SQLite (foreign_keys, WAL), migrations embarquées
-  src/openrouter/         Client HTTP (catalogue, /key, chat en streaming), décodeur SSE, types
-  src/security/secrets.rs Windows Credential Manager (clé OpenRouter)
-  src/audit/              Écriture du journal d'audit (jamais de secret)
-  src/commands/           Commandes Tauri exposées au frontend
-  migrations/             Migrations SQL versionnées (sqlx::migrate!)
-  capabilities/           Permissions Tauri minimales (core:default uniquement)
-  tauri.conf.json         Fenêtre, CSP stricte, bundle NSIS
-docs/                     Rapports de phase et documentation technique
-```
+  src/                 Commandes Tauri, runtime, services et sécurité Rust
+  migrations/          Migrations SQLite versionnées
+  capabilities/        Permissions Tauri
+  tauri.conf.json      Configuration desktop et build
 
-Les dossiers des modules futurs (`agents/`, `openrouter/`, `security/`, `sandbox/`…) sont créés
-dans la phase qui les implémente, pour ne pas laisser de code vide.
+docs/                  Rapports de phases et documentation technique
+~~~
 
-### Données
+Le frontend communique avec le backend via les commandes IPC Tauri. Les accès sensibles (base de données, secrets, réseau et exécution des outils) restent côté Rust.
 
-- Base : `%LOCALAPPDATA%\com.leanna.desktop\leanna.db` (profil local, non itinérant ; mode WAL).
-- Les clés étrangères sont activées sur chaque connexion (`PRAGMA foreign_keys = ON`).
-- Le schéma v1 contient les 12 tables de la spécification ; les permissions par défaut
-  refusent tout (lecture, écriture, réseau désactivés ; approbations manuelles).
-- **Aucun secret n'est stocké en base.** La clé OpenRouter est dans le Windows Credential
-  Manager (service `com.leanna.desktop`, compte `openrouter-api-key`). Elle n'est jamais
-  renvoyée au frontend.
+## Données et sécurité
 
-### OpenRouter
+- Les données applicatives sont stockées localement dans SQLite.
+- Les migrations sont versionnées ; une migration publiée ne doit pas être modifiée rétroactivement.
+- La clé OpenRouter est conservée dans le stockage sécurisé du système et ne doit pas être exposée au frontend ni enregistrée dans les logs.
+- Les outils sont soumis à des permissions, à une classification du risque et aux contrôles de sécurité avant exécution.
+- Les approbations ponctuelles sont liées à l'outil et à ses paramètres ; les opérations critiques sont refusées.
 
-Configurer la clé dans **Models**. Elle est vérifiée par `GET /key` avant d'être stockée.
-Le catalogue (`GET /models`) est mis en cache 10 min. Les conversations passent par
-`POST /chat/completions` en SSE, transmis au frontend via un `Channel` Tauri, et peuvent
-être annulées. Chaque appel est enregistré dans `usage_records` et `audit_logs`.
+## Documentation
 
-### Sécurité de la coque desktop
+- [Roadmap et état des phases](ROADMAP.md)
+- [Rapport Phase 1](docs/phase-1-report.md)
+- [Rapport Phase 2](docs/phase-2-report.md)
+- [Sécurité — Phase 5](docs/security-phase-5.md)
 
-- Capabilities Tauri réduites à `core:default` : aucun plugin fs, shell ou http côté frontend.
-- CSP stricte : scripts `self` uniquement, aucune connexion réseau depuis la WebView
-  (`connect-src` limité à l'IPC Tauri). Les appels à OpenRouter passeront par Rust.
-- Polices embarquées localement (aucun CDN).
+## Contribution
 
-## Ajouter une migration
-
-Créer `src-tauri/migrations/000N_description.sql`. Elle est embarquée à la compilation et
-appliquée au démarrage. Ne jamais modifier une migration déjà publiée.
+Avant de proposer une modification, exécuter les vérifications frontend et Rust pertinentes. Toute nouvelle évolution de schéma doit passer par une migration SQL additive. Les changements de sécurité doivent conserver le principe du refus par défaut et être couverts par des tests.
