@@ -2,7 +2,7 @@
 
 ## Métadonnées du manifeste
 
-Le système conserve le format `SKILL.md` et accepte les champs optionnels suivants dans son frontmatter YAML :
+Le format natif reste `SKILL.md`. Les champs suivants sont acceptés dans le frontmatter :
 
 ```yaml
 ---
@@ -12,18 +12,30 @@ version: 1.2.0
 category: development
 dependencies:
   - typescript-helper
+permissions:
+  - filesystem.read
+  - network
 ---
 ```
 
-- `name` et `description` restent les métadonnées de base.
-- `version` est exposée dans la bibliothèque (valeur par défaut : `1.0.0`).
-- `category` sert au filtrage (valeur par défaut : `general`).
-- `dependencies` accepte une liste YAML simple ou une liste inline. Elle est actuellement informative : aucune installation automatique des dépendances n'est effectuée.
+- `name` et `description` identifient le Skill.
+- `version` est exposée dans la bibliothèque (défaut : `1.0.0`).
+- `category` sert au filtrage (défaut : `general`).
+- `dependencies` liste les autres Skills requis. Une dépendance absente ou désactivée empêche l'injection du Skill dans le contexte des missions.
+- `permissions` accepte uniquement `filesystem.read`, `filesystem.write`, `network`, `shell` et `tools`.
 
-## Activation
+## Installation et activation
 
-L'état activé/désactivé est conservé dans `skills-state.json` dans le dossier de configuration de Leanna. Les Skills désactivés restent visibles dans la bibliothèque, mais sont exclus du contexte automatiquement injecté dans les missions.
+La page `/skills` prend en charge l'import depuis un dossier local et l'installation depuis un dépôt GitHub public. Pour GitHub, utiliser une URL de dépôt avec le fichier `SKILL.md` à sa racine, ou une URL de dossier au format `https://github.com/owner/repository/tree/branch/path/to/skill`.
 
-## Sécurité et limites
+L'import GitHub utilise l'API GitHub et les fichiers bruts HTTPS. Il refuse les liens symboliques et fichiers spéciaux, limite l'arborescence à 10 000 entrées, l'installation à 100 fichiers et 5 Mo, et valide les chemins avant écriture. Les branches dont le nom contient un slash ne sont pas encore prises en charge dans les URL de dossier.
 
-L'import de dossier conserve les protections existantes : validation du `SKILL.md`, refus des liens symboliques, contrôle de profondeur et limite de taille. L'import ZIP/GitHub, les mises à jour distantes, les permissions granulaires, l'historique, les évaluations et la Marketplace nécessitent des composants dédiés et ne sont pas activés par cette première tranche.
+L'état activé/désactivé est conservé dans `skills-state.json`. Les approbations sont conservées dans `skills-permissions.json`. Les Skills désactivés, dont les dépendances sont indisponibles ou dont toutes les permissions déclarées ne sont pas approuvées, ne sont pas injectés dans les missions.
+
+## Permissions : portée actuelle
+
+Les permissions sont des déclarations et des approbations explicites qui conditionnent l'activation contextuelle du Skill. Elles ne constituent pas encore un sandbox ni un octroi direct de capacités système. Les outils Leanna conservent leurs propres contrôles de permission et d'approbation ; le contenu d'un Skill ne peut pas les contourner.
+
+## Limites restantes
+
+L'import ZIP, les mises à jour distantes automatiques, la résolution/installation automatique des dépendances, l'historique détaillé d'utilisation, les évaluations, les adaptateurs GPT/Claude et la Marketplace restent à implémenter. Aucun script provenant d'un Skill n'est exécuté automatiquement.
