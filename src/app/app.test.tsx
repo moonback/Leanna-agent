@@ -47,7 +47,7 @@ describe("Leanna shell", () => {
   it("renders the sidebar with every module", () => {
     renderAt("/");
     const nav = screen.getByRole("navigation", { name: "Navigation principale" });
-    for (const label of ["Dashboard", "Agents", "Models", "Tools", "Security", "Activity", "Memory", "Settings"]) {
+    for (const label of ["Tableau de bord", "Agents", "Modèles", "Skills", "Outils", "Sécurité", "Activité", "Mémoire", "Paramètres"]) {
       expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
     }
   });
