@@ -181,6 +181,7 @@ mod tests {
         let (_dir, db) = temp_db().await;
         exec(&db, "INSERT INTO agents (id, name, model_id, status) VALUES ('a1', 'A', 'm', 'running')").await.unwrap();
         exec(&db, "INSERT INTO agent_runs (id, agent_id, mission, model_id, status) VALUES ('r1', 'a1', 'mission', 'm', 'running')").await.unwrap();
+        exec(&db, "INSERT INTO agent_runs (id, agent_id, mission, model_id, status) VALUES ('r2', 'a1', 'mission terminée', 'm', 'completed')").await.unwrap();
         assert_eq!(recover_interrupted_runs(&db.pool).await.unwrap(), 1);
         let run: (String, Option<String>, Option<String>) = sqlx::query_as("SELECT status, error, finished_at FROM agent_runs WHERE id='r1'").fetch_one(&db.pool).await.unwrap();
         assert_eq!(run.0, "failed");
@@ -189,6 +190,8 @@ mod tests {
         let agent_status: String = sqlx::query_scalar("SELECT status FROM agents WHERE id='a1'").fetch_one(&db.pool).await.unwrap();
         assert_eq!(agent_status, "idle");
         assert_eq!(recover_interrupted_runs(&db.pool).await.unwrap(), 0);
+        let completed_status: String = sqlx::query_scalar("SELECT status FROM agent_runs WHERE id='r2'").fetch_one(&db.pool).await.unwrap();
+        assert_eq!(completed_status, "completed");
     }
     #[tokio::test]
     async fn reopening_is_idempotent() {
