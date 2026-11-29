@@ -50,7 +50,7 @@ pub fn ensure_no_reparse(path:&Path)->AppResult<()> {
     }
     Ok(())
 }
-fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
+pub(crate) fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
     let input=Path::new(raw);
     if input.components().any(|c|matches!(c,Component::ParentDir)) || (input.components().any(|c|matches!(c,Component::Prefix(_))) && !input.is_absolute()){return Err(AppError::Validation("Chemin interdit (.. ou préfixe relatif).".into()))}
     #[cfg(windows)] if raw.starts_with("\\\\?\\") || raw.starts_with("\\\\.\\") {return Err(AppError::Validation("Préfixe de chemin Windows interdit.".into()))}
@@ -86,7 +86,49 @@ fn file_reader(args:&Value,ctx:&ToolContext)->AppResult<Value>{
 fn file_writer(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let path=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,true)?;
     let content=args["content"].as_str().unwrap_or_default();if content.len()>1_048_576{return Err(AppError::Validation("Contenu trop volumineux.".into()))}
-    fs::write(&path,content)?;Ok(json!({"written":true,"bytes":content.len()}))
+    let operation=args.get("operation").and_then(Value::as_str).unwrap_or(if path.exists(){"modify"}else{"create"});
+    match operation{
+        "create"=>{use std::io::Write;let mut file=fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e|if e.kind()==std::io::ErrorKind::AlreadyExists{AppError::Validation("La destination existe déjà.".into())}else{e.into()})?;file.write_all(content.as_bytes())?;},
+        "modify"=>{if !path.is_file(){return Err(AppError::Validation("Le fichier à modifier n'existe pas.".into()))}let mut file=fs::OpenOptions::new().write(true).truncate(true).open(&path)?;use std::io::Write;file.write_all(content.as_bytes())?;},
+        _=>return Err(AppError::Validation("Opération de fichier invalide.".into()))
+    }
+    Ok(json!({"written":true,"operation":operation,"bytes":content.len()}))
+}
+pub fn explorer_list(raw:&str,roots:&[String])->AppResult<Value>{
+    let path=safe_target(raw,roots,false)?;
+    if !path.is_dir(){return Err(AppError::Validation("La cible n'est pas un dossier.".into()))}
+    let mut entries=Vec::new();
+    for item in fs::read_dir(&path)?.take(200){
+        let entry=item?;let child=entry.path();let meta=fs::symlink_metadata(&child)?;
+        let mut blocked=meta.file_type().is_symlink();
+        #[cfg(windows)] {use std::os::windows::fs::MetadataExt;blocked|=(meta.file_attributes()&0x400)!=0;}
+        if blocked {continue}
+        let name=entry.file_name().to_string_lossy().to_string();
+        entries.push(json!({"name":name,"kind":if meta.is_dir(){"directory"}else if meta.is_file(){"file"}else{"other"},"size":if meta.is_file(){meta.len()}else{0}}));
+    }
+    entries.sort_by(|a,b|{
+        let ad=a["kind"]=="directory";let bd=b["kind"]=="directory";
+        bd.cmp(&ad).then_with(||a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase()))
+    });
+    Ok(json!({"path":path.to_string_lossy(),"entries":entries,"truncated":fs::read_dir(&path)?.count()>200}))
+}
+pub fn explorer_preview(raw:&str,roots:&[String])->AppResult<Value>{
+    let path=safe_target(raw,roots,false)?;
+    if !path.is_file(){return Err(AppError::Validation("La cible n'est pas un fichier.".into()))}
+    let ext=path.extension().and_then(|v|v.to_str()).unwrap_or("").to_ascii_lowercase();
+    let supported=["txt","md","markdown","json","toml","yaml","yml","xml","csv","log","rs","ts","tsx","js","jsx","css","html","py","sql","sh","ps1","c","cpp","h","hpp","java","go","kt","swift","vue","svelte","ini","conf","env.example"];
+    if !supported.contains(&ext.as_str()){return Err(AppError::Validation("Aperçu indisponible pour ce type de fichier.".into()))}
+    let meta=fs::metadata(&path)?;
+    if meta.len()>262_144{return Err(AppError::Validation("Fichier trop volumineux pour l'aperçu (256 Kio max).".into()))}
+    let bytes=fs::read(&path)?;
+    let content=String::from_utf8(bytes).map_err(|_|AppError::Validation("Le fichier n'est pas un texte UTF-8.".into()))?;
+    Ok(json!({"name":path.file_name().unwrap_or_default().to_string_lossy(),"content":content,"size":meta.len(),"extension":ext}))
+}
+fn file_deleter(args:&Value,ctx:&ToolContext)->AppResult<Value>{
+    let path=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,false)?;
+    if !path.is_file(){return Err(AppError::Validation("Seuls les fichiers peuvent être supprimés.".into()))}
+    fs::remove_file(&path)?;
+    Ok(json!({"deleted":true}))
 }
 fn directory_listing(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let path=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,false)?;
@@ -143,7 +185,7 @@ pub async fn execute_tool(id:&str,args:&Value,ctx:&ToolContext)->AppResult<ToolE
     let tool=descriptor(id).ok_or_else(||AppError::NotFound("Outil inconnu.".into()))?;validate_arguments(&tool,args)?;
     let start=std::time::Instant::now();
     let value=match id{
-      "file_reader"=>file_reader(args,ctx)?,"file_writer"=>file_writer(args,ctx)?,
+      "file_reader"=>file_reader(args,ctx)?,"file_writer"=>file_writer(args,ctx)?,"file_deleter"=>file_deleter(args,ctx)?,
       "directory_listing"=>directory_listing(args,ctx)?,"text_search"=>text_search(args,ctx)?,
       "calculator"=>json!({"result":calculator::calculate(args["expression"].as_str().unwrap_or_default())?}),
       "date_time"=>json!({"utc":chrono::Utc::now().to_rfc3339(),"unixMs":chrono::Utc::now().timestamp_millis()}),
@@ -166,6 +208,9 @@ mod tests {
   assert!(validate_arguments(&tool,&json!({"expression":"1+2"})).is_ok());
   assert!(validate_arguments(&tool,&json!({"expression":"1+2","shell":"whoami"})).is_err());
   assert!(validate_arguments(&tool,&json!({})).is_err());
+  let writer=descriptor("file_writer").unwrap();
+  assert!(validate_arguments(&writer,&json!({"path":"note.txt","content":"x"})).is_err());
+  assert!(validate_arguments(&writer,&json!({"path":"note.txt","content":"x","operation":"create"})).is_ok());
  }
  #[test] fn rejects_parent_paths_and_symlinks(){
   let dir=std::env::temp_dir().join(format!("leanna-tool-test-{}",uuid::Uuid::new_v4()));
@@ -177,7 +222,50 @@ mod tests {
   assert!(safe_target("target.txt",&[root],false).is_ok());
   let _=fs::remove_dir_all(dir);
  }
- #[test] fn registry_exposes_exactly_seven_tools(){
-  assert_eq!(super::super::registry::registry().len(),7);
+ #[test] fn registry_exposes_eight_tools(){
+  assert_eq!(super::super::registry::registry().len(),8);
+ }
+}
+
+#[cfg(test)]
+mod explorer_tests {
+ use super::*;
+ #[test]
+ fn explorer_lists_only_the_allowed_root(){
+  let dir=tempfile::tempdir().unwrap();
+  std::fs::write(dir.path().join("notes.md"),"hello").unwrap();
+  let roots=vec![dir.path().to_string_lossy().to_string()];
+  let listing=explorer_list(roots[0].as_str(),&roots).unwrap();
+  assert_eq!(listing["entries"].as_array().unwrap().len(),1);
+  assert_eq!(listing["entries"][0]["name"],"notes.md");
+ }
+ #[test]
+ fn explorer_rejects_paths_outside_the_allowlist(){
+  let allowed=tempfile::tempdir().unwrap();
+  let outside=tempfile::tempdir().unwrap();
+  std::fs::write(outside.path().join("secret.txt"),"secret").unwrap();
+  let roots=vec![allowed.path().to_string_lossy().to_string()];
+  assert!(explorer_preview(outside.path().join("secret.txt").to_str().unwrap(),&roots).is_err());
+ }
+ #[test]
+ fn file_deleter_removes_only_an_existing_file_in_an_allowed_root(){
+  let dir=tempfile::tempdir().unwrap();
+  let target=dir.path().join("remove.txt");
+  std::fs::write(&target,"data").unwrap();
+  let roots=vec![dir.path().to_string_lossy().to_string()];
+  let ctx=ToolContext{allowed_dirs:roots,allowed_domains:vec![],allowed_methods:vec![]};
+  let result=file_deleter(&json!({"path":target.to_string_lossy()}),&ctx).unwrap();
+  assert_eq!(result["deleted"],true);
+  assert!(!target.exists());
+  assert!(file_deleter(&json!({"path":dir.path().to_string_lossy()}),&ctx).is_err());
+ }
+ #[test]
+ fn explorer_preview_rejects_unsupported_and_oversized_files(){
+  let dir=tempfile::tempdir().unwrap();
+  let roots=vec![dir.path().to_string_lossy().to_string()];
+  std::fs::write(dir.path().join("image.exe"),"not a preview").unwrap();
+  assert!(explorer_preview(dir.path().join("image.exe").to_str().unwrap(),&roots).is_err());
+  std::fs::write(dir.path().join("large.txt"),vec![b'a';262_145]).unwrap();
+  assert!(explorer_preview(dir.path().join("large.txt").to_str().unwrap(),&roots).is_err());
  }
 }

@@ -4,7 +4,7 @@ Dernière mise à jour : 2026-11-29
 
 ## État d'avancement
 
-**Phases 1 à 6 intégrées dans master ; la gestion des dossiers locaux par agent est livrée. Les fonctionnalités 12 et 13 du backlog sont implémentées sur la branche de la PR #11 et prêtes à être intégrées.**
+**La recherche globale (fonctionnalité 2) est intégrée dans master. La gestion des dossiers locaux par agent est livrée. Les fonctionnalités 21 et 22 sont implémentées sur la branche `feat/file-explorer-operation-permissions` (PR #13, brouillon).**
 
 | Phase | Domaine | État |
 |---|---|---|
@@ -114,12 +114,12 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 
 ## Backlog produit — 50 fonctionnalités et améliorations proposées
 
-> **Statut : proposé / non implémenté.** Cette liste enrichit la roadmap ; elle ne signifie pas que ces capacités sont déjà disponibles. Les priorités et dépendances seront confirmées au moment de planifier chaque phase.
+> **Statut général : backlog proposé.** Les fonctionnalités 2, 21 et 22 sont désormais livrées ou en cours d’intégration ; les autres éléments restent à planifier.
 
 ### A. Expérience utilisateur et ergonomie
 
 1. **Centre de notifications** : regrouper les alertes des agents, demandes d'approbation, erreurs et tâches terminées.
-2. **Recherche globale** : rechercher simultanément dans les agents, conversations, missions, outils et mémoires. Implémentation en cours sur `feat/global-search` (PR #12, draft) ; non intégrée à `master` et validations à exécuter.
+2. **Recherche globale** : rechercher simultanément dans les agents, conversations, missions, outils et mémoires. Livrée dans `master` (PR #12).
 3. **Raccourcis clavier personnalisables** : démarrer, arrêter, rechercher et naviguer sans souris.
 4. **Tableau de bord personnalisable** : déplacer, masquer et redimensionner les widgets.
 5. **Thèmes avancés** : proposer plusieurs palettes, un thème système et des réglages de contraste.
@@ -144,8 +144,8 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 
 ### C. Outils, fichiers et environnement
 
-21. **Explorateur de fichiers intégré** : parcourir les dossiers autorisés et prévisualiser les fichiers pris en charge.
-22. **Permissions par opération** : distinguer lecture, création, modification, suppression et exécution.
+21. **Explorateur de fichiers intégré** : implémenté sur `feat/file-explorer-operation-permissions` ; navigation limitée aux dossiers autorisés, aperçu UTF-8 des formats texte pris en charge (256 Kio max), liens symboliques/jonctions ignorés.
+22. **Permissions par opération** : implémenté sur `feat/file-explorer-operation-permissions` ; droits indépendants de lecture, création, modification, suppression et exécution des outils, avec migration des droits historiques.
 23. **Approbations granulaires** : autoriser une action, un outil ou un dossier pour une durée et un périmètre définis.
 24. **Historique des modifications de fichiers** : enregistrer les changements réalisés par les agents et faciliter leur annulation.
 25. **Prévisualisation des changements** : afficher un diff avant toute écriture ou suppression de fichier.
