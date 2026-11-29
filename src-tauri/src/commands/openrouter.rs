@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 use crate::audit::{self, Outcome};
 use crate::core::error::{AppError, AppResult};
 use crate::database::Database;
-use crate::openrouter::types::{ChatMessage, ChatRequest, KeyInfo, Model, Usage};
+use crate::openrouter::types::{ChatMessage, ChatOutcome, ChatRequest, KeyInfo, Model, Usage};
 use crate::openrouter::OpenRouterClient;
 use crate::security::secrets::{self, OPENROUTER_API_KEY};
 
@@ -62,6 +62,27 @@ impl StreamRegistry {
             self.finished.insert(request_id.to_string(), Instant::now());
         }
     }
+}
+
+/// Runs a provider stream under the same registry lifecycle used by the Tauri command.
+/// Kept separate from IPC so cancellation races can be integration-tested with a mock provider.
+async fn run_registered_chat(
+    client: &OpenRouterClient,
+    streams: &Mutex<StreamRegistry>,
+    request_id: &str,
+    key: &str,
+    request: &ChatRequest<'_>,
+    token: CancellationToken,
+    on_delta: impl FnMut(&str),
+) -> AppResult<ChatOutcome> {
+    let should_start = streams.lock().expect("streams lock poisoned")
+        .start(request_id.to_string(), token.clone())?;
+    if !should_start {
+        return Ok(ChatOutcome { cancelled: true, ..Default::default() });
+    }
+    let result = client.chat_stream(key, request, &token, on_delta).await;
+    streams.lock().expect("streams lock poisoned").finish(request_id);
+    result
 }
 
 /// Shared OpenRouter runtime state: HTTP client, catalog cache and in-flight streams.
@@ -311,27 +332,19 @@ pub async fn openrouter_chat(
     let key = api_key()?;
 
     let token = CancellationToken::new();
-    let should_start = state.streams.lock().expect("streams lock poisoned")
-        .start(request_id.clone(), token.clone())?;
-    if !should_start {
-        return Ok(ChatResult {
-            content: String::new(),
-            finish_reason: None,
-            usage: None,
-            cost_usd: None,
-            cost_estimated: false,
-            cancelled: true,
-        });
-    }
     let req = ChatRequest { model: &model, messages: &messages, temperature, max_tokens, stream: true, tools: None, tool_choice: None };
-    let result = state
-        .client
-        .chat_stream(&key, &req, &token, |text| {
+    let result = run_registered_chat(
+        &state.client,
+        &state.streams,
+        &request_id,
+        &key,
+        &req,
+        token,
+        |text| {
             // A closed channel (window reloaded) must not abort the request accounting.
             let _ = on_event.send(ChatStreamEvent::Delta { text: text.to_string() });
-        })
-        .await;
-    state.streams.lock().expect("streams lock poisoned").finish(&request_id);
+        },
+    ).await;
 
     let out = match result {
         Ok(out) => out,
@@ -398,9 +411,55 @@ pub fn openrouter_cancel_chat(request_id: String, state: State<'_, OpenRouterSta
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
+    use wiremock::{matchers::{method, path}, Mock, MockServer, ResponseTemplate};
+
+    async fn mock_client(body: &'static str, delay: Duration) -> (MockServer, OpenRouterClient) {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/chat/completions"))
+            .respond_with(ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .set_body_string(body)
+                .set_delay(delay))
+            .mount(&server)
+            .await;
+        let client = OpenRouterClient::new(server.uri()).unwrap();
+        (server, client)
+    }
 
     fn msg(role: &str, content: &str) -> ChatMessage {
         ChatMessage { role: role.into(), content: content.into(), tool_calls: None, tool_call_id: None, name: None }
+    }
+
+    #[tokio::test]
+    async fn registered_chat_consumes_cancellation_before_provider_start() {
+        let (_server, client) = mock_client("data: [DONE]\\n\\n", Duration::ZERO).await;
+        let streams = Mutex::new(StreamRegistry::default());
+        assert!(streams.lock().unwrap().cancel("pre-cancelled".into()));
+        let messages = vec![msg("user", "hello")];
+        let request = ChatRequest { model: "test/model", messages: &messages, temperature: None, max_tokens: None, stream: true, tools: None, tool_choice: None };
+        let outcome = run_registered_chat(&client, &streams, "pre-cancelled", "test-key", &request, CancellationToken::new(), |_| {}).await.unwrap();
+        assert!(outcome.cancelled);
+        assert!(streams.lock().unwrap().active.is_empty());
+    }
+
+    #[tokio::test]
+    async fn registered_chat_cancellation_interrupts_an_active_provider_stream() {
+        let (_server, client) = mock_client("data: [DONE]\\n\\n", Duration::from_secs(10)).await;
+        let streams = Arc::new(Mutex::new(StreamRegistry::default()));
+        let messages = vec![msg("user", "hello")];
+        let request = ChatRequest { model: "test/model", messages: &messages, temperature: None, max_tokens: None, stream: true, tools: None, tool_choice: None };
+        let streams_for_task = streams.clone();
+        let task = tokio::spawn(async move {
+            run_registered_chat(&client, &streams_for_task, "active-cancel", "test-key", &request, CancellationToken::new(), |_| {}).await
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(streams.lock().unwrap().cancel("active-cancel".into()));
+        let outcome = task.await.unwrap().unwrap();
+        assert!(outcome.cancelled);
+        assert!(streams.lock().unwrap().active.is_empty());
+        assert!(!streams.lock().unwrap().cancel("active-cancel".into()));
     }
 
     #[test]
