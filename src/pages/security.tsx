@@ -1,4 +1,5 @@
 import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
+import {useTranslation} from "@/lib/i18n";
 import {AlertOctagon,Check,RefreshCw,ShieldAlert,X} from "lucide-react";
 import {toast} from "sonner";
 import {Badge} from "@/components/ui/badge";
@@ -7,17 +8,18 @@ import {Card} from "@/components/ui/card";
 import {security} from "@/services/security";
 
 export function SecurityPage(){
+ const {t}=useTranslation();
  const qc=useQueryClient();
  const pending=useQuery({queryKey:["security","pending"],queryFn:security.pending,refetchInterval:3000});
  const refresh=()=>{void qc.invalidateQueries({queryKey:["security"]});void qc.invalidateQueries({queryKey:["activity"]});};
  const action=useMutation({mutationFn:({kind,id}:{kind:"approve"|"reject"|"revoke";id:string})=>kind==="approve"?security.approve(id):kind==="reject"?security.reject(id):security.revoke(id),onSuccess:(_,v)=>{refresh();toast.success(v.kind==="approve"?"Action approuvée une fois":v.kind==="reject"?"Action rejetée":"Permissions de l'outil révoquées")},onError:e=>toast.error("Action impossible",{description:String(e)})});
  const stop=useMutation({mutationFn:security.stopAll,onSuccess:n=>{refresh();toast.warning("STOP ALL exécuté",{description:n+" exécution(s) interrompue(s)"})},onError:e=>toast.error("STOP ALL impossible",{description:String(e)})});
  return <div className="space-y-6">
-  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">Sécurité</h2><p className="text-sm text-muted-foreground">Approbations ponctuelles, permissions par agent et arrêt d'urgence.</p></div><Button variant="destructive" onClick={()=>stop.mutate()} disabled={stop.isPending}><AlertOctagon/> {stop.isPending?"Arrêt…":"STOP ALL"}</Button></div>
-  <Card className="border-destructive/40 p-4"><div className="flex items-start gap-3"><ShieldAlert className="mt-0.5 size-5 text-destructive"/><div><h3 className="font-semibold">Arrêt d'urgence global</h3><p className="text-sm text-muted-foreground">Annule les tokens de toutes les missions actives et marque leurs exécutions comme annulées. Les opérations système déjà terminées ne peuvent pas être annulées rétroactivement.</p></div></div></Card>
-  <section className="space-y-3"><div className="flex items-center justify-between"><div><h3 className="font-semibold">Approbations en attente</h3><p className="text-xs text-muted-foreground">Une approbation autorise uniquement cette action et ces paramètres (empreinte SHA-256).</p></div><Button size="sm" variant="outline" onClick={()=>void pending.refetch()}><RefreshCw/> Actualiser</Button></div>
+  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{t("Sécurité")}</h2><p className="text-sm text-muted-foreground">Approbations ponctuelles, permissions par agent et arrêt d'urgence.</p></div><Button variant="destructive" onClick={()=>stop.mutate()} disabled={stop.isPending}><AlertOctagon/> {stop.isPending?"Arrêt…":"STOP ALL"}</Button></div>
+  <Card className="border-destructive/40 p-4"><div className="flex items-start gap-3"><ShieldAlert className="mt-0.5 size-5 text-destructive"/><div><h3 className="font-semibold">{t("Arrêt d'urgence global")}</h3><p className="text-sm text-muted-foreground">Annule les tokens de toutes les missions actives et marque leurs exécutions comme annulées. Les opérations système déjà terminées ne peuvent pas être annulées rétroactivement.</p></div></div></Card>
+  <section className="space-y-3"><div className="flex items-center justify-between"><div><h3 className="font-semibold">{t("Approbations en attente")}</h3><p className="text-xs text-muted-foreground">Une approbation autorise uniquement cette action et ces paramètres (empreinte SHA-256).</p></div><Button size="sm" variant="outline" onClick={()=>void pending.refetch()}><RefreshCw/> Actualiser</Button></div>
    {pending.isLoading&&<p className="text-sm text-muted-foreground">Chargement…</p>}
-   {pending.data?.length===0&&<Card className="p-5 text-center text-sm text-muted-foreground">Aucune approbation en attente.</Card>}
+   {pending.data?.length===0&&<Card className="p-5 text-center text-sm text-muted-foreground"{t("Aucune approbation en attente.")}</Card>}
    {(pending.data??[]).map(a=><Card key={a.id} className="space-y-3 p-4">
     <div className="flex flex-wrap items-center gap-2"><h4 className="font-semibold">{a.agentName}</h4><Badge variant={a.riskLevel==="high"||a.riskLevel==="critical"?"destructive":"outline"}>{a.riskLevel.toUpperCase()}</Badge><Badge variant="secondary">{a.toolId}</Badge><span className="ml-auto text-xs text-muted-foreground">{new Date(a.createdAt).toLocaleString()}</span></div>
     <p className="text-sm"><strong>Action :</strong> {a.action}</p><p className="text-sm text-muted-foreground">{a.reason}</p>
