@@ -4,6 +4,7 @@ import {
   Brain,
   Cpu,
   LayoutDashboard,
+  Gauge,
   Settings,
   ShieldCheck,
   Wrench,
@@ -70,16 +71,18 @@ export const NAV_ITEMS: NavItem[] = [
     phase: 5,
   },
   {
+    path: "/monitor",
+    label: "Execution Monitor",
+    description: "Suivi en temps réel des missions et des coûts",
+    icon: Gauge,
+    phase: 6,
+  },
+  {
     path: "/memory",
     label: "Memory",
     description: "Mémoire locale isolée par agent",
     icon: Brain,
     phase: 6,
-    planned: [
-      "Mémoire de conversation, de mission et persistante",
-      "Consultation, recherche, modification et suppression",
-      "Isolation stricte par agent (pas de mémoire vectorielle dans le MVP)",
-    ],
   },
   {
     path: "/settings",
