@@ -7,4 +7,5 @@ export const skills = {
  readResource: (name: string, relativePath: string) => call<string>("skills_read_resource", { name, relativePath }),
  import: (sourcePath: string) => call<Skill>("skills_import", { sourcePath }),
  remove: (name: string) => call<void>("skills_delete", { name }),
+ setEnabled: (name: string, enabled: boolean) => call<Skill>("skills_set_enabled", { name, enabled }),
 };
