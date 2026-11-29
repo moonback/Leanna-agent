@@ -1,5 +1,5 @@
 import { call } from "@/services/ipc";
-import type { Skill, SkillUsage, SkillUpdateStatus } from "@/types/skills";
+import type { Skill, SkillUsage, SkillUpdateStatus, PackageDependencyStatus } from "@/types/skills";
 export const skills = {
  list: () => call<Skill[]>("skills_list"),
  get: (name: string) => call<Skill>("skills_get", { name }),
@@ -14,5 +14,7 @@ export const skills = {
  history: () => call<SkillUsage[]>("skills_history"),
  checkUpdates: () => call<SkillUpdateStatus[]>("skills_check_updates"),
  update: (name: string) => call<Skill>("skills_update", { name }),
+ checkPackageDependencies: (name: string) => call<PackageDependencyStatus[]>("skills_check_package_dependencies", { name }),
+ installPackageDependencies: (name: string) => call<PackageDependencyStatus[]>("skills_install_package_dependencies", { name }),
  create: (name: string, description: string, version: string, category: string, skillMd: string) => call<Skill>("skills_create", { name, description, version, category, skillMd }),
 };
