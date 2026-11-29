@@ -96,7 +96,7 @@ export function VoiceAssistant() {
     const samples = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
     const buffer = context.createBuffer(1, samples.length, 24000);
     const channel = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) channel[i] = samples[i] / 32768;
+    for (let i = 0; i < samples.length; i++) channel[i] = (samples[i] ?? 0) / 32768;
     const node = context.createBufferSource();
     node.buffer = buffer;
     node.connect(context.destination);
