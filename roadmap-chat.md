@@ -9,7 +9,7 @@
 
 | Phase | État | Branche |
 |---|---|---|
-| Phase 0 — Fiabiliser le socle | En cours — lot 2 : machine à états des requêtes et couverture unitaire ; intégration UI/runtime et validations à compléter | `feature/chat-phase-0-cancellation` |
+| Phase 0 — Fiabiliser le socle | En cours — récupération, persistance locale et annulation couvertes unitairement ; intégration runtime et scénarios complets encore à réaliser | `feature/chat-phase-0-integration-recovery` |
 | Phases 1 à 5 | À commencer | — |
 
 ### Journal de livraison
@@ -21,7 +21,8 @@
 - **Tests ajoutés :** transitions du cycle de vie, plusieurs deltas ordonnés, isolation de requêtes concurrentes, erreurs avant/après le premier delta, préservation du contenu partiel, événements terminaux tardifs, réponse vide et classification/masquage des erreurs.
 - **Validation locale finale (Windows) :** `pnpm typecheck` réussi ; `pnpm test` réussi (4 fichiers, 34 tests) ; `pnpm build` réussi (2 473 modules transformés). Vite émet uniquement un avertissement non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Les deux tests UI initialement signalés en échec passent isolément, ensemble et dans la suite complète ; l'échec précédent n'est pas reproductible.
 - **CI GitHub :** le run #283 échoue avant l'exécution des étapes du job (`steps: null`), comme les runs précédents #280 et #279. Aucun échec TypeScript/test/build n'est donc remonté par ces runs ; la validation locale reste verte.
-- **Phase 0 / lot récupération :** au démarrage, les exécutions agent restées `running` sont désormais clôturées comme interrompues et les agents repassent à `idle` ; un test SQLite couvre cette récupération idempotente. L'historique local valide maintenant les entrées, limite les données à 100 messages et convertit les réponses `pending`/`streaming` retrouvées après redémarrage en erreurs d'interruption en conservant le contenu partiel. Les tests de persistance correspondants sont ajoutés mais restent à exécuter. La commande d'annulation OpenRouter mémorise également une demande arrivée avant l'enregistrement du flux, afin de fermer la course au démarrage ; des tests ciblent cette fenêtre et l'annulation d'un flux actif. Le registre ignore maintenant aussi les demandes d'annulation reçues après la clôture du flux, sans les réinjecter dans une requête future. Le runtime agent honore une annulation reçue juste avant sa finalisation ; des tests unitaires couvrent cette frontière et la récupération DB vérifie qu'un run déjà terminé reste inchangé. Le stockage local est tolérant aux erreurs d'accès/quotas du navigateur.
+- **Phase 0 / lot récupération :** au démarrage, les exécutions agent restées `running` sont clôturées comme interrompues et les agents repassent à `idle` ; un test SQLite couvre cette récupération idempotente. L'historique local valide les entrées, limite les données à 100 messages et convertit les réponses `pending`/`streaming` retrouvées après redémarrage en erreurs d'interruption en conservant le contenu partiel. Les tests de persistance couvrent les données absentes/corrompues, les entrées invalides, la récupération et la limite d'historique. La commande d'annulation OpenRouter mémorise une demande arrivée avant l'enregistrement du flux, ignore les demandes après clôture et couvre ces fenêtres par tests unitaires. Le runtime agent honore une annulation reçue juste avant sa finalisation ; des tests unitaires couvrent cette frontière. Le stockage local est tolérant aux erreurs d'accès/quotas du navigateur.
+- **Validation locale Windows confirmée sur cette branche :** `pnpm typecheck` réussi ; `pnpm test` réussi (5 fichiers, 49 tests) ; `pnpm build` réussi (2 474 modules transformés ; avertissement non bloquant sur le bundle principal de 580,67 kB) ; `pnpm test:rust` réussi (73 tests).
 
 ---
 
@@ -125,8 +126,8 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [x] Désactiver les actions incompatibles pendant une annulation.
 - [x] Attendre la confirmation de l'arrêt ou afficher que l'arrêt est encore en cours.
 - [x] Ne pas remettre artificiellement l'interface à l'état inactif si le runtime exécute toujours la mission.
-- [ ] Tester l'arrêt pendant le démarrage, pendant le streaming et juste avant la fin.
-- [ ] Définir le comportement si l'application se ferme pendant une exécution.
+- [ ] Tester l'arrêt pendant le démarrage, pendant le streaming et juste avant la fin dans des scénarios intégrés Tauri/provider.
+- [x] Définir le comportement si l'application se ferme pendant une exécution : récupération au prochain démarrage et clôture des runs interrompus.
 
 **Critères d'acceptation**
 
@@ -154,11 +155,11 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [x] Tests unitaires du cycle de vie d'un message.
 - [x] Tests unitaires de plusieurs deltas dans l'ordre.
 - [x] Tests d'erreur avant le premier delta et après un delta, avec conservation du contenu partiel.
-- [ ] Tests d'intégration d'annulation OpenRouter et agent.
+- [ ] Tests d'intégration réels de la commande OpenRouter et du runtime agent (les tests unitaires des registres/états sont présents).
 - [x] Tests unitaires d'événements tardifs et de requêtes concurrentes.
-- [ ] Tests de persistance et de données locales invalides.
+- [x] Tests unitaires de persistance et de données locales invalides ; [ ] scénarios intégrés fermeture/redémarrage à compléter.
 - [ ] Tests UI du dashboard avec API indisponible.
-- [ ] Conserver les commandes de validation : `pnpm typecheck`, `pnpm test`, `pnpm build`.
+- [x] `pnpm typecheck`, `pnpm test`, `pnpm build` et `pnpm test:rust` exécutés avec succès sur la branche.
 
 ---
 
