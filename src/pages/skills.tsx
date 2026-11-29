@@ -16,7 +16,7 @@ export function SkillsPage(){
  const [busy,setBusy]=useState(false);
  const refresh=async()=>{setLoading(true);try{setItems(await skillsService.list())}catch(e){toast.error("Chargement des Skills impossible",{description:String(e)})}finally{setLoading(false)}};
  useEffect(()=>{void refresh()},[]);
- const importSkill=async()=>{if(!source.trim())return;setBusy(true);try{const skill=await skillsService.import(source.trim());toast.success(`Skill « ${skill.name} » importé`);setSource("");await refresh()}catch(e){toast.error("Import impossible",{description:String(e)})}finally{setBusy(false)}};
+ const pickFolder=async()=>{try{const path=await skillsService.selectFolder();if(path)setSource(path)}catch(e){toast.error("Sélection du dossier impossible",{description:String(e)})}};\n const importSkill=async()=>{if(!source.trim())return;setBusy(true);try{const skill=await skillsService.import(source.trim());toast.success(`Skill « ${skill.name} » importé`);setSource("");await refresh()}catch(e){toast.error("Import impossible",{description:String(e)})}finally{setBusy(false)}};
  const remove=async(name:string)=>{if(!window.confirm(`Supprimer le Skill « ${name} » de la bibliothèque locale ?`))return;try{await skillsService.remove(name);toast.success("Skill supprimé");await refresh()}catch(e){toast.error("Suppression impossible",{description:String(e)})}};
  return <div className="space-y-6">
   <div className="page-heading"><div><h2 className="text-xl font-semibold">Skills</h2><p className="text-sm text-muted-foreground">Importer, consulter et supprimer les compétences spécialisées de Leanna.</p></div><Button variant="outline" size="sm" onClick={()=>void refresh()} disabled={loading}><RefreshCw/> Actualiser</Button></div>
