@@ -38,3 +38,18 @@ export type PackageDependencyStatus = PackageDependency & {
   managerAvailable: boolean;
   installed: boolean;
 };
+
+export type SkillReview = {
+  name: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SkillReviewSummary = {
+  name: string;
+  averageRating: number;
+  reviewCount: number;
+  myReview: SkillReview | null;
+};

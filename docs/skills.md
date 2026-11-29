@@ -89,3 +89,15 @@ L'import de dossier, ZIP et GitHub accepte le format ouvert Agent Skills utilis�
 Les métadonnées UI d'`agents/openai.yaml` restent dans le dossier importé. Les dépendances d'outils déclarées dans ce fichier ne sont pas installées ni connectées : elles sont signalées dans la fiche du Skill. Les scripts sont conservés comme ressources et ne sont jamais exécutés automatiquement. L'import n'accorde aucune permission et ne crée aucun outil.
 
 Un Skill qui ne possède pas `agents/openai.yaml` mais respecte le manifeste commun est identifié comme `Agent Skills` ; les Skills créés avec l'ancien format Leanna restent identifiés comme tels. Le format commun permet aussi d'importer les Skills Claude compatibles avec le standard Agent Skills, sans prétendre prendre en charge les extensions propres à Claude.
+
+
+## Notes et évaluations locales
+
+La page Skills permet d'attribuer une note de 1 à 5 étoiles et d'ajouter un commentaire de 2 000 caractères maximum à chaque Skill. L'évaluation est modifiable et enregistrée localement dans `skills-reviews.json`, dans le répertoire de configuration de Leanna. Une seule évaluation est conservée par Skill et par installation ; les notes ne sont pas publiées ni partagées avec d'autres utilisateurs. La suppression d'un Skill supprime également son évaluation locale.
+
+Commandes IPC :
+
+- `skills_reviews()` → `SkillReviewSummary[]`
+- `skills_save_review({ name, rating, comment })` → `SkillReviewSummary`
+
+Cette étape fournit un retour qualitatif local. Elle ne constitue pas encore un système d'avis communautaires, de réputation ou de publication ; ces fonctions relèvent des phases de publication et marketplace.
