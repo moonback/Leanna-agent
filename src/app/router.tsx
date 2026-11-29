@@ -1,30 +1,43 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { createHashRouter, type RouteObject } from "react-router";
 
 import { NAV_ITEMS } from "@/app/navigation";
 import { AppLayout } from "@/layouts/app-layout";
-import { DashboardPage } from "@/pages/dashboard";
-import { AgentsPage } from "@/pages/agents";
-import { ModelsPage } from "@/pages/models";
 import { PlannedPage } from "@/pages/planned";
 import { RouteErrorPage } from "@/pages/route-error";
-import { SettingsPage } from "@/pages/settings";
-import { ToolsPage } from "@/pages/tools";
-import { SecurityPage } from "@/pages/security";
-import { ActivityPage } from "@/pages/activity";
-import { MemoryPage } from "@/pages/memory";
-import { MonitorPage } from "@/pages/monitor";
+
+const DashboardPage = lazy(() => import("@/pages/dashboard").then((m) => ({ default: m.DashboardPage })));
+const AgentsPage = lazy(() => import("@/pages/agents").then((m) => ({ default: m.AgentsPage })));
+const ModelsPage = lazy(() => import("@/pages/models").then((m) => ({ default: m.ModelsPage })));
+const ToolsPage = lazy(() => import("@/pages/tools").then((m) => ({ default: m.ToolsPage })));
+const SecurityPage = lazy(() => import("@/pages/security").then((m) => ({ default: m.SecurityPage })));
+const ActivityPage = lazy(() => import("@/pages/activity").then((m) => ({ default: m.ActivityPage })));
+const MemoryPage = lazy(() => import("@/pages/memory").then((m) => ({ default: m.MemoryPage })));
+const MonitorPage = lazy(() => import("@/pages/monitor").then((m) => ({ default: m.MonitorPage })));
+const SettingsPage = lazy(() => import("@/pages/settings").then((m) => ({ default: m.SettingsPage })));
+
+function PageLoading() {
+  return (
+    <div role="status" aria-live="polite" className="flex min-h-48 items-center justify-center">
+      <span className="text-sm text-muted-foreground">Chargement du module…</span>
+    </div>
+  );
+}
+
+function loadPage(page: ReactNode) {
+  return <Suspense fallback={<PageLoading />}>{page}</Suspense>;
+}
 
 const IMPLEMENTED: Record<string, ReactNode> = {
-  "/": <DashboardPage />,
-  "/models": <ModelsPage />,
-  "/agents": <AgentsPage />,
-  "/tools": <ToolsPage />,
-  "/security": <SecurityPage />,
-  "/activity": <ActivityPage />,
-  "/memory": <MemoryPage />,
-  "/monitor": <MonitorPage />,
-  "/settings": <SettingsPage />,
+  "/": loadPage(<DashboardPage />),
+  "/models": loadPage(<ModelsPage />),
+  "/agents": loadPage(<AgentsPage />),
+  "/tools": loadPage(<ToolsPage />),
+  "/security": loadPage(<SecurityPage />),
+  "/activity": loadPage(<ActivityPage />),
+  "/memory": loadPage(<MemoryPage />),
+  "/monitor": loadPage(<MonitorPage />),
+  "/settings": loadPage(<SettingsPage />),
 };
 
 export const routes: RouteObject[] = [
