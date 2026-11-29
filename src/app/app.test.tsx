@@ -34,6 +34,7 @@ describe("Leanna shell", () => {
       if (cmd === "get_system_status") return STATUS;
       if (cmd === "get_dashboard_summary") return { activeAgents: 1, completedRuns: 2, failedRuns: 0, runningRuns: 0, totalExecutionMs: 1200, recentRuns: [] };
       if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
+      if (cmd === "gemini_live_status") return { configured: false };
       if (cmd === "get_usage_summary") return { requests: 2, promptTokens: 1000, completionTokens: 500, costUsd: 0.25 };
       if (cmd === "settings_get") return {};
       if (cmd === "global_search") return [];
@@ -82,6 +83,7 @@ describe("Leanna shell", () => {
       if (cmd === "settings_get") return { "general.language": "en" };
       if (cmd === "get_system_status") return STATUS;
       if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
+      if (cmd === "gemini_live_status") return { configured: false };
       if (cmd === "database_backup_list") return [];
       if (cmd === "security_pending_approvals") return [];
       throw new Error(`unexpected command ${cmd}`);

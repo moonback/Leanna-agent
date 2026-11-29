@@ -15,3 +15,13 @@ export type Skill = {
 };
 
 export type SkillUsage = { name: string; version: string; usedAt: string };
+
+
+export type SkillUpdateStatus = {
+  name: string;
+  installedVersion: string;
+  remoteVersion: string | null;
+  updateAvailable: boolean;
+  repositoryUrl: string;
+  lastCheckedAt: string | null;
+};
