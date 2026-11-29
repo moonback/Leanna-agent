@@ -123,7 +123,7 @@ pub async fn gemini_live_create_token() -> AppResult<GeminiLiveToken> {
     });
     let response = reqwest::Client::new()
         .post("https://generativelanguage.googleapis.com/v1alpha/authTokens")
-        .query(&[("key", api_key.as_str())])
+        .header("x-goog-api-key", api_key.as_str())
         .json(&payload)
         .send().await
         .map_err(|_| AppError::Validation("Connexion au service Gemini impossible.".into()))?;
