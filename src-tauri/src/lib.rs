@@ -31,7 +31,7 @@ pub fn run() {
   sec::security_pending_approvals,sec::security_approve_once,sec::security_reject,sec::security_revoke_permissions,sec::security_activity,sec::security_run_timeline,sec::security_stop_all,
   mem::memory_list,mem::memory_search,mem::memory_create,mem::memory_update,mem::memory_delete,
   sr::global_search,
-  sk::skills_list,sk::skills_get,sk::skills_read_resource,sk::skills_import,sk::skills_delete,sk::skills_set_enabled,
+  sk::skills_list,sk::skills_get,sk::skills_read_resource,sk::skills_import,sk::skills_import_github,sk::skills_delete,sk::skills_set_enabled,
   mon::monitor_snapshot,mon::monitor_usage,
   set::settings_get,set::settings_set,set::gemini_live_status,set::gemini_live_save_api_key,set::gemini_live_create_token,set::database_backup_create,set::database_backup_list
  ]).run(tauri::generate_context!()).expect("error while running Leanna");
