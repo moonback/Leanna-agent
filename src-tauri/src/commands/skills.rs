@@ -331,6 +331,56 @@ fn discover(app: &AppHandle) -> AppResult<Vec<Skill>> {
     Ok(found)
 }
 
+
+#[tauri::command]
+pub async fn skills_check_package_dependencies(name: String, app: AppHandle) -> AppResult<Vec<PackageDependencyStatus>> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let skill = skills_get(name, app)?;
+    let mut statuses = Vec::new();
+    for dependency in skill.package_dependencies {
+        let manager_available = package_manager_available(&dependency.manager).await;
+        let installed = if manager_available { package_installed(&dependency).await } else { false };
+        statuses.push(PackageDependencyStatus { manager: dependency.manager, package: dependency.package, manager_available, installed });
+    }
+    Ok(statuses)
+}
+
+#[tauri::command]
+pub async fn skills_install_package_dependencies(name: String, app: AppHandle) -> AppResult<Vec<PackageDependencyStatus>> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let skill = skills_get(name, app)?;
+    if skill.package_dependencies.is_empty() {
+        return Err(AppError::Validation("Ce Skill ne déclare aucune dépendance système.".into()));
+    }
+    let mut results = Vec::new();
+    for dependency in skill.package_dependencies {
+        if !package_manager_available(&dependency.manager).await {
+            return Err(AppError::Validation(format!("Le gestionnaire {} est introuvable. Installez-le puis réessayez.", dependency.manager)));
+        }
+        if package_installed(&dependency).await {
+            results.push(PackageDependencyStatus { manager: dependency.manager, package: dependency.package, manager_available: true, installed: true });
+            continue;
+        }
+        let (program, args): (&str, Vec<String>) = match dependency.manager.as_str() {
+            "npm" => ("npm", vec!["install".into(), "--global".into(), "--ignore-scripts".into(), "--no-audit".into(), "--no-fund".into(), dependency.package.clone()]),
+            "pip" => ("py", vec!["-3".into(), "-m".into(), "pip".into(), "install".into(), "--only-binary=:all:".into(), "--no-deps".into(), dependency.package.clone()]),
+            _ => return Err(AppError::Validation("Gestionnaire de paquets non autorisé.".into())),
+        };
+        let result = timeout(Duration::from_secs(300), Command::new(program).args(&args)
+            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+            .kill_on_drop(true).output()).await
+            .map_err(|_| AppError::Validation(format!("Installation de {} interrompue après 5 minutes.", dependency.package)))?
+            .map_err(|e| AppError::Validation(format!("Lancement de {program} impossible: {e}")))?;
+        if !result.status.success() {
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            let detail: String = stderr.chars().take(1200).collect();
+            return Err(AppError::Validation(format!("Échec d'installation de {} : {}", dependency.package, detail)));
+        }
+        results.push(PackageDependencyStatus { manager: dependency.manager, package: dependency.package, manager_available: true, installed: true });
+    }
+    Ok(results)
+}
+
 #[tauri::command]
 pub fn skills_list(app: AppHandle) -> AppResult<Vec<Skill>> { discover(&app) }
 
