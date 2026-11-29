@@ -286,6 +286,8 @@ const EN: Record<string, string> = {
   "Aucun objectif défini.": "No objective defined.",
   "Aucune équipe créée.": "No teams created.",
   "Rôle de {{agent}}": "Role for {{agent}}",
+  "Contributeur": "Contributor",
+  "Indiquez un nom et sélectionnez au moins un agent": "Enter a name and select at least one agent",
 };
 export function useTranslation() {
   const preferences = useQuery({ queryKey: ["settings"], queryFn: settings.get });
