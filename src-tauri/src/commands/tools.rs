@@ -12,10 +12,10 @@ pub struct ToolView { pub descriptor:ToolDescriptor,pub global_enabled:bool,pub 
 #[derive(Debug,Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct AgentToolPermissions {
- pub fs_read:bool,pub fs_write:bool,pub network_enabled:bool,pub allowed_dirs:Vec<String>,
- pub allowed_domains:Vec<String>,pub allowed_methods:Vec<String>,pub max_actions:u32,pub approval_mode:String,
+ pub fs_read:bool,pub fs_write:bool,pub fs_delete:bool,pub network_enabled:bool,pub allowed_dirs:Vec<String>,
+ pub allowed_domains:Vec<String>,pub allowed_methods:Vec<String>,pub max_actions:u32,pub max_iterations:u32,pub timeout_secs:u32,pub budget_usd:f64,pub approval_mode:String,
 }
-impl Default for AgentToolPermissions {fn default()->Self{Self{fs_read:false,fs_write:false,network_enabled:false,allowed_dirs:vec![],allowed_domains:vec![],allowed_methods:vec!["GET".into()],max_actions:50,approval_mode:"manual".into()}}}
+impl Default for AgentToolPermissions {fn default()->Self{Self{fs_read:false,fs_write:false,fs_delete:false,network_enabled:false,allowed_dirs:vec![],allowed_domains:vec![],allowed_methods:vec!["GET".into()],max_actions:50,max_iterations:10,timeout_secs:300,budget_usd:1.0,approval_mode:"manual".into()}}}
 
 #[tauri::command]
 pub async fn tools_list(agent_id:Option<String>,db:State<'_,Database>)->AppResult<Vec<ToolView>>{
@@ -42,13 +42,13 @@ pub async fn tools_set_agent_enabled(agent_id:String,tool_id:String,enabled:bool
 #[tauri::command]
 pub async fn tools_get_permissions(agent_id:String,db:State<'_,Database>)->AppResult<AgentToolPermissions>{
  sqlx::query("INSERT OR IGNORE INTO agent_permissions(agent_id) VALUES(?)").bind(&agent_id).execute(&db.pool).await?;
- let row:Option<(i64,i64,String,i64,String,String,i64,String)>=sqlx::query_as("SELECT fs_read,fs_write,allowed_dirs,network_enabled,allowed_domains,allowed_http_methods,max_actions,approval_mode FROM agent_permissions WHERE agent_id=?").bind(agent_id).fetch_optional(&db.pool).await?;
- let Some((r,w,dirs,n,domains,methods,max,approval_mode))=row else{return Err(AppError::NotFound("Permissions de l'agent introuvables.".into()))};
- Ok(AgentToolPermissions{fs_read:r!=0,fs_write:w!=0,allowed_dirs:serde_json::from_str(&dirs).unwrap_or_default(),network_enabled:n!=0,allowed_domains:serde_json::from_str(&domains).unwrap_or_default(),allowed_methods:serde_json::from_str(&methods).unwrap_or_else(|_|vec!["GET".into()]),max_actions:max as u32,approval_mode})
+ let row:Option<(i64,i64,i64,String,i64,String,String,i64,i64,i64,f64,String)>=sqlx::query_as("SELECT fs_read,fs_write,fs_delete,allowed_dirs,network_enabled,allowed_domains,allowed_http_methods,max_actions,max_iterations,timeout_secs,budget_usd,approval_mode FROM agent_permissions WHERE agent_id=?").bind(agent_id).fetch_optional(&db.pool).await?;
+ let Some((r,w,del,dirs,n,domains,methods,max,iters,timeout,budget,approval_mode))=row else{return Err(AppError::NotFound("Permissions de l'agent introuvables.".into()))};
+ Ok(AgentToolPermissions{fs_read:r!=0,fs_write:w!=0,fs_delete:del!=0,allowed_dirs:serde_json::from_str(&dirs).unwrap_or_default(),network_enabled:n!=0,allowed_domains:serde_json::from_str(&domains).unwrap_or_default(),allowed_methods:serde_json::from_str(&methods).unwrap_or_else(|_|vec!["GET".into()]),max_actions:max as u32,max_iterations:iters as u32,timeout_secs:timeout as u32,budget_usd:budget,approval_mode})
 }
 #[tauri::command]
 pub async fn tools_set_permissions(agent_id:String,permissions:AgentToolPermissions,db:State<'_,Database>)->AppResult<()>{
- if permissions.max_actions==0||permissions.max_actions>1000{return Err(AppError::Validation("La limite d'actions doit être comprise entre 1 et 1000.".into()))}
+ if permissions.max_actions==0||permissions.max_actions>1000||permissions.max_iterations==0||permissions.max_iterations>50||permissions.timeout_secs==0||permissions.timeout_secs>86400||!permissions.budget_usd.is_finite()||permissions.budget_usd<0.0||permissions.budget_usd>10000.0{return Err(AppError::Validation("La limite d'actions doit être comprise entre 1 et 1000.".into()))}
  if !["manual","auto","deny"].contains(&permissions.approval_mode.as_str()){return Err(AppError::Validation("Mode d'approbation invalide.".into()))}
  if permissions.allowed_dirs.len()>50||permissions.allowed_domains.len()>100||permissions.allowed_methods.len()>5{return Err(AppError::Validation("Trop de dossiers, domaines ou méthodes autorisés.".into()))}
  let mut dirs=Vec::new();
@@ -72,8 +72,8 @@ pub async fn tools_set_permissions(agent_id:String,permissions:AgentToolPermissi
  let mut methods=Vec::new();
  for method in &permissions.allowed_methods {let m=method.to_ascii_uppercase();if !["GET","POST","PUT","PATCH","DELETE"].contains(&m.as_str()){return Err(AppError::Validation("Méthode HTTP non prise en charge.".into()))}if !methods.contains(&m){methods.push(m)}}
  if methods.is_empty(){methods.push("GET".into())}
- let result=sqlx::query("UPDATE agent_permissions SET fs_read=?,fs_write=?,allowed_dirs=?,network_enabled=?,allowed_domains=?,allowed_http_methods=?,max_actions=?,approval_mode=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE agent_id=?")
- .bind(permissions.fs_read as i64).bind(permissions.fs_write as i64).bind(serde_json::to_string(&dirs).unwrap()).bind(permissions.network_enabled as i64).bind(serde_json::to_string(&domains).unwrap()).bind(serde_json::to_string(&methods).unwrap()).bind(permissions.max_actions as i64).bind(&permissions.approval_mode).bind(agent_id).execute(&db.pool).await?;
+ let result=sqlx::query("UPDATE agent_permissions SET fs_read=?,fs_write=?,fs_delete=?,allowed_dirs=?,network_enabled=?,allowed_domains=?,allowed_http_methods=?,max_actions=?,max_iterations=?,timeout_secs=?,budget_usd=?,approval_mode=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE agent_id=?")
+ .bind(permissions.fs_read as i64).bind(permissions.fs_write as i64).bind(permissions.fs_delete as i64).bind(serde_json::to_string(&dirs).unwrap()).bind(permissions.network_enabled as i64).bind(serde_json::to_string(&domains).unwrap()).bind(serde_json::to_string(&methods).unwrap()).bind(permissions.max_actions as i64).bind(permissions.max_iterations as i64).bind(permissions.timeout_secs as i64).bind(permissions.budget_usd).bind(&permissions.approval_mode).bind(agent_id).execute(&db.pool).await?;
  if result.rows_affected()==0{return Err(AppError::NotFound("Agent introuvable.".into()))}Ok(())
 }
 
