@@ -12,7 +12,7 @@ import { agents as agentsApi } from "@/services/agents";
 import { openrouter } from "@/services/openrouter";
 import type { ChatMessage } from "@/types/openrouter";
 import type { RunEvent } from "@/types/agents";
-import { appendChatDelta, classifyChatError, settleChatMessage, type ChatMessageStatus, type ChatRequestError } from "@/services/chat-lifecycle";
+import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRequest, type ChatMessageStatus, type ChatRequestError, type ChatRequestState } from "@/services/chat-lifecycle";
 
 type ChatEntry = { id: string; role: "user" | "assistant"; content: string; createdAt: string; agentName?: string; status: ChatMessageStatus; requestId?: string; runId?: string; error?: ChatRequestError; finishReason?: string | null };
 const STORAGE_KEY = "leanna.home-chat.v1";
@@ -38,6 +38,7 @@ export function ChatWorkspace() {
   const [runStatus, setRunStatus] = useState("");
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [requestState, setRequestState] = useState<ChatRequestState>("idle");
   const activeRequestRef = useRef<string | null>(null);
   const pendingAgentStopRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -71,6 +72,7 @@ export function ChatWorkspace() {
     setDraft("");
     addEntry({ id: crypto.randomUUID(), role: "user", content: prompt, createdAt: new Date().toISOString(), status: "completed" });
     setBusy(true);
+    setRequestState((current) => transitionChatRequest(current, "starting"));
 
     if (selectedAgent) {
       const requestId = crypto.randomUUID();
@@ -85,6 +87,7 @@ export function ChatWorkspace() {
         await agentsApi.run(selectedAgent.id, prompt, (event: RunEvent) => {
           if (activeRequestRef.current !== requestId) return;
           if (event.type === "step") {
+            setRequestState((current) => current === "cancellation_requested" ? current : transitionChatRequest(current, "active"));
             setRunStatus(event.message);
             setActiveRunId(event.runId);
             setHistory((current) => current.map((item) => item.id === responseId && item.requestId === requestId && item.status !== "completed" && item.status !== "cancelled" && item.status !== "failed" ? { ...item, runId: event.runId, status: "streaming" } : item));
@@ -102,6 +105,7 @@ export function ChatWorkspace() {
           }
           if (event.type === "finished") {
             const status = event.status === "completed" ? "completed" : event.status === "cancelled" ? "cancelled" : "failed";
+            setRequestState((current) => transitionChatRequest(current, status));
             setRunStatus(status === "completed" ? "Mission terminée" : status === "cancelled" ? "Mission arrêtée" : "Mission en échec");
             setHistory((current) => current.map((item) => item.id === responseId
               ? settleChatMessage(item as ChatEntry, requestId, status, event.error ? { error: classifyChatError(new Error(event.error)) } : {})
@@ -114,6 +118,7 @@ export function ChatWorkspace() {
         });
       } catch (error) {
         const details = classifyChatError(error);
+        setRequestState((current) => transitionChatRequest(current, "failed"));
         setRunStatus("Erreur d'exécution");
         setHistory((current) => current.map((item) => item.id === responseId
           ? settleChatMessage(item as ChatEntry, requestId, "failed", { error: details })
@@ -147,9 +152,11 @@ export function ChatWorkspace() {
         messages,
         onDelta: (delta) => {
           if (activeRequestRef.current !== requestId) return;
+          setRequestState((current) => transitionChatRequest(current, "active"));
           setHistory((current) => current.map((item) => item.id === responseId ? appendChatDelta(item as ChatEntry, requestId, delta) : item));
         },
       });
+      setRequestState((current) => transitionChatRequest(current, result.cancelled ? "cancelled" : "completed"));
       setHistory((current) => current.map((item) => {
         if (item.id !== responseId) return item;
         const withFinalContent = !item.content && result.content ? { ...item, content: result.content } : item;
@@ -159,6 +166,7 @@ export function ChatWorkspace() {
       else if (result.finishReason) setRunStatus(`Réponse terminée · ${result.finishReason}`);
     } catch (error) {
       const details = classifyChatError(error);
+      setRequestState((current) => transitionChatRequest(current, "failed"));
       setHistory((current) => current.map((item) => item.id === responseId
         ? settleChatMessage(item as ChatEntry, requestId, "failed", { error: details })
         : item));
@@ -173,6 +181,7 @@ export function ChatWorkspace() {
   const stop = async () => {
     if (!activeRequestRef.current || cancelling) return;
     setCancelling(true);
+    setRequestState((current) => transitionChatRequest(current, "cancellation_requested"));
     setRunStatus("Annulation demandée…");
     if (activeRunId) {
       try {
@@ -181,6 +190,7 @@ export function ChatWorkspace() {
         void agentQuery.refetch();
       } catch (error) {
         setCancelling(false);
+        setRequestState((current) => transitionChatRequest(current, "active"));
         setRunStatus("Échec de la demande d'arrêt");
         toast.error("Arrêt impossible", { description: String(error) });
       }
@@ -196,6 +206,7 @@ export function ChatWorkspace() {
       const accepted = await openrouter.cancelChat(activeRequestRef.current);
       if (!accepted) {
         setCancelling(false);
+        setRequestState((current) => transitionChatRequest(current, "active"));
         setRunStatus("Aucune annulation confirmée");
         toast.error("L'annulation n'a pas été confirmée par le runtime.");
       } else {
@@ -214,6 +225,7 @@ export function ChatWorkspace() {
     activeRequestRef.current = null;
     pendingAgentStopRef.current = false;
     setCancelling(false);
+    setRequestState("idle");
     setRunStatus("");
     localStorage.removeItem(STORAGE_KEY);
   };
