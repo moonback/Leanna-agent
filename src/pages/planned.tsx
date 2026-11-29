@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 export function PlannedPage({ item }: { item: NavItem }) {
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="page-heading">
         <div className="space-y-1">
           <h2 className="text-xl font-semibold tracking-tight">{item.label}</h2>
           <p className="text-sm text-muted-foreground">{item.description}</p>
