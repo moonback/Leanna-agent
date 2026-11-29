@@ -3,8 +3,9 @@
 Runtime desktop **local-first** pour agents IA autonomes, sous Windows 10/11.
 Principe : *l'IA propose, Leanna contrôle, le moteur de sécurité autorise, le runtime exécute.*
 
-> État : **Phase 1 (Foundation) terminée.** Voir [docs/phase-1-report.md](docs/phase-1-report.md).
-> Les modules Agents, Models, Tools, Security, Activity et Memory affichent explicitement
+> État : **Phases 1 (Foundation) et 2 (OpenRouter) terminées.** Voir
+> [docs/phase-1-report.md](docs/phase-1-report.md) et [docs/phase-2-report.md](docs/phase-2-report.md).
+> Les modules Agents, Tools, Security, Activity et Memory affichent explicitement
 > la phase qui les livrera ; aucune donnée n'est simulée.
 
 ## Prérequis
@@ -46,6 +47,9 @@ src/                      Frontend React (aucun accès direct aux fichiers, à l
 src-tauri/
   src/core/error.rs       AppError central, sérialisé en { code, message }, jamais de secret
   src/database/           Pool SQLx, options SQLite (foreign_keys, WAL), migrations embarquées
+  src/openrouter/         Client HTTP (catalogue, /key, chat en streaming), décodeur SSE, types
+  src/security/secrets.rs Windows Credential Manager (clé OpenRouter)
+  src/audit/              Écriture du journal d'audit (jamais de secret)
   src/commands/           Commandes Tauri exposées au frontend
   migrations/             Migrations SQL versionnées (sqlx::migrate!)
   capabilities/           Permissions Tauri minimales (core:default uniquement)
@@ -62,8 +66,16 @@ dans la phase qui les implémente, pour ne pas laisser de code vide.
 - Les clés étrangères sont activées sur chaque connexion (`PRAGMA foreign_keys = ON`).
 - Le schéma v1 contient les 12 tables de la spécification ; les permissions par défaut
   refusent tout (lecture, écriture, réseau désactivés ; approbations manuelles).
-- **Aucun secret n'est stocké en base.** La clé OpenRouter ira dans le Windows Credential
-  Manager (Phase 2).
+- **Aucun secret n'est stocké en base.** La clé OpenRouter est dans le Windows Credential
+  Manager (service `com.leanna.desktop`, compte `openrouter-api-key`). Elle n'est jamais
+  renvoyée au frontend.
+
+### OpenRouter
+
+Configurer la clé dans **Models**. Elle est vérifiée par `GET /key` avant d'être stockée.
+Le catalogue (`GET /models`) est mis en cache 10 min. Les conversations passent par
+`POST /chat/completions` en SSE, transmis au frontend via un `Channel` Tauri, et peuvent
+être annulées. Chaque appel est enregistré dans `usage_records` et `audit_logs`.
 
 ### Sécurité de la coque desktop
 

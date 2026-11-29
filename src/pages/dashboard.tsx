@@ -5,7 +5,9 @@ import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUsageSummary } from "@/hooks/use-openrouter";
 import { useSystemStatus } from "@/hooks/use-system-status";
+import { formatTokens, formatUsd } from "@/lib/format";
 
 interface Stat {
   label: string;
@@ -24,7 +26,7 @@ function StatCard({ stat, loading }: { stat: Stat; loading: boolean }) {
       {loading ? (
         <Skeleton className="h-7 w-16" />
       ) : (
-        <p className="text-2xl font-semibold tabular-nums" title={stat.value === null ? "Non suivi avant la Phase 3" : undefined}>
+        <p className="text-2xl font-semibold tabular-nums" title={stat.value === null ? "Suivi à partir de la Phase 3 (exécutions d'agents)" : undefined}>
           {stat.value ?? "—"}
         </p>
       )}
@@ -34,16 +36,18 @@ function StatCard({ stat, loading }: { stat: Stat; loading: boolean }) {
 
 export function DashboardPage() {
   const status = useSystemStatus();
+  const usage = useUsageSummary();
   const agents = status.data?.agentCount;
+  const u = usage.data;
 
-  // Only agentCount comes from SQLite today; run metrics are recorded from Phase 3 on.
+  // Agent and run metrics are recorded from Phase 3 on; usage comes from usage_records.
   const stats: Stat[] = [
     { label: "Agents configurés", icon: Bot, value: agents != null ? String(agents) : null },
     { label: "Agents actifs", icon: Activity, value: null },
     { label: "Tâches terminées", icon: CheckCircle2, value: null },
     { label: "Tâches échouées", icon: XCircle, value: null },
-    { label: "Tokens consommés", icon: Hash, value: null },
-    { label: "Coût estimé", icon: Coins, value: null },
+    { label: "Tokens consommés", icon: Hash, value: u ? formatTokens(u.promptTokens + u.completionTokens) : null },
+    { label: "Coût estimé", icon: Coins, value: u ? formatUsd(u.costUsd) : null },
     { label: "Temps d'exécution", icon: Timer, value: null },
   ];
 
@@ -57,10 +61,11 @@ export function DashboardPage() {
       </div>
 
       {status.isError && <ErrorState error={status.error} onRetry={() => void status.refetch()} />}
+      {usage.isError && <ErrorState title="Consommation indisponible" error={usage.error} onRetry={() => void usage.refetch()} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
-          <StatCard key={s.label} stat={s} loading={status.isPending} />
+          <StatCard key={s.label} stat={s} loading={status.isPending || usage.isPending} />
         ))}
       </div>
 
@@ -71,7 +76,8 @@ export function DashboardPage() {
           <>
             L'activité récente, les agents actifs, les dernières exécutions et les approbations en
             attente apparaîtront ici dès que les agents seront disponibles (Phase 3). Configurez
-            d'abord OpenRouter dans <Link to="/models" className="text-primary underline-offset-4 hover:underline">Models</Link> (Phase 2).
+            d'abord OpenRouter et un modèle par défaut dans{" "}
+            <Link to="/models" className="text-primary underline-offset-4 hover:underline">Models</Link>.
           </>
         }
       />

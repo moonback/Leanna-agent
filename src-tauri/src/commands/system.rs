@@ -20,6 +20,30 @@ pub struct SystemStatus {
     pub arch: &'static str,
 }
 
+#[derive(Debug, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageSummary {
+    pub requests: i64,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    /// Sum of known costs; requests with an unknown cost are excluded.
+    pub cost_usd: f64,
+}
+
+/// Aggregated AI consumption from `usage_records` (dashboard).
+#[tauri::command]
+pub async fn get_usage_summary(db: State<'_, Database>) -> AppResult<UsageSummary> {
+    Ok(sqlx::query_as(
+        "SELECT COUNT(*) AS requests,
+                COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+                COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+                COALESCE(SUM(cost_usd), 0.0) AS cost_usd
+         FROM usage_records",
+    )
+    .fetch_one(&db.pool)
+    .await?)
+}
+
 fn file_size(p: &Path) -> u64 {
     std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)
 }

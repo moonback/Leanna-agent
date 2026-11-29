@@ -5,6 +5,7 @@ import { findNavItem, NAV_ITEMS } from "@/app/navigation";
 import { GlobalSearch } from "@/components/global-search";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useOpenRouterStatus } from "@/hooks/use-openrouter";
 import { useSystemStatus } from "@/hooks/use-system-status";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +40,9 @@ function StatusRow({ label, ok, value }: { label: string; ok: boolean | null; va
 
 function Sidebar() {
   const status = useSystemStatus();
+  const ai = useOpenRouterStatus();
   const systemOk = status.isSuccess ? true : status.isError ? false : null;
+  const aiOk = ai.isError ? false : ai.data ? ai.data.configured : null;
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r bg-sidebar">
       <div className="flex h-14 items-center border-b px-3">
@@ -69,8 +72,11 @@ function Sidebar() {
           ok={systemOk}
           value={systemOk === null ? "…" : systemOk ? "Opérationnel" : "Erreur"}
         />
-        {/* Phase 2 wires the real OpenRouter connection check. */}
-        <StatusRow label="OpenRouter" ok={null} value="Non configuré" />
+        <StatusRow
+          label="OpenRouter"
+          ok={aiOk}
+          value={ai.isError ? "Erreur" : ai.data ? (ai.data.configured ? "Clé configurée" : "Non configuré") : "…"}
+        />
         <div className="flex items-center justify-between pt-1 text-xs text-muted-foreground">
           <span className="truncate" title={status.data?.username ?? undefined}>
             {status.data?.username ?? "Utilisateur local"}
@@ -86,6 +92,8 @@ function Header() {
   const { pathname } = useLocation();
   const item = findNavItem(pathname);
   const status = useSystemStatus();
+  const ai = useOpenRouterStatus();
+  const configured = ai.data?.configured ?? false;
   const initial = (status.data?.username ?? "?").charAt(0).toUpperCase();
   return (
     <header className="flex h-14 shrink-0 items-center gap-4 border-b px-6">
@@ -96,11 +104,15 @@ function Header() {
       <Tooltip>
         <TooltipTrigger asChild>
           <Badge variant="outline" className="gap-1.5 font-normal text-muted-foreground">
-            <CircleDot className="size-3" aria-hidden />
-            IA hors ligne
+            <CircleDot className={cn("size-3", configured && "text-success")} aria-hidden />
+            {configured ? "IA prête" : "IA hors ligne"}
           </Badge>
         </TooltipTrigger>
-        <TooltipContent>Aucune clé OpenRouter configurée (Phase 2)</TooltipContent>
+        <TooltipContent>
+          {configured
+            ? `OpenRouter configuré · modèle par défaut : ${ai.data?.defaultModel ?? "aucun"}`
+            : "Aucune clé OpenRouter configurée (page Models)"}
+        </TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>

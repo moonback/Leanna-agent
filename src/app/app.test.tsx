@@ -32,6 +32,8 @@ describe("Leanna shell", () => {
   beforeEach(() => {
     mockIPC((cmd) => {
       if (cmd === "get_system_status") return STATUS;
+      if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
+      if (cmd === "get_usage_summary") return { requests: 2, promptTokens: 1000, completionTokens: 500, costUsd: 0.25 };
       throw new Error(`unexpected command ${cmd}`);
     });
   });
@@ -52,9 +54,15 @@ describe("Leanna shell", () => {
     expect(await screen.findByText("v0.1.0")).toBeInTheDocument();
   });
 
+  it("shows real token and cost totals", async () => {
+    renderAt("/");
+    expect(await screen.findByText("1.5k")).toBeInTheDocument();
+    expect(screen.getByText("$0.25")).toBeInTheDocument();
+  });
+
   it("labels unimplemented modules with their phase", () => {
-    renderAt("/models");
-    expect(screen.getByText(/Disponible en Phase 2/)).toBeInTheDocument();
+    renderAt("/agents");
+    expect(screen.getByText(/Disponible en Phase 3/)).toBeInTheDocument();
   });
 
   it("shows storage information in settings", async () => {
@@ -68,7 +76,8 @@ describe("Leanna shell", () => {
       throw { code: "database", message: "database error: disk I/O" };
     });
     renderAt("/");
-    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent("disk I/O");
+    const alerts = await screen.findAllByRole("alert", {}, { timeout: 4000 });
+    expect(alerts.some((a) => a.textContent?.includes("disk I/O"))).toBe(true);
   });
 
   it("global search navigates to a module", async () => {

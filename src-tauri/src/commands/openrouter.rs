@@ -1,0 +1,382 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use serde_json::json;
+use tauri::ipc::Channel;
+use tauri::State;
+use tokio_util::sync::CancellationToken;
+
+use crate::audit::{self, Outcome};
+use crate::core::error::{AppError, AppResult};
+use crate::database::Database;
+use crate::openrouter::types::{ChatMessage, ChatRequest, KeyInfo, Model, Usage};
+use crate::openrouter::OpenRouterClient;
+use crate::security::secrets::{self, OPENROUTER_API_KEY};
+
+const CATALOG_TTL: Duration = Duration::from_secs(600);
+
+/// Shared OpenRouter runtime state: HTTP client, catalog cache and in-flight streams.
+pub struct OpenRouterState {
+    pub client: OpenRouterClient,
+    catalog: tokio::sync::Mutex<Option<(Instant, Arc<Vec<Model>>)>>,
+    streams: Mutex<HashMap<String, CancellationToken>>,
+}
+
+impl OpenRouterState {
+    pub fn new(client: OpenRouterClient) -> Self {
+        Self { client, catalog: Default::default(), streams: Default::default() }
+    }
+
+    async fn catalog(&self, refresh: bool) -> AppResult<Arc<Vec<Model>>> {
+        let mut cache = self.catalog.lock().await;
+        if let Some((at, models)) = cache.as_ref() {
+            if !refresh && at.elapsed() < CATALOG_TTL {
+                return Ok(models.clone());
+            }
+        }
+        let key = secrets::get(OPENROUTER_API_KEY).ok().flatten();
+        let mut models: Vec<Model> =
+            self.client.list_models(key.as_deref()).await?.iter().map(Model::from).collect();
+        models.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        let models = Arc::new(models);
+        *cache = Some((Instant::now(), models.clone()));
+        Ok(models)
+    }
+
+    /// Cached catalog entry, without triggering a network call.
+    async fn cached_model(&self, id: &str) -> Option<Model> {
+        let cache = self.catalog.lock().await;
+        cache.as_ref()?.1.iter().find(|m| m.id == id).cloned()
+    }
+}
+
+fn api_key() -> AppResult<String> {
+    secrets::get(OPENROUTER_API_KEY)?
+        .ok_or_else(|| AppError::NotConfigured("Aucune clé API OpenRouter n'est configurée.".into()))
+}
+
+pub fn validate_api_key(raw: &str) -> AppResult<&str> {
+    let key = raw.trim();
+    if !(20..=512).contains(&key.len()) || !key.chars().all(|c| c.is_ascii_graphic()) {
+        return Err(AppError::Validation(
+            "format de clé invalide (20 à 512 caractères ASCII, sans espace)".into(),
+        ));
+    }
+    Ok(key)
+}
+
+pub fn validate_model_id(id: &str) -> AppResult<&str> {
+    let ok = !id.is_empty()
+        && id.len() <= 200
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || "/-_.:@".contains(c));
+    if ok {
+        Ok(id)
+    } else {
+        Err(AppError::Validation(format!("identifiant de modèle invalide : {id:?}")))
+    }
+}
+
+pub fn validate_chat(
+    messages: &[ChatMessage],
+    temperature: Option<f32>,
+    max_tokens: Option<u32>,
+) -> AppResult<()> {
+    if messages.is_empty() || messages.len() > 200 {
+        return Err(AppError::Validation("1 à 200 messages attendus".into()));
+    }
+    for m in messages {
+        if !matches!(m.role.as_str(), "system" | "user" | "assistant") {
+            return Err(AppError::Validation(format!("rôle de message invalide : {}", m.role)));
+        }
+        if m.content.len() > 400_000 {
+            return Err(AppError::Validation("message trop long (400 000 octets max)".into()));
+        }
+    }
+    if messages.iter().all(|m| m.content.trim().is_empty()) {
+        return Err(AppError::Validation("la conversation est vide".into()));
+    }
+    if temperature.is_some_and(|t| !(0.0..=2.0).contains(&t)) {
+        return Err(AppError::Validation("la température doit être comprise entre 0 et 2".into()));
+    }
+    if max_tokens.is_some_and(|n| n == 0 || n > 1_000_000) {
+        return Err(AppError::Validation("max_tokens doit être compris entre 1 et 1 000 000".into()));
+    }
+    Ok(())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenRouterStatus {
+    pub configured: bool,
+    pub default_model: Option<String>,
+}
+
+#[tauri::command]
+pub async fn openrouter_get_status(db: State<'_, Database>) -> AppResult<OpenRouterStatus> {
+    let default_model: Option<String> =
+        sqlx::query_scalar("SELECT model_id FROM model_preferences WHERE is_default = 1")
+            .fetch_optional(&db.pool)
+            .await?;
+    Ok(OpenRouterStatus { configured: secrets::get(OPENROUTER_API_KEY)?.is_some(), default_model })
+}
+
+/// Verifies the key against OpenRouter, then stores it in the Credential Manager.
+/// An invalid key is never stored.
+#[tauri::command]
+pub async fn openrouter_save_api_key(
+    api_key: String,
+    state: State<'_, OpenRouterState>,
+    db: State<'_, Database>,
+) -> AppResult<KeyInfo> {
+    let key = validate_api_key(&api_key)?;
+    match state.client.key_info(key).await {
+        Ok(info) => {
+            secrets::set(OPENROUTER_API_KEY, key)?;
+            audit::record(&db.pool, "openrouter.key_saved", Outcome::Success, None, json!({ "label": info.label }))
+                .await?;
+            Ok(info)
+        }
+        Err(e) => {
+            audit::record(&db.pool, "openrouter.key_saved", Outcome::Failure, None, json!({ "error": e.code() }))
+                .await?;
+            Err(e)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn openrouter_delete_api_key(db: State<'_, Database>) -> AppResult<()> {
+    secrets::delete(OPENROUTER_API_KEY)?;
+    audit::record(&db.pool, "openrouter.key_deleted", Outcome::Success, None, json!({})).await
+}
+
+#[tauri::command]
+pub async fn openrouter_test_connection(state: State<'_, OpenRouterState>) -> AppResult<KeyInfo> {
+    state.client.key_info(&api_key()?).await
+}
+
+#[tauri::command]
+pub async fn openrouter_list_models(
+    refresh: bool,
+    state: State<'_, OpenRouterState>,
+    db: State<'_, Database>,
+) -> AppResult<Vec<Model>> {
+    let catalog = state.catalog(refresh).await?;
+    let prefs: HashMap<String, (bool, bool)> =
+        sqlx::query_as::<_, (String, bool, bool)>("SELECT model_id, is_favorite, is_default FROM model_preferences")
+            .fetch_all(&db.pool)
+            .await?
+            .into_iter()
+            .map(|(id, fav, def)| (id, (fav, def)))
+            .collect();
+    Ok(catalog
+        .iter()
+        .map(|m| {
+            let mut m = m.clone();
+            if let Some(&(fav, def)) = prefs.get(&m.id) {
+                m.is_favorite = fav;
+                m.is_default = def;
+            }
+            m
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn models_set_favorite(model_id: String, favorite: bool, db: State<'_, Database>) -> AppResult<()> {
+    let id = validate_model_id(&model_id)?;
+    sqlx::query(
+        "INSERT INTO model_preferences (model_id, is_favorite) VALUES (?, ?)
+         ON CONFLICT(model_id) DO UPDATE SET is_favorite = excluded.is_favorite,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    )
+    .bind(id)
+    .bind(favorite)
+    .execute(&db.pool)
+    .await?;
+    Ok(())
+}
+
+/// Sets (or clears, with `None`) the application-wide default model.
+#[tauri::command]
+pub async fn models_set_default(model_id: Option<String>, db: State<'_, Database>) -> AppResult<()> {
+    let id = model_id.as_deref().map(validate_model_id).transpose()?;
+    let mut tx = db.pool.begin().await?;
+    sqlx::query(
+        "UPDATE model_preferences SET is_default = 0, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE is_default = 1",
+    )
+    .execute(&mut *tx)
+    .await?;
+    if let Some(id) = id {
+        sqlx::query(
+            "INSERT INTO model_preferences (model_id, is_default) VALUES (?, 1)
+             ON CONFLICT(model_id) DO UPDATE SET is_default = 1,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    audit::record(&db.pool, "models.default_changed", Outcome::Success, None, json!({ "modelId": id })).await
+}
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ChatStreamEvent {
+    Delta { text: String },
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatResult {
+    pub content: String,
+    pub finish_reason: Option<String>,
+    pub usage: Option<Usage>,
+    /// Reported by OpenRouter when available, otherwise estimated from catalog pricing.
+    pub cost_usd: Option<f64>,
+    pub cost_estimated: bool,
+    pub cancelled: bool,
+}
+
+/// Streams a chat completion to `on_event`. Used by the Models playground; the agent
+/// runtime (Phase 3) reuses `OpenRouterClient::chat_stream` directly.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn openrouter_chat(
+    request_id: String,
+    model: String,
+    messages: Vec<ChatMessage>,
+    temperature: Option<f32>,
+    max_tokens: Option<u32>,
+    on_event: Channel<ChatStreamEvent>,
+    state: State<'_, OpenRouterState>,
+    db: State<'_, Database>,
+) -> AppResult<ChatResult> {
+    if request_id.is_empty() || request_id.len() > 64 {
+        return Err(AppError::Validation("request_id invalide".into()));
+    }
+    let model = validate_model_id(&model)?.to_string();
+    validate_chat(&messages, temperature, max_tokens)?;
+    let key = api_key()?;
+
+    let token = CancellationToken::new();
+    {
+        let mut streams = state.streams.lock().expect("streams lock poisoned");
+        if streams.contains_key(&request_id) {
+            return Err(AppError::Validation("une requête avec cet identifiant est déjà en cours".into()));
+        }
+        streams.insert(request_id.clone(), token.clone());
+    }
+    let req = ChatRequest { model: &model, messages: &messages, temperature, max_tokens, stream: true };
+    let result = state
+        .client
+        .chat_stream(&key, &req, &token, |text| {
+            // A closed channel (window reloaded) must not abort the request accounting.
+            let _ = on_event.send(ChatStreamEvent::Delta { text: text.to_string() });
+        })
+        .await;
+    state.streams.lock().expect("streams lock poisoned").remove(&request_id);
+
+    let out = match result {
+        Ok(out) => out,
+        Err(e) => {
+            audit::record(&db.pool, "ai.call", Outcome::Failure, None, json!({ "model": model, "error": e.code() }))
+                .await?;
+            return Err(e);
+        }
+    };
+
+    let reported = out.usage.as_ref().and_then(|u| u.cost);
+    let estimated = match (&out.usage, reported) {
+        (Some(u), None) => state.cached_model(&model).await.and_then(|m| m.estimate_cost(u)),
+        _ => None,
+    };
+    let cost_usd = reported.or(estimated);
+    if let Some(u) = &out.usage {
+        sqlx::query(
+            "INSERT INTO usage_records (id, model_id, prompt_tokens, completion_tokens, cost_usd)
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(&model)
+        .bind(u.prompt_tokens as i64)
+        .bind(u.completion_tokens as i64)
+        .bind(cost_usd)
+        .execute(&db.pool)
+        .await?;
+    }
+    audit::record(
+        &db.pool,
+        "ai.call",
+        if out.cancelled { Outcome::Info } else { Outcome::Success },
+        None,
+        json!({
+            "model": model,
+            "cancelled": out.cancelled,
+            "finishReason": out.finish_reason,
+            "promptTokens": out.usage.as_ref().map(|u| u.prompt_tokens),
+            "completionTokens": out.usage.as_ref().map(|u| u.completion_tokens),
+            "costUsd": cost_usd,
+        }),
+    )
+    .await?;
+
+    Ok(ChatResult {
+        content: out.content,
+        finish_reason: out.finish_reason,
+        usage: out.usage,
+        cost_usd,
+        cost_estimated: reported.is_none() && estimated.is_some(),
+        cancelled: out.cancelled,
+    })
+}
+
+#[tauri::command]
+pub fn openrouter_cancel_chat(request_id: String, state: State<'_, OpenRouterState>) -> bool {
+    match state.streams.lock().expect("streams lock poisoned").get(&request_id) {
+        Some(token) => {
+            token.cancel();
+            true
+        }
+        None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn msg(role: &str, content: &str) -> ChatMessage {
+        ChatMessage { role: role.into(), content: content.into() }
+    }
+
+    #[test]
+    fn api_key_validation() {
+        assert_eq!(validate_api_key("  sk-or-v1-0123456789abcdef  ").unwrap(), "sk-or-v1-0123456789abcdef");
+        assert!(validate_api_key("short").is_err());
+        assert!(validate_api_key("sk-or-v1-0123 456789abcdef").is_err());
+        assert!(validate_api_key("sk-or-v1-0123456789abcdéf").is_err());
+    }
+
+    #[test]
+    fn model_id_validation() {
+        assert!(validate_model_id("anthropic/claude-sonnet:beta").is_ok());
+        assert!(validate_model_id("").is_err());
+        assert!(validate_model_id("a b").is_err());
+        assert!(validate_model_id("x;DROP TABLE").is_err());
+    }
+
+    #[test]
+    fn chat_validation() {
+        assert!(validate_chat(&[msg("user", "hi")], Some(0.5), Some(100)).is_ok());
+        assert!(validate_chat(&[], None, None).is_err());
+        assert!(validate_chat(&[msg("tool", "x")], None, None).is_err());
+        assert!(validate_chat(&[msg("user", "  ")], None, None).is_err());
+        assert!(validate_chat(&[msg("user", "hi")], Some(2.5), None).is_err());
+        assert!(validate_chat(&[msg("user", "hi")], None, Some(0)).is_err());
+    }
+}
