@@ -50,7 +50,7 @@ pub fn ensure_no_reparse(path:&Path)->AppResult<()> {
     }
     Ok(())
 }
-fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
+pub(crate) fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
     let input=Path::new(raw);
     if input.components().any(|c|matches!(c,Component::ParentDir)) || (input.components().any(|c|matches!(c,Component::Prefix(_))) && !input.is_absolute()){return Err(AppError::Validation("Chemin interdit (.. ou préfixe relatif).".into()))}
     #[cfg(windows)] if raw.starts_with("\\\\?\\") || raw.starts_with("\\\\.\\") {return Err(AppError::Validation("Préfixe de chemin Windows interdit.".into()))}
@@ -86,7 +86,13 @@ fn file_reader(args:&Value,ctx:&ToolContext)->AppResult<Value>{
 fn file_writer(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let path=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,true)?;
     let content=args["content"].as_str().unwrap_or_default();if content.len()>1_048_576{return Err(AppError::Validation("Contenu trop volumineux.".into()))}
-    fs::write(&path,content)?;Ok(json!({"written":true,"bytes":content.len()}))
+    let operation=args.get("operation").and_then(Value::as_str).unwrap_or(if path.exists(){"modify"}else{"create"});
+    match operation{
+        "create"=>{use std::io::Write;let mut file=fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e|if e.kind()==std::io::ErrorKind::AlreadyExists{AppError::Validation("La destination existe déjà.".into())}else{e.into()})?;file.write_all(content.as_bytes())?;},
+        "modify"=>{if !path.is_file(){return Err(AppError::Validation("Le fichier à modifier n'existe pas.".into()))}let mut file=fs::OpenOptions::new().write(true).truncate(true).open(&path)?;use std::io::Write;file.write_all(content.as_bytes())?;},
+        _=>return Err(AppError::Validation("Opération de fichier invalide.".into()))
+    }
+    Ok(json!({"written":true,"operation":operation,"bytes":content.len()}))
 }
 pub fn explorer_list(raw:&str,roots:&[String])->AppResult<Value>{
     let path=safe_target(raw,roots,false)?;
