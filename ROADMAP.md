@@ -4,7 +4,7 @@ Dernière mise à jour : 2026-11-29
 
 ## État d'avancement
 
-**La recherche globale (fonctionnalité 2) est intégrée dans master. La gestion des dossiers locaux par agent est livrée. Les fonctionnalités 21 et 22 sont implémentées sur la branche `feat/file-explorer-operation-permissions` (PR #13, brouillon).**
+**Les phases applicatives 1 à 6 sont intégrées dans `master`. La plateforme Skills a également terminé ses phases 1 à 5 : socle de gestion, import ZIP, mises à jour des sources GitHub, dépendances déclaratives, compatibilité d'import Agent Skills/OpenAI-Codex et évaluations locales. La Phase 7 applicative reste en cours.**
 
 | Phase | Domaine | État |
 |---|---|---|
@@ -15,6 +15,35 @@ Dernière mise à jour : 2026-11-29
 | 5 | Security : approbations, révocation, permissions, limites et STOP ALL | Terminée |
 | 6 | Memory & Monitor : mémoire locale, suivi d'exécution, statistiques et paramètres | Terminée |
 | 7 | Stabilisation, internationalisation complète, performances et préparation de release | En cours |
+
+## Plateforme Skills — feuille de route dédiée
+
+Les étapes ci-dessous suivent l'évolution de la plateforme Skills indépendamment des phases applicatives 1 à 7.
+
+| Étape | Domaine | État |
+|---|---|---|
+| 1 | Socle Skills : découverte, activation, ressources, gestion locale et interface | Terminée |
+| 2 | Import ZIP sécurisé | Terminée |
+| 3 | Sources distantes GitHub, vérification et mise à jour des Skills | Terminée |
+| 4 | Déclaration, vérification et installation contrôlée des dépendances npm/pip | Terminée |
+| 5 | Import des formats Agent Skills/OpenAI-Codex et évaluations locales (notes/commentaires) | Terminée |
+| 6 | Publication et distribution de Skills | À planifier |
+| 7 | Catalogue / marketplace de Skills, découverte et partage | À planifier |
+
+### Détail des étapes Skills livrées
+
+- **Étape 1 — Socle** : découverte de `.leanna/skills/` et du dossier local de configuration, lecture du manifeste `SKILL.md`, activation à la demande, ressources, interface de gestion et validation des chemins.
+- **Étape 2 — Import ZIP** : limites de taille et de profondeur, refus des chemins traversants, liens symboliques et fichiers spéciaux, extraction temporaire puis installation atomique.
+- **Étape 3 — Mises à jour** : suivi des sources GitHub, comparaison des versions/révisions, vérification depuis la page Skills et remplacement avec sauvegarde/rollback. Les Skills GitHub installés avant l'activation du suivi doivent être réimportés pour être suivis.
+- **Étape 4 — Dépendances** : déclaration `packages` dans le frontmatter, prise en charge npm et pip, vérification et installation explicites avec restrictions de sécurité. L'installation de dépendances n'est pas un sandbox et les scripts des Skills ne sont pas exécutés automatiquement.
+- **Étape 5 — Formats et évaluations** : détection des métadonnées `agents/openai.yaml`, import des Skills Agent Skills/OpenAI-Codex et signalement des intégrations non prises en charge ; note de 1 à 5 et commentaire conservés localement, avec une évaluation par Skill et par installation.
+
+### Prochaines évolutions Skills
+
+1. Définir et implémenter un mécanisme de publication/versionnement des Skills, avec provenance et contrôles de confiance.
+2. Concevoir un catalogue de découverte et de distribution, puis préciser les règles de soumission, de modération et de mise à jour.
+3. Étudier le partage et les évaluations communautaires. Les notes actuelles restent strictement locales et ne sont ni publiées ni synchronisées.
+4. Ajouter des tests d'intégration et une documentation utilisateur pour les parcours de publication et de distribution avant de déclarer ces étapes terminées.
 
 ## Détail des phases livrées
 
@@ -114,7 +143,7 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 
 ## Backlog produit — 50 fonctionnalités et améliorations proposées
 
-> **Statut général : backlog proposé.** Les fonctionnalités 2, 21 et 22 sont désormais livrées ou en cours d’intégration ; les autres éléments restent à planifier.
+> **Statut général : backlog proposé.** Les éléments explicitement marqués comme livrés sont disponibles dans `master` ; les autres restent à planifier ou à valider.
 
 ### A. Expérience utilisateur et ergonomie
 
