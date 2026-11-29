@@ -113,17 +113,11 @@ pub async fn gemini_live_create_token() -> AppResult<GeminiLiveToken> {
     let payload = json!({
         "uses": 1,
         "expireTime": expires.to_rfc3339(),
-        "newSessionExpireTime": new_session_expires.to_rfc3339(),
-        "liveConnectConstraints": {
-            "model": "models/gemini-3.8-live",
-            "config": {
-                "generationConfig": { "responseModalities": ["AUDIO"] }
-            }
-        }
+        "newSessionExpireTime": new_session_expires.to_rfc3339()
     });
     let endpoint = "https://generativelanguage.googleapis.com/v1beta/auth_tokens";
     eprintln!(
-        "[Gemini Live] Création du jeton éphémère : endpoint={}, model=models/gemini-3.8-live, uses=1",
+        "[Gemini Live] Création du jeton éphémère : endpoint={}, uses=1 (modèle/configuration envoyés lors du handshake WebSocket)",
         endpoint
     );
 
