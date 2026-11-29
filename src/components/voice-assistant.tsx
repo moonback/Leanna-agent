@@ -40,7 +40,7 @@ function toPcm16(input: Float32Array, sourceRate: number, targetRate = 16000) {
   const length = Math.floor(input.length / ratio);
   const pcm = new Int16Array(length);
   for (let i = 0; i < length; i++) {
-    const sample = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)]));
+    const sample = Math.max(-1, Math.min(1, (input[Math.floor(i * ratio)] ?? 0)));
     pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
   }
   return new Uint8Array(pcm.buffer);
