@@ -14,24 +14,13 @@ import type { ChatMessage } from "@/types/openrouter";
 import type { RunEvent } from "@/types/agents";
 import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRequest, type ChatMessageStatus, type ChatRequestError, type ChatRequestState } from "@/services/chat-lifecycle";
 
-type ChatEntry = { id: string; role: "user" | "assistant"; content: string; createdAt: string; agentName?: string; status: ChatMessageStatus; requestId?: string; runId?: string; error?: ChatRequestError; finishReason?: string | null };
+type ChatEntry = ChatHistoryEntry;
 const STORAGE_KEY = "leanna.home-chat.v1";
-
-function readHistory(): ChatEntry[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(value) ? value.filter((item) =>
-      !!item && typeof item.id === "string" && (item.role === "user" || item.role === "assistant") && typeof item.content === "string",
-    ).map((item) => ({ ...item, status: item.status ?? "completed" })) as ChatEntry[] : [];
-  } catch {
-    return [];
-  }
-}
 
 export function ChatWorkspace() {
   const ai = useOpenRouterStatus();
   const agentQuery = useAgents();
-  const [history, setHistory] = useState<ChatEntry[]>(readHistory);
+  const [history, setHistory] = useState<ChatEntry[]>(() => parseChatHistory(localStorage.getItem(STORAGE_KEY)));
   const [draft, setDraft] = useState("");
   const [target, setTarget] = useState("leanna");
   const [busy, setBusy] = useState(false);
@@ -47,7 +36,7 @@ export function ChatWorkspace() {
   const runningAgents = agents.filter((agent) => agent.status === "running");
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-100)));
+    localStorage.setItem(STORAGE_KEY, serializeChatHistory(history));
     if (typeof bottomRef.current?.scrollIntoView === "function") {
       bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
     }
