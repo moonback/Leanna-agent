@@ -176,6 +176,9 @@ pub fn apply_event(data: &str, out: &mut ChatOutcome, on_delta: &mut impl FnMut(
     if chunk.usage.is_some() {
         out.usage = chunk.usage;
     }
+    if out.finish_reason.as_deref()==Some("tool_calls") && (out.tool_calls.is_empty() || out.tool_calls.iter().any(|c|c.id.is_empty()||c.function.name.is_empty()||c.kind!="function")) {
+        return Err(AppError::provider(Kind::InvalidResponse, "Appel d'outil incomplet ou invalide."));
+    }
     Ok(false)
 }
 
