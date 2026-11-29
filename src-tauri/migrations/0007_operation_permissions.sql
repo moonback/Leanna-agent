@@ -12,3 +12,6 @@ WHERE EXISTS (
   WHERE agent_tools.agent_id = agent_permissions.agent_id
     AND agent_tools.policy = 'allowed'
 );
+
+-- Destructive file deletion is available only after explicit global activation.
+INSERT INTO tool_registry(tool_id, enabled) VALUES ('file_deleter', 0);
