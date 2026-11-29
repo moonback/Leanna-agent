@@ -30,15 +30,29 @@ pub async fn security_approve_once(approval_id:String,db:State<'_,Database>)->Ap
  let enabled:Option<i64>=sqlx::query_scalar("SELECT enabled FROM tool_registry WHERE tool_id=?").bind(&tool).fetch_optional(&db.pool).await?;
  let policy:Option<String>=sqlx::query_scalar("SELECT policy FROM agent_tools WHERE agent_id=? AND tool_id=?").bind(&agent).bind(&tool).fetch_optional(&db.pool).await?;
  if enabled.unwrap_or(0)==0||policy.as_deref()!=Some("allowed"){return Err(AppError::Validation("Outil désactivé ou révoqué depuis la demande.".into()))}
- let p=sqlx::query("SELECT fs_read,fs_write,fs_delete,network_enabled,allowed_dirs,allowed_domains,allowed_http_methods,timeout_secs FROM agent_permissions WHERE agent_id=?").bind(&agent).fetch_optional(&db.pool).await?.ok_or_else(||AppError::Validation("Permissions absentes.".into()))?;
- let read:i64=p.get("fs_read");let write:i64=p.get("fs_write");let delete:i64=p.get("fs_delete");let network:i64=p.get("network_enabled");
+ let p=sqlx::query("SELECT fs_read,fs_create,fs_modify,fs_delete,execute_enabled,network_enabled,allowed_dirs,allowed_domains,allowed_http_methods,timeout_secs FROM agent_permissions WHERE agent_id=?").bind(&agent).fetch_optional(&db.pool).await?.ok_or_else(||AppError::Validation("Permissions absentes.".into()))?;
+ let read:i64=p.get("fs_read");let create:i64=p.get("fs_create");let modify:i64=p.get("fs_modify");let delete:i64=p.get("fs_delete");let execute:i64=p.get("execute_enabled");let network:i64=p.get("network_enabled");
+ crate::commands::tools::ensure_tool_execution_enabled(execute!=0)?;
  if d.permissions.iter().any(|permission| *permission=="network") {
   let raw:Option<String>=sqlx::query_scalar("SELECT value FROM application_settings WHERE key='network.policy'").fetch_optional(&db.pool).await?;
   if raw.as_deref().and_then(|v|serde_json::from_str::<String>(v).ok()).as_deref()==Some("disabled") {
    return Err(AppError::Validation("La politique réseau globale est désactivée.".into()));
   }
  }
- for permission in d.permissions {match *permission {"fs_read" if read==0=>return Err(AppError::Validation("Lecture non autorisée.".into())),"fs_write" if write==0=>return Err(AppError::Validation("Écriture non autorisée.".into())),"fs_delete" if delete==0=>return Err(AppError::Validation("Suppression non autorisée.".into())),"network" if network==0=>return Err(AppError::Validation("Réseau non autorisé.".into())),_=>{}}}
+ for permission in d.permissions {match *permission {
+  "fs_read" if read==0=>return Err(AppError::Validation("Lecture non autorisée.".into())),
+  "fs_write"=>{
+   let raw=args.get("path").and_then(Value::as_str).ok_or_else(||AppError::Validation("Chemin de fichier manquant.".into()))?;
+   let roots=serde_json::from_str::<Vec<String>>(p.get::<String,_>("allowed_dirs").as_str()).unwrap_or_default();
+   let target=crate::tools::executor::safe_target(raw,&roots,true)?;
+   let exists=target.exists();
+   let operation=args.get("operation").and_then(Value::as_str).unwrap_or(if exists{"modify"}else{"create"});
+   crate::commands::tools::authorize_file_write_operation(operation,exists,create!=0,modify!=0)?;
+  },
+  "fs_delete" if delete==0=>return Err(AppError::Validation("Suppression non autorisée.".into())),
+  "network" if network==0=>return Err(AppError::Validation("Réseau non autorisé.".into())),
+  _=>{}
+ }}
  let ctx=ToolContext{allowed_dirs:serde_json::from_str(p.get::<String,_>("allowed_dirs").as_str()).unwrap_or_default(),allowed_domains:serde_json::from_str(p.get::<String,_>("allowed_domains").as_str()).unwrap_or_default(),allowed_methods:serde_json::from_str(p.get::<String,_>("allowed_http_methods").as_str()).unwrap_or_else(|_|vec!["GET".into()])};
  crate::tools::executor::validate_arguments(&d,&args)?;
  let changed=sqlx::query("UPDATE approval_requests SET status='approved',decided_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='pending' AND params_hash=?").bind(&approval_id).bind(&expected).execute(&db.pool).await?;
