@@ -7,7 +7,7 @@ export interface ToolDescriptor {
 export interface ToolView {descriptor:ToolDescriptor;globalEnabled:boolean;agentEnabled:boolean;config:Record<string,unknown>}
 export interface AgentToolPermissions {
   fsRead:boolean;fsWrite:boolean;networkEnabled:boolean;allowedDirs:string[];
-  allowedDomains:string[];allowedMethods:string[];maxActions:number;
+  allowedDomains:string[];allowedMethods:string[];maxActions:number;approvalMode:"manual"|"auto"|"deny";
 }
 export const tools={
   list:(agentId:string|null)=>call<ToolView[]>("tools_list",{agentId}),
