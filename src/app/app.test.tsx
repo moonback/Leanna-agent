@@ -75,6 +75,21 @@ describe("Leanna shell", () => {
     expect(screen.getByText("4.0 Ko")).toBeInTheDocument();
   });
 
+  it("translates the settings page when English is selected", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "settings_get") return { "general.language": "en" };
+      if (cmd === "get_system_status") return STATUS;
+      if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
+      if (cmd === "database_backup_list") return [];
+      if (cmd === "security_pending_approvals") return [];
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    renderAt("/settings");
+    expect(await screen.findByRole("heading", { name: "Settings", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByText("Appearance and language")).toBeInTheDocument();
+    expect(screen.getByText("Global network policy")).toBeInTheDocument();
+  });
+
   it("surfaces backend errors instead of fake data", async () => {
     mockIPC(() => {
       throw { code: "database", message: "database error: disk I/O" };
