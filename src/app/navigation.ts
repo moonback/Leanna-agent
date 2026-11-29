@@ -61,11 +61,6 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Permissions, approbations et arrêt d'urgence",
     icon: ShieldCheck,
     phase: 5,
-    planned: [
-      "Permissions par agent : fichiers, réseau, outils, budget, itérations",
-      "Approbations liées à une action et des paramètres précis",
-      "Bouton STOP ALL et isolation des processus (Job Objects)",
-    ],
   },
   {
     path: "/activity",
@@ -73,11 +68,6 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Journal d'audit et suivi des exécutions",
     icon: Activity,
     phase: 5,
-    planned: [
-      "Journal d'audit persistant dans SQLite (sans aucun secret)",
-      "Filtres par agent, date, type, niveau de risque et résultat",
-      "Timeline détaillée des missions en temps réel",
-    ],
   },
   {
     path: "/memory",
