@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use tauri::State;
 
 use crate::{core::error::{AppError, AppResult}, database::Database};
