@@ -1,5 +1,7 @@
 export type ChatMessageStatus = "pending" | "streaming" | "completed" | "cancelled" | "failed";
 
+export type ChatRequestState = "idle" | "starting" | "active" | "cancellation_requested" | "completed" | "cancelled" | "failed";
+
 export interface ChatMessageLifecycle {
   id: string;
   requestId?: string;
@@ -19,6 +21,26 @@ export interface ChatRequestError {
 }
 
 const terminalStatuses = new Set<ChatMessageStatus>(["completed", "cancelled", "failed"]);
+const terminalRequestStates = new Set<ChatRequestState>(["completed", "cancelled", "failed"]);
+
+const requestTransitions: Record<ChatRequestState, readonly ChatRequestState[]> = {
+  idle: ["starting"],
+  starting: ["active", "cancellation_requested", "completed", "cancelled", "failed"],
+  active: ["cancellation_requested", "completed", "cancelled", "failed"],
+  cancellation_requested: ["active", "completed", "cancelled", "failed"],
+  completed: ["starting", "idle"],
+  cancelled: ["starting", "idle"],
+  failed: ["starting", "idle"],
+};
+
+/** Validate request-level transitions independently from individual message deltas. */
+export function transitionChatRequest(current: ChatRequestState, next: ChatRequestState): ChatRequestState {
+  return requestTransitions[current].includes(next) ? next : current;
+}
+
+export function isTerminalChatRequest(state: ChatRequestState): boolean {
+  return terminalRequestStates.has(state);
+}
 
 export function isTerminalChatStatus(status: ChatMessageStatus): boolean {
   return terminalStatuses.has(status);
@@ -74,7 +96,6 @@ export function classifyChatError(error: unknown): ChatRequestError {
     message = "Le runtime n'a pas pu exécuter la demande.";
   }
 
-  // Never surface a credential-like value in technical details.
   const technicalMessage = raw.replace(/(?:sk-or-v1-|sk-)[A-Za-z0-9_-]{12,}/g, "[secret masqué]");
   return { category, message, technicalMessage };
 }
