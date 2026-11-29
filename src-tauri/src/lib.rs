@@ -6,7 +6,7 @@ pub mod openrouter;
 pub mod security;
 pub mod tools;
 use tauri::Manager;
-use commands::{agents as ag, openrouter as or, tools as tl, security as sec, memory as mem, monitor as mon, settings as set};
+use commands::{agents as ag, openrouter as or, tools as tl, security as sec, memory as mem, monitor as mon, settings as set, teams as tm};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
  tauri::Builder::default().setup(|app| {
@@ -24,6 +24,7 @@ pub fn run() {
   or::models_set_default,or::openrouter_chat,or::openrouter_cancel_chat,
   ag::agents_list,ag::agents_create,ag::agents_update,ag::agents_duplicate,ag::agents_delete,
   ag::agents_run,ag::agents_pause,ag::agents_resume,ag::agents_stop,ag::agents_history,
+  tm::teams_list,tm::teams_create,tm::teams_delete,
   tl::tools_list,tl::tools_set_registry_enabled,tl::tools_set_agent_enabled,tl::tools_get_permissions,tl::tools_set_permissions,tl::tools_select_folder,
   sec::security_pending_approvals,sec::security_approve_once,sec::security_reject,sec::security_revoke_permissions,sec::security_activity,sec::security_run_timeline,sec::security_stop_all,
   mem::memory_list,mem::memory_search,mem::memory_create,mem::memory_update,mem::memory_delete,

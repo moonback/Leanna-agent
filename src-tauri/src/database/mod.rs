@@ -49,7 +49,7 @@ pub async fn schema_version(pool: &SqlitePool) -> AppResult<Option<i64>> {
 mod tests {
     use super::*;
 
-    const TABLES: [&str; 13] = [
+    const TABLES: [&str; 15] = [
         "agents",
         "agent_permissions",
         "agent_tools",
@@ -63,6 +63,8 @@ mod tests {
         "usage_records",
         "memory_entries",
         "application_settings",
+        "agent_teams",
+        "agent_team_members",
     ];
 
     async fn temp_db() -> (tempfile::TempDir, Database) {
@@ -88,7 +90,7 @@ mod tests {
             .unwrap();
             assert_eq!(n, 1, "missing table {t}");
         }
-        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(5));
+        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(6));
         let tools: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tool_registry")
             .fetch_one(&db.pool).await.unwrap();
         assert_eq!(tools, 7);
@@ -144,6 +146,25 @@ mod tests {
             .is_err());
     }
 
+
+    #[tokio::test]
+    async fn deleting_team_or_agent_cascades_team_members() {
+        let (_dir, db) = temp_db().await;
+        exec(&db, "INSERT INTO agents (id, name, model_id) VALUES ('a1', 'A', 'm')").await.unwrap();
+        exec(&db, "INSERT INTO agent_teams (id, name, objective) VALUES ('t1', 'Team', 'Shared goal')").await.unwrap();
+        exec(&db, "INSERT INTO agent_team_members (team_id, agent_id, role) VALUES ('t1', 'a1', 'Reviewer')").await.unwrap();
+        exec(&db, "DELETE FROM agents WHERE id='a1'").await.unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM agent_team_members WHERE team_id='t1'")
+            .fetch_one(&db.pool).await.unwrap();
+        assert_eq!(count, 0);
+        exec(&db, "INSERT INTO agents (id, name, model_id) VALUES ('a2', 'B', 'm')").await.unwrap();
+        exec(&db, "INSERT INTO agent_team_members (team_id, agent_id, role) VALUES ('t1', 'a2', 'Developer')").await.unwrap();
+        exec(&db, "DELETE FROM agent_teams WHERE id='t1'").await.unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM agent_team_members WHERE agent_id='a2'")
+            .fetch_one(&db.pool).await.unwrap();
+        assert_eq!(count, 0);
+    }
+
     #[tokio::test]
     async fn reopening_is_idempotent() {
         let dir = tempfile::tempdir().unwrap();
@@ -151,6 +172,6 @@ mod tests {
         let db = init(path.clone()).await.unwrap();
         db.pool.close().await;
         let db = init(path).await.unwrap();
-        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(5));
+        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(6));
     }
 }

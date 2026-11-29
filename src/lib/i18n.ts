@@ -271,6 +271,22 @@ const EN: Record<string, string> = {
   "Analyse": "Analysis",
   "Analyse de données, diagnostic et aide à la décision.": "Data analysis, diagnostics and decision support.",
   "itérations": "iterations",
+  "Équipes": "Teams",
+  "Équipes d'agents": "Agent teams",
+  "Regroupez des agents autour d'un objectif commun et attribuez un rôle à chacun.": "Group agents around a shared objective and assign each one a role.",
+  "Nom de l'équipe": "Team name",
+  "Objectif commun": "Shared objective",
+  "Ex. Équipe produit": "e.g. Product team",
+  "Décrivez le résultat attendu": "Describe the expected outcome",
+  "Membres et rôles": "Members and roles",
+  "Indiquez un nom et sélectionnez au moins un agent": "Enter a name and select at least one agent",
+  "Créer l'équipe": "Create team",
+  "Impossible de charger les équipes": "Could not load teams",
+  "Supprimer cette équipe ?": "Delete this team?",
+  "Aucun objectif défini.": "No objective defined.",
+  "Aucune équipe créée.": "No teams created.",
+  "Rôle de {{agent}}": "Role for {{agent}}",
+  "Contributeur": "Contributor",
 };
 export function useTranslation() {
   const preferences = useQuery({ queryKey: ["settings"], queryFn: settings.get });
