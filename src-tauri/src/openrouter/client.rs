@@ -133,6 +133,9 @@ impl OpenRouterClient {
 /// Applies one SSE `data` payload. Returns `true` on `[DONE]`.
 pub fn apply_event(data: &str, out: &mut ChatOutcome, on_delta: &mut impl FnMut(&str)) -> AppResult<bool> {
     if data.trim() == "[DONE]" {
+        if out.tool_calls.iter().any(|c|c.id.is_empty()||c.function.name.is_empty()||c.kind!="function") {
+            return Err(AppError::provider(Kind::InvalidResponse, "Appel d'outil incomplet ou invalide."));
+        }
         return Ok(true);
     }
     let chunk: ChatChunk = serde_json::from_str(data).map_err(|e| {
@@ -143,16 +146,40 @@ pub fn apply_event(data: &str, out: &mut ChatOutcome, on_delta: &mut impl FnMut(
         return Err(status_error(status, err.message.as_deref().unwrap_or(""), None));
     }
     for choice in chunk.choices {
-        if let Some(text) = choice.delta.and_then(|d| d.content).filter(|t| !t.is_empty()) {
-            out.content.push_str(&text);
-            on_delta(&text);
+        if let Some(delta) = choice.delta {
+            if let Some(text) = delta.content.filter(|t| !t.is_empty()) {
+                out.content.push_str(&text);
+                on_delta(&text);
+            }
+            for part in delta.tool_calls.unwrap_or_default() {
+                if part.index >= 16 {
+                    return Err(AppError::provider(Kind::InvalidResponse, "Trop d'appels d'outils dans une réponse."));
+                }
+                if out.tool_calls.len() <= part.index {
+                    out.tool_calls.resize_with(part.index + 1, || super::types::ToolCall {
+                        id: String::new(), kind: "function".into(),
+                        function: super::types::ToolCallFunction { name: String::new(), arguments: String::new() },
+                    });
+                }
+                let call = &mut out.tool_calls[part.index];
+                if let Some(id) = part.id { call.id.push_str(&id); }
+                if let Some(kind) = part.kind { call.kind = kind; }
+                if let Some(function) = part.function {
+                    if let Some(name) = function.name { call.function.name.push_str(&name); }
+                    if let Some(arguments) = function.arguments { call.function.arguments.push_str(&arguments); }
+                }
+                if call.id.len()>128 || call.function.name.len()>128 || call.function.arguments.len()>65536 {
+                    return Err(AppError::provider(Kind::InvalidResponse, "Appel d'outil trop volumineux."));
+                }
+            }
         }
-        if choice.finish_reason.is_some() {
-            out.finish_reason = choice.finish_reason;
-        }
+        if choice.finish_reason.is_some() { out.finish_reason = choice.finish_reason; }
     }
     if chunk.usage.is_some() {
         out.usage = chunk.usage;
+    }
+    if out.finish_reason.as_deref()==Some("tool_calls") && (out.tool_calls.is_empty() || out.tool_calls.iter().any(|c|c.id.is_empty()||c.function.name.is_empty()||c.kind!="function")) {
+        return Err(AppError::provider(Kind::InvalidResponse, "Appel d'outil incomplet ou invalide."));
     }
     Ok(false)
 }
@@ -228,11 +255,11 @@ mod tests {
     }
 
     fn msgs() -> Vec<ChatMessage> {
-        vec![ChatMessage { role: "user".into(), content: "hi".into() }]
+        vec![ChatMessage { role: "user".into(), content: "hi".into(), tool_calls: None, tool_call_id: None, name: None }]
     }
 
     fn req(m: &[ChatMessage]) -> ChatRequest<'_> {
-        ChatRequest { model: "acme/m", messages: m, temperature: Some(0.2), max_tokens: None, stream: true }
+        ChatRequest { model: "acme/m", messages: m, temperature: Some(0.2), max_tokens: None, stream: true, tools: None, tool_choice: None }
     }
 
     fn sse(body: &str) -> ResponseTemplate {
@@ -351,6 +378,20 @@ mod tests {
         let u = out.usage.unwrap();
         assert_eq!((u.prompt_tokens, u.completion_tokens, u.cost), (5, 2, Some(0.0001)));
         assert!(!out.cancelled);
+    }
+
+    #[test]
+    fn accumulates_streamed_tool_call_fragments() {
+        let mut out=ChatOutcome::default();
+        let first=serde_json::json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"calculator","arguments":"{\"expression\":"}}]}}]}).to_string();
+        let second=serde_json::json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"1+2\"}"}}]},"finish_reason":"tool_calls"}]}).to_string();
+        apply_event(&first,&mut out,&mut |_|{}).unwrap();
+        apply_event(&second,&mut out,&mut |_|{}).unwrap();
+        assert_eq!(out.tool_calls.len(),1);
+        assert_eq!(out.tool_calls[0].id,"call_1");
+        assert_eq!(out.tool_calls[0].function.name,"calculator");
+        assert_eq!(out.tool_calls[0].function.arguments,r#"{"expression":"1+2"}"#);
+        assert_eq!(out.finish_reason.as_deref(),Some("tool_calls"));
     }
 
     #[tokio::test]

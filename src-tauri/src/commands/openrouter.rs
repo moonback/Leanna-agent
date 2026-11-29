@@ -271,7 +271,7 @@ pub async fn openrouter_chat(
         }
         streams.insert(request_id.clone(), token.clone());
     }
-    let req = ChatRequest { model: &model, messages: &messages, temperature, max_tokens, stream: true };
+    let req = ChatRequest { model: &model, messages: &messages, temperature, max_tokens, stream: true, tools: None, tool_choice: None };
     let result = state
         .client
         .chat_stream(&key, &req, &token, |text| {
@@ -351,7 +351,7 @@ mod tests {
     use super::*;
 
     fn msg(role: &str, content: &str) -> ChatMessage {
-        ChatMessage { role: role.into(), content: content.into() }
+        ChatMessage { role: role.into(), content: content.into(), tool_calls: None, tool_call_id: None, name: None }
     }
 
     #[test]

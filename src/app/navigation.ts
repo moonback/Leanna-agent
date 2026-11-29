@@ -54,11 +54,6 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Registre centralisé des outils d'agents",
     icon: Wrench,
     phase: 4,
-    planned: [
-      "File Reader, File Writer, Directory Listing, Text Search",
-      "Calculator, Date & Time, HTTP Request (politique réseau explicite)",
-      "Schémas JSON, niveaux de risque, timeouts et activation par outil",
-    ],
   },
   {
     path: "/security",
