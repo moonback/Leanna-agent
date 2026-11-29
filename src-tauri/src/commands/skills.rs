@@ -154,3 +154,54 @@ pub(crate) fn activation_context(app: &AppHandle, mission: &str) -> String {
             output)
     }
 }
+
+
+fn copy_skill_tree(source: &Path, destination: &Path, depth: usize, total: &mut u64) -> AppResult<()> {
+    if depth > 5 { return Err(AppError::Validation("Arborescence du Skill trop profonde.".into())); }
+    fs::create_dir_all(destination).map_err(|e| AppError::Validation(format!("Création du dossier Skill: {e}")))?;
+    for entry in fs::read_dir(source).map_err(|e| AppError::Validation(format!("Lecture du Skill: {e}")))? {
+        let entry = entry.map_err(|e| AppError::Validation(e.to_string()))?;
+        let kind = entry.file_type().map_err(|e| AppError::Validation(e.to_string()))?;
+        if kind.is_symlink() { return Err(AppError::Validation("Les liens symboliques ne sont pas autorisés dans un Skill.".into())); }
+        let target = destination.join(entry.file_name());
+        if kind.is_dir() { copy_skill_tree(&entry.path(), &target, depth + 1, total)?; }
+        else if kind.is_file() {
+            let size = entry.metadata().map_err(|e| AppError::Validation(e.to_string()))?.len();
+            *total = total.saturating_add(size);
+            if *total > 5 * 1024 * 1024 { return Err(AppError::Validation("Un Skill importé ne peut pas dépasser 5 Mo.".into())); }
+            fs::copy(entry.path(), target).map_err(|e| AppError::Validation(format!("Copie d'une ressource: {e}")))?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn skills_import(source_path: String, app: AppHandle) -> AppResult<Skill> {
+    let source = fs::canonicalize(&source_path).map_err(|e| AppError::Validation(format!("Dossier source inaccessible: {e}")))?;
+    if !source.is_dir() { return Err(AppError::Validation("La source doit être un dossier.".into())); }
+    let source_parent = source.parent().ok_or_else(|| AppError::Validation("Dossier source invalide.".into()))?;
+    let skill = read_skill_dir(source_parent, &source)?.ok_or_else(|| AppError::Validation("Le dossier doit contenir un SKILL.md valide.".into()))?;
+    let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
+    fs::create_dir_all(&root).map_err(|e| AppError::Validation(e.to_string()))?;
+    let destination = root.join(&skill.name);
+    if destination.exists() { return Err(AppError::Validation(format!("Le Skill {} existe déjà dans la bibliothèque.", skill.name))); }
+    let mut total = 0;
+    if let Err(error) = copy_skill_tree(&source, &destination, 0, &mut total) {
+        let _ = fs::remove_dir_all(&destination);
+        return Err(error);
+    }
+    read_skill_dir(&root, &destination)?.ok_or_else(|| AppError::Validation("Le Skill importé est invalide.".into()))
+}
+
+#[tauri::command]
+pub fn skills_delete(name: String, app: AppHandle) -> AppResult<()> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
+    let target = root.join(&name);
+    let canonical_root = fs::canonicalize(&root).map_err(|e| AppError::NotFound("Bibliothèque de Skills introuvable.".into()))?;
+    let canonical_target = fs::canonicalize(&target).map_err(|e| AppError::NotFound(format!("Skill {name} introuvable.")))?;
+    if !canonical_target.starts_with(&canonical_root) || canonical_target == canonical_root || !canonical_target.is_dir() {
+        return Err(AppError::Validation("Suppression refusée pour ce chemin.".into()));
+    }
+    fs::remove_dir_all(canonical_target).map_err(|e| AppError::Validation(format!("Suppression du Skill: {e}")))
+}
