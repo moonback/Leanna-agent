@@ -23,7 +23,7 @@ pub struct AgentInput {
  pub max_iterations:u32, pub budget_usd:f64,
 }
 #[derive(Clone, Serialize)]
-#[serde(tag="type", rename_all="camelCase")]
+#[serde(tag="type", rename_all="camelCase", rename_all_fields="camelCase")]
 pub enum RunEvent { Step { run_id:String, step:u32, status:String, message:String }, Delta { run_id:String, text:String }, Usage { run_id:String, prompt_tokens:u64, completion_tokens:u64, cost_usd:f64 }, Finished { run_id:String, status:String, cost_usd:f64, error:Option<String> } }
 fn validate(i:&AgentInput)->AppResult<()> {
  if i.name.trim().is_empty() || i.name.len()>120 { return Err(AppError::Validation("Le nom doit contenir 1 à 120 caractères.".into())); }
@@ -96,6 +96,7 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
  sqlx::query("UPDATE agents SET status='running',last_run_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&agent_id).execute(&db.pool).await?;
  let control=Control{cancel:CancellationToken::new(),paused:Arc::new(AtomicBool::new(false))};
  state.runs.lock().map_err(|_|AppError::Validation("État runtime indisponible".into()))?.insert(run.clone(),control.clone());
+ let _=sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content) VALUES(?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind(0i64).bind("user").bind(&mission).execute(&db.pool).await?;
  let started=Instant::now(); let mut messages=vec![ChatMessage{role:"system".into(),content:format!("{}\nTu exécutes une mission en plusieurs étapes si nécessaire. Quand le travail est terminé, commence ta réponse par [FINAL]. Si tu dois poursuivre, explique brièvement l'étape accomplie et termine par [CONTINUE]. N'utilise aucun outil.",if a.system_prompt.trim().is_empty(){"Tu es un agent utile, précis et prudent.".into()}else{a.system_prompt.clone()})},ChatMessage{role:"user".into(),content:mission.clone()}];
  let mut total_cost=0.0f64; let mut prompt_total=0u64; let mut completion_total=0u64; let mut final_status="completed".to_string(); let mut failure=None;
  'runtime: for step in 1..=a.max_iterations {
