@@ -283,9 +283,9 @@ mod cancellation_finalization_tests {
  #[tokio::test]
  async fn agent_provider_step_forwards_streamed_deltas() {
   let client = mock_provider(concat!(
-   "data: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"step \\"}}]}\\n\\n",
-   "data: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"output\\"},\\"finish_reason\\":\\"stop\\"}]}\\n\\n",
-   "data: [DONE]\\n\\n"
+   r#"data: {"choices":[{"delta":{"content":"step "}}]}"#, "\n\n",
+   r#"data: {"choices":[{"delta":{"content":"output"},"finish_reason":"stop"}]}"#, "\n\n",
+   "data: [DONE]\n\n"
   ), Duration::ZERO).await;
   let messages = vec![ChatMessage { role: "user".into(), content: "execute".into(), tool_calls: None, tool_call_id: None, name: None }];
   let mut deltas = Vec::new();
@@ -298,7 +298,6 @@ mod cancellation_finalization_tests {
  #[tokio::test]
  async fn agent_provider_step_can_be_cancelled_before_first_provider_event() {
   let client = mock_provider("data: [DONE]\\n\\n", Duration::from_secs(10)).await;
-  let messages = vec![ChatMessage { role: "user".into(), content: "execute".into(), tool_calls: None, tool_call_id: None, name: None }];
   let token = CancellationToken::new();
   let cancel = token.clone();
   let task = tokio::spawn(async move {
