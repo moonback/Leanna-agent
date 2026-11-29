@@ -217,15 +217,25 @@ fn parse_package_dependencies(frontmatter: &str) -> AppResult<Vec<PackageDepende
 }
 
 fn valid_pip_package(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 120 && !value.starts_with('-')
-        && value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '=' | '!' | '<' | '>' ))
+    let (name, version) = value.split_once("==").map_or((value, None), |(name, version)| (name, Some(version)));
+    let valid_name = !name.is_empty() && name.len() <= 80
+        && name.as_bytes()[0].is_ascii_alphanumeric()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    let valid_version = version.is_none_or(|v| !v.is_empty() && v.len() <= 40
+        && v.as_bytes()[0].is_ascii_alphanumeric()
+        && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '!' | '_' | '-')));
+    valid_name && valid_version
 }
 
 fn valid_npm_package(value: &str) -> bool {
-    if value.is_empty() || value.len() > 214 || value.starts_with('-') || value.contains("..") { return false; }
-    let name = value.split('@').next().unwrap_or(value);
-    let valid_chars = value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '@' | '/' | '-' | '_' | '.' | '+' | '^' | '~' | '=' | '>' | '<' | '|'));
-    valid_chars && !name.is_empty() && !value.contains("://") && !value.contains('/')
+    if value.is_empty() || value.len() > 214 || value.contains("..") || value.contains('/') { return false; }
+    let (name, version) = value.split_once('@').map_or((value, None), |(name, version)| (name, Some(version)));
+    let valid_name = !name.is_empty() && name.len() <= 100
+        && name.as_bytes()[0].is_ascii_alphanumeric()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    let valid_version = version.is_none_or(|v| !v.is_empty() && v.len() <= 100
+        && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-' | '^' | '~' | '='));
+    valid_name && valid_version
 }
 
 async fn package_manager_available(manager: &str) -> bool {
