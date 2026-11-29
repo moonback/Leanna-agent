@@ -37,8 +37,7 @@ describe("chat history persistence", () => {
     }));
     const history = parseChatHistory(JSON.stringify(entries));
     expect(history).toHaveLength(100);
-    expect(history[0].id).toBe("5");
-    expect(history[0].status).toBe("cancelled");
+    expect(history[0]).toMatchObject({ id: "5", status: "cancelled" });
   });
 
   it("serializes only the latest 100 entries", () => {
