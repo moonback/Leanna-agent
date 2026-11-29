@@ -1,4 +1,4 @@
-import { Bell, CircleDot, Database } from "lucide-react";
+import { Bell, CircleDot, Database, ChevronRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router";
 
@@ -49,11 +49,11 @@ function Sidebar() {
   const systemOk = status.isSuccess ? true : status.isError ? false : null;
   const aiOk = ai.isError ? false : ai.data ? ai.data.configured : null;
   return (
-    <aside className="flex w-56 shrink-0 flex-col border-r bg-sidebar">
-      <div className="flex h-14 items-center border-b px-3">
+    <aside className="app-sidebar flex w-60 shrink-0 flex-col border-r bg-sidebar">
+      <div className="flex h-16 items-center border-b px-4">
         <Logo />
       </div>
-      <nav className="flex-1 space-y-0.5 p-2" aria-label={t("Navigation principale")}>
+      <nav className="flex-1 space-y-1 p-3" aria-label={t("Navigation principale")}>
         {NAV_ITEMS.map((item) => (
           <NavLink
             key={item.path}
@@ -61,17 +61,18 @@ function Sidebar() {
             end={item.path === "/"}
             className={({ isActive }) =>
               cn(
-                "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground",
-                isActive && "bg-accent text-foreground",
+                "nav-link group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-all duration-200 hover:bg-accent/70 hover:text-foreground",
+                isActive && "nav-link-active bg-primary/10 font-medium text-foreground",
               )
             }
           >
-            <item.icon className="size-4" aria-hidden />
-            {t(item.label)}
+            <item.icon className="size-[18px] shrink-0 transition-transform duration-200 group-hover:scale-105" aria-hidden />
+            <span className="flex-1">{t(item.label)}</span>
+            <ChevronRight className="nav-chevron size-3.5 opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-60" aria-hidden />
           </NavLink>
         ))}
       </nav>
-      <div className="space-y-2 border-t p-3">
+      <div className="space-y-3 border-t p-4">
         <StatusRow
           label="Système"
           ok={systemOk}
@@ -105,9 +106,9 @@ function Header() {
   const notificationsEnabled = preferences.data?.["notifications.enabled"] !== false;
   const initial = (status.data?.username ?? "?").charAt(0).toUpperCase();
   return (
-    <header className="flex h-14 shrink-0 items-center gap-4 border-b px-6">
+    <header className="app-header flex h-16 shrink-0 items-center gap-4 border-b px-7">
       <div className="min-w-0 flex-1">
-        <h1 className="truncate text-sm font-semibold">{item ? t(item.label) : "Leanna"}</h1>
+        <div className="flex min-w-0 items-center gap-2"><span className="truncate text-xs text-muted-foreground">Leanna</span><ChevronRight className="size-3 text-muted-foreground/60" /><h1 className="truncate text-sm font-semibold">{item ? t(item.label) : "Leanna"}</h1></div>
       </div>
       <GlobalSearch />
       {notificationsEnabled && <NavLink to="/security" aria-label={`${t("Approbations en attente")} : ${pendingApprovals.data?.length ?? 0}`} className="relative inline-flex size-8 items-center justify-center rounded-md hover:bg-accent">
@@ -154,7 +155,7 @@ export function AppLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-6xl p-6">
+          <div key={useLocation().pathname} className="page-enter mx-auto max-w-[1440px] p-7">
             <Outlet />
           </div>
         </main>
