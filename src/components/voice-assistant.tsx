@@ -151,9 +151,7 @@ export function VoiceAssistant() {
     return { status: "unknown_tool", retryable: false, message: "Outil vocal inconnu." };
   }, []);
 
-  const handleServerMessage = useCallback(async (event: MessageEvent) => {
-    let message: Record<string, any>;
-    try { message = JSON.parse(String(event.data)); } catch { return; }
+  const handleServerMessage = useCallback(async (message: Record<string, any>) => {
     if (message.error) {
       console.error("[Gemini Live] Erreur de protocole Gemini :", message.error);
       addLine("system", "Erreur Gemini : " + JSON.stringify(message.error));
@@ -211,15 +209,31 @@ export function VoiceAssistant() {
           }
         }));
       };
-      ws.onmessage = event => {
+      ws.onmessage = async event => {
+        let raw: string;
         try {
-          const message = JSON.parse(String(event.data)) as Record<string, unknown>;
+          if (typeof event.data === "string") {
+            raw = event.data;
+          } else if (event.data instanceof Blob) {
+            raw = await event.data.text();
+          } else if (event.data instanceof ArrayBuffer) {
+            raw = new TextDecoder().decode(event.data);
+          } else {
+            console.warn("[Gemini Live] Type de trame serveur inattendu :", typeof event.data, event.data);
+            return;
+          }
+          const message = JSON.parse(raw) as Record<string, any>;
           console.info("[Gemini Live] Message serveur reçu :", Object.keys(message).join(", "));
           if (message.error) console.error("[Gemini Live] Erreur renvoyée par Google :", message.error);
-        } catch {
-          console.warn("[Gemini Live] Message serveur non JSON reçu.");
+          void handleServerMessage(message);
+        } catch (error) {
+          const preview = typeof raw === "string" ? raw.slice(0, 1000) : "(aucun contenu texte)";
+          console.error("[Gemini Live] Trame serveur impossible à parser :", {
+            error: String(error),
+            dataType: event.data?.constructor?.name ?? typeof event.data,
+            preview,
+          });
         }
-        void handleServerMessage(event);
       };
       ws.onerror = event => {
         console.error("[Gemini Live] Erreur WebSocket (détails disponibles dans l'onglet Réseau du panneau développeur).", event);
