@@ -20,7 +20,7 @@ const blank=(modelId:string):AgentInput=>({name:"Nouvel agent",description:"",sy
 export function AgentsPage(){
  const {t}=useTranslation();
  const location=useLocation();
- const searchResult=(location.state as {globalSearchResult?:{id:string;agentId:string|null;category:string;runId?:string|null}}|null)?.globalSearchResult;
+ const searchResult=(location.state as {globalSearchResult?:{id:string;agentId:string|null;category:string;runId?:string|null;title?:string;subtitle?:string;snippet?:string}}|null)?.globalSearchResult;
  const list=useAgents(),models=useModels(),mutations=useAgentMutations();
  const teamList=useTeams(),teamMutations=useTeamMutations();
  const [editing,setEditing]=useState<Agent|null>(null),[draft,setDraft]=useState<AgentInput|null>(null),[showTemplates,setShowTemplates]=useState(false);
@@ -28,6 +28,7 @@ export function AgentsPage(){
  const [mission,setMission]=useState(""),[selected,setSelected]=useState<string|null>(null),[runId,setRunId]=useState<string|null>(null);
  const [live,setLive]=useState(""),[step,setStep]=useState("En attente"),[usage,setUsage]=useState({promptTokens:0,completionTokens:0,costUsd:0});
  const history=useAgentHistory(selected);
+ useEffect(()=>{if(runId&&history.data?.some(run=>run.id===runId)){document.getElementById("global-search-selected")?.scrollIntoView({block:"center",behavior:"smooth"});}},[runId,history.data]);
  useEffect(()=>{if(!searchResult?.agentId)return;setSelected(searchResult.agentId);if(searchResult.category==="mission"||searchResult.category==="conversation")setRunId(searchResult.runId??searchResult.id);},[searchResult?.id,searchResult?.agentId,searchResult?.category,searchResult?.runId]);
  const begin=(agent?:Agent)=>{setShowTemplates(false);setEditing(agent??null);setDraft(agent?{name:agent.name,description:agent.description,systemPrompt:agent.systemPrompt,modelId:agent.modelId,temperature:agent.temperature,maxTokens:agent.maxTokens,timeoutSecs:agent.timeoutSecs,maxIterations:agent.maxIterations,budgetUsd:agent.budgetUsd}:blank(models.data?.find(m=>m.isDefault)?.id??models.data?.[0]?.id??""));};
  const beginClone=(agent:Agent)=>{setShowTemplates(false);setEditing(null);setDraft(createAgentCloneInput(agent));};
