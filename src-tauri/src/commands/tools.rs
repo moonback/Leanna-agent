@@ -1,0 +1,101 @@
+use std::{net::IpAddr, path::Path};
+use serde::{Deserialize,Serialize};
+use serde_json::{json,Value};
+use tauri::State;
+use crate::{core::error::{AppError,AppResult},database::Database,tools::{execute_tool,registry::{descriptor,registry,ToolDescriptor},ToolContext}};
+
+#[derive(Debug,Clone,Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct ToolView { pub descriptor:ToolDescriptor,pub global_enabled:bool,pub agent_enabled:bool,pub config:Value }
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct AgentToolPermissions {
+ pub fs_read:bool,pub fs_write:bool,pub network_enabled:bool,pub allowed_dirs:Vec<String>,
+ pub allowed_domains:Vec<String>,pub allowed_methods:Vec<String>,pub max_actions:u32,
+}
+impl Default for AgentToolPermissions {fn default()->Self{Self{fs_read:false,fs_write:false,network_enabled:false,allowed_dirs:vec![],allowed_domains:vec![],allowed_methods:vec!["GET".into()],max_actions:50}}}
+
+#[tauri::command]
+pub async fn tools_list(agent_id:Option<String>,db:State<'_,Database>)->AppResult<Vec<ToolView>>{
+ let mut out=Vec::new();
+ for d in registry(){
+  let global:Option<i64>=sqlx::query_scalar("SELECT enabled FROM tool_registry WHERE tool_id=?").bind(d.id).fetch_optional(&db.pool).await?;
+  let policy:Option<(String,String)>=if let Some(id)=agent_id.as_deref(){sqlx::query_as("SELECT policy,config FROM agent_tools WHERE agent_id=? AND tool_id=?").bind(id).bind(d.id).fetch_optional(&db.pool).await?}else{None};
+  let config=policy.as_ref().and_then(|(_,c)|serde_json::from_str(c).ok()).unwrap_or_else(||json!({}));
+  out.push(ToolView{descriptor:d,global_enabled:global.unwrap_or(0)!=0,agent_enabled:policy.as_ref().is_some_and(|(p,_)|p=="allowed"),config});
+ } Ok(out)
+}
+#[tauri::command]
+pub async fn tools_set_registry_enabled(tool_id:String,enabled:bool,db:State<'_,Database>)->AppResult<()>{
+ if descriptor(&tool_id).is_none(){return Err(AppError::NotFound("Outil inconnu.".into()))}
+ sqlx::query("INSERT INTO tool_registry(tool_id,enabled) VALUES(?,?) ON CONFLICT(tool_id) DO UPDATE SET enabled=excluded.enabled,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(tool_id).bind(enabled as i64).execute(&db.pool).await?;Ok(())
+}
+#[tauri::command]
+pub async fn tools_set_agent_enabled(agent_id:String,tool_id:String,enabled:bool,db:State<'_,Database>)->AppResult<()>{
+ if descriptor(&tool_id).is_none(){return Err(AppError::NotFound("Outil inconnu.".into()))}
+ let exists:Option<String>=sqlx::query_scalar("SELECT id FROM agents WHERE id=?").bind(&agent_id).fetch_optional(&db.pool).await?;
+ if exists.is_none(){return Err(AppError::NotFound("Agent introuvable.".into()))}
+ sqlx::query("INSERT INTO agent_tools(agent_id,tool_id,policy) VALUES(?,?,?) ON CONFLICT(agent_id,tool_id) DO UPDATE SET policy=excluded.policy,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(agent_id).bind(tool_id).bind(if enabled{"allowed"}else{"denied"}).execute(&db.pool).await?;Ok(())
+}
+#[tauri::command]
+pub async fn tools_get_permissions(agent_id:String,db:State<'_,Database>)->AppResult<AgentToolPermissions>{
+ let row:Option<(i64,i64,String,i64,String,String,i64)>=sqlx::query_as("SELECT fs_read,fs_write,allowed_dirs,network_enabled,allowed_domains,allowed_http_methods,max_actions FROM agent_permissions WHERE agent_id=?").bind(agent_id).fetch_optional(&db.pool).await?;
+ let Some((r,w,dirs,n,domains,methods,max))=row else{return Err(AppError::NotFound("Permissions de l'agent introuvables.".into()))};
+ Ok(AgentToolPermissions{fs_read:r!=0,fs_write:w!=0,allowed_dirs:serde_json::from_str(&dirs).unwrap_or_default(),network_enabled:n!=0,allowed_domains:serde_json::from_str(&domains).unwrap_or_default(),allowed_methods:serde_json::from_str(&methods).unwrap_or_else(|_|vec!["GET".into()]),max_actions:max as u32})
+}
+#[tauri::command]
+pub async fn tools_set_permissions(agent_id:String,permissions:AgentToolPermissions,db:State<'_,Database>)->AppResult<()>{
+ if permissions.max_actions==0||permissions.max_actions>1000{return Err(AppError::Validation("La limite d'actions doit être comprise entre 1 et 1000.".into()))}
+ let mut dirs=Vec::new();
+ for d in &permissions.allowed_dirs {
+  let p=Path::new(d);if !p.is_absolute()||!p.is_dir(){return Err(AppError::Validation("Chaque dossier autorisé doit être un dossier absolu existant.".into()))}
+  let canonical=std::fs::canonicalize(p)?;
+  if canonical.components().any(|c|matches!(c,std::path::Component::ParentDir)){return Err(AppError::Validation("Dossier autorisé invalide.".into()))}
+  dirs.push(canonical.to_string_lossy().to_string());
+ }
+ let mut domains=Vec::new();
+ for domain in &permissions.allowed_domains {
+  let d=domain.trim().trim_start_matches("*.").to_ascii_lowercase();
+  if d.is_empty()||d.contains('/')||d.contains(':')||d.contains('@')||d=="localhost"||d.ends_with(".localhost")||d.parse::<IpAddr>().is_ok()||!d.split('.').all(|label|!label.is_empty()&&label.len()<=63&&label.chars().all(|c|c.is_ascii_alphanumeric()||c=='-')&&!label.starts_with('-')&&!label.ends_with('-')){return Err(AppError::Validation("Domaine autorisé invalide : indiquez un nom DNS, sans schéma ni adresse IP.".into()))}
+  if !domains.contains(&d){domains.push(d)}
+ }
+ let mut methods=Vec::new();
+ for method in &permissions.allowed_methods {let m=method.to_ascii_uppercase();if !["GET","POST","PUT","PATCH","DELETE"].contains(&m.as_str()){return Err(AppError::Validation("Méthode HTTP non prise en charge.".into()))}if !methods.contains(&m){methods.push(m)}}
+ if methods.is_empty(){methods.push("GET".into())}
+ let result=sqlx::query("UPDATE agent_permissions SET fs_read=?,fs_write=?,allowed_dirs=?,network_enabled=?,allowed_domains=?,allowed_http_methods=?,max_actions=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE agent_id=?")
+ .bind(permissions.fs_read as i64).bind(permissions.fs_write as i64).bind(serde_json::to_string(&dirs).unwrap()).bind(permissions.network_enabled as i64).bind(serde_json::to_string(&domains).unwrap()).bind(serde_json::to_string(&methods).unwrap()).bind(permissions.max_actions as i64).bind(agent_id).execute(&db.pool).await?;
+ if result.rows_affected()==0{return Err(AppError::NotFound("Agent introuvable.".into()))}Ok(())
+}
+
+/// The only route from model tool_calls to execution. Every call is validated, authorized,
+/// quota-checked and persisted before the executor is entered.
+pub async fn execute_agent_tool(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,tool_id:&str,arguments:&Value)->AppResult<Value>{
+ let d=descriptor(tool_id).ok_or_else(||AppError::NotFound("Outil inconnu.".into()))?;
+ let now=uuid::Uuid::new_v4().to_string();
+ let args_text=serde_json::to_string(arguments).map_err(|_|AppError::Validation("Arguments d'outil invalides.".into()))?;
+ sqlx::query("INSERT INTO tool_executions(id,run_id,tool_id,arguments,risk_level,status) VALUES(?,?,?,?,?,'pending')").bind(&now).bind(run_id).bind(tool_id).bind(&args_text).bind(d.risk_level).execute(pool).await?;
+ let result=authorize_execute(pool,agent_id,run_id,&now,&d,arguments).await;
+ match &result{
+  Ok((value,duration))=>{sqlx::query("UPDATE tool_executions SET status='succeeded',result=?,duration_ms=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(serde_json::to_string(value).unwrap_or_else(|_|"null".into())).bind(*duration as i64).bind(&now).execute(pool).await?;},
+  Err(e)=>{sqlx::query("UPDATE tool_executions SET status='denied',error=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(e.to_string()).bind(&now).execute(pool).await?;}
+ }
+ result.map(|(v,_)|v)
+}
+async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,execution_id:&str,d:&ToolDescriptor,args:&Value)->AppResult<(Value,u64)>{
+ use super::super::tools as _unused;
+ crate::tools::executor::validate_arguments(d,args)?;
+ let globally_enabled:Option<i64>=sqlx::query_scalar("SELECT enabled FROM tool_registry WHERE tool_id=?").bind(d.id).fetch_optional(pool).await?;
+ if globally_enabled.unwrap_or(0)==0{return Err(AppError::Validation("Outil désactivé dans le registre central.".into()))}
+ let policy:Option<String>=sqlx::query_scalar("SELECT policy FROM agent_tools WHERE agent_id=? AND tool_id=?").bind(agent_id).bind(d.id).fetch_optional(pool).await?;
+ if policy.as_deref()!=Some("allowed"){return Err(AppError::Validation("Outil non activé pour cet agent.".into()))}
+ let p:Option<(i64,i64,String,i64,String,String,i64,i64)>=sqlx::query_as("SELECT fs_read,fs_write,allowed_dirs,network_enabled,allowed_domains,allowed_http_methods,max_actions,timeout_secs FROM agent_permissions WHERE agent_id=?").bind(agent_id).fetch_optional(pool).await?;
+ let Some((read,write,dirs,network,domains,methods,max_actions,timeout))=p else{return Err(AppError::Validation("Permissions de l'agent introuvables.".into()))};
+ let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM tool_executions WHERE run_id=? AND id<>?").bind(run_id).bind(execution_id).fetch_one(pool).await?;
+ if count>=max_actions{return Err(AppError::Validation("Limite d'actions de l'agent atteinte.".into()))}
+ for permission in d.permissions {match *permission{"fs_read" if read==0=>return Err(AppError::Validation("Permission de lecture de fichiers refusée.".into())),"fs_write" if write==0=>return Err(AppError::Validation("Permission d'écriture de fichiers refusée.".into())),"network" if network==0=>return Err(AppError::Validation("Permission réseau refusée.".into())),_=>{}}}
+ let ctx=ToolContext{allowed_dirs:serde_json::from_str(&dirs).unwrap_or_default(),allowed_domains:serde_json::from_str(&domains).unwrap_or_default(),allowed_methods:serde_json::from_str(&methods).unwrap_or_else(|_|vec!["GET".into()])};
+ sqlx::query("UPDATE tool_executions SET status='running' WHERE id=?").bind(execution_id).execute(pool).await?;
+ let timeout_ms=d.timeout_ms.min((timeout.max(1) as u64)*1000);
+ let out=tokio::time::timeout(std::time::Duration::from_millis(timeout_ms),crate::tools::execute_tool(d.id,args,&ctx)).await.map_err(|_|AppError::Validation("Délai maximal de l'outil dépassé.".into()))??;
+ Ok((out.value,out.duration_ms))
+}
