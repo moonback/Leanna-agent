@@ -115,3 +115,43 @@ pub async fn teams_delete(team_id: String, db: State<'_, Database>) -> AppResult
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_empty_team_and_members() {
+        let input = TeamInput { name: " ".into(), objective: String::new(), members: vec![] };
+        assert!(validate(&input).is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_agents_and_empty_roles() {
+        let duplicate = TeamInput {
+            name: "Team".into(), objective: "Goal".into(),
+            members: vec![
+                TeamMemberInput { agent_id: "a1".into(), role: "Lead".into() },
+                TeamMemberInput { agent_id: "a1".into(), role: "QA".into() },
+            ],
+        };
+        assert!(validate(&duplicate).is_err());
+        let empty_role = TeamInput {
+            name: "Team".into(), objective: "Goal".into(),
+            members: vec![TeamMemberInput { agent_id: "a1".into(), role: " ".into() }],
+        };
+        assert!(validate(&empty_role).is_err());
+    }
+
+    #[test]
+    fn accepts_team_with_named_roles() {
+        let input = TeamInput {
+            name: "Release team".into(), objective: "Prepare release".into(),
+            members: vec![
+                TeamMemberInput { agent_id: "a1".into(), role: "Developer".into() },
+                TeamMemberInput { agent_id: "a2".into(), role: "Reviewer".into() },
+            ],
+        };
+        assert!(validate(&input).is_ok());
+    }
+}
