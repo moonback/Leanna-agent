@@ -102,3 +102,85 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 - Les fonctionnalités non implémentées doivent rester identifiées comme telles ; ne pas présenter une capacité prévue comme disponible.
 - Toute évolution SQLite doit utiliser une nouvelle migration.
 - Les changements touchant aux outils, au réseau ou aux permissions doivent préserver le refus par défaut et être testés.
+
+
+## Backlog produit — 50 fonctionnalités et améliorations proposées
+
+> **Statut : proposé / non implémenté.** Cette liste enrichit la roadmap ; elle ne signifie pas que ces capacités sont déjà disponibles. Les priorités et dépendances seront confirmées au moment de planifier chaque phase.
+
+### A. Expérience utilisateur et ergonomie
+
+1. **Centre de notifications** : regrouper les alertes des agents, demandes d'approbation, erreurs et tâches terminées.
+2. **Recherche globale** : rechercher simultanément dans les agents, conversations, missions, outils et mémoires.
+3. **Raccourcis clavier personnalisables** : démarrer, arrêter, rechercher et naviguer sans souris.
+4. **Tableau de bord personnalisable** : déplacer, masquer et redimensionner les widgets.
+5. **Thèmes avancés** : proposer plusieurs palettes, un thème système et des réglages de contraste.
+6. **Historique des conversations amélioré** : filtres, favoris, renommage, archivage et reprise d'une conversation.
+7. **Export des données** : exporter conversations, missions, journaux et paramètres en formats courants.
+8. **Assistant de première configuration** : guider la configuration du fournisseur IA, du modèle, des permissions et du premier agent.
+9. **Command palette** : lancer rapidement une action ou ouvrir une page depuis une palette de commandes.
+10. **Accessibilité** : navigation clavier complète, libellés accessibles, focus visible et prise en charge des lecteurs d'écran.
+
+### B. Agents et orchestration
+
+11. **Agents spécialisés prêts à l'emploi** : modèles préconfigurés pour développement, recherche, QA, documentation et analyse.
+12. **Duplication et modèles d'agents** : cloner un agent avec ses instructions et réglages sélectionnés.
+13. **Équipes d'agents** : créer des groupes d'agents avec rôles et objectifs communs.
+14. **Orchestrateur multi-agents** : répartir une mission entre plusieurs agents et agréger leurs résultats.
+15. **Dépendances entre tâches** : définir un ordre d'exécution et des conditions de démarrage.
+16. **Planification visuelle des missions** : afficher les étapes, dépendances, blocages et progression sous forme de graphe.
+17. **Tâches récurrentes** : programmer des missions selon un calendrier avec activation/désactivation.
+18. **File d'attente des missions** : priorités, exécution séquentielle ou parallèle et gestion des tâches en attente.
+19. **Reprise après fermeture** : restaurer l'état des missions interrompues et proposer une reprise contrôlée.
+20. **Évaluation des résultats** : permettre à un agent évaluateur de vérifier un livrable selon des critères définis.
+
+### C. Outils, fichiers et environnement
+
+21. **Explorateur de fichiers intégré** : parcourir les dossiers autorisés et prévisualiser les fichiers pris en charge.
+22. **Permissions par opération** : distinguer lecture, création, modification, suppression et exécution.
+23. **Approbations granulaires** : autoriser une action, un outil ou un dossier pour une durée et un périmètre définis.
+24. **Historique des modifications de fichiers** : enregistrer les changements réalisés par les agents et faciliter leur annulation.
+25. **Prévisualisation des changements** : afficher un diff avant toute écriture ou suppression de fichier.
+26. **Mode bac à sable** : exécuter les tâches compatibles dans un environnement isolé et limité.
+27. **Terminal contrôlé** : proposer une exécution de commandes avec liste d'autorisation, limites et approbation.
+28. **Gestion des projets** : associer dossiers, agents, conversations, consignes et missions à un projet.
+29. **Surveillance des dossiers** : détecter les changements dans les dossiers autorisés et déclencher des actions configurées.
+30. **Gestion des pièces jointes** : importer, classer et référencer les fichiers dans les conversations et missions.
+
+### D. Mémoire, connaissances et recherche
+
+31. **Recherche sémantique** : ajouter des embeddings et une recherche vectorielle en complément de la recherche textuelle.
+32. **Base de connaissances par projet** : indexer des documents autorisés et les rendre consultables avec citations internes.
+33. **Mémoire avec expiration** : définir une durée de conservation et des règles d'expiration par catégorie.
+34. **Contrôle de la mémoire** : permettre de consulter, corriger, fusionner et supprimer les informations mémorisées.
+35. **Sources et provenance** : conserver l'origine, la date et le contexte des éléments de mémoire.
+36. **Import de connaissances** : indexer des dossiers documentaires et formats courants avec suivi de progression.
+37. **Détection des doublons** : repérer les mémoires et documents redondants avant leur enregistrement.
+38. **Partage contrôlé de mémoire** : permettre à plusieurs agents d'accéder à une base commune avec des droits explicites.
+
+### E. Modèles, intégrations et automatisations
+
+39. **Gestion multi-fournisseurs IA** : configurer plusieurs fournisseurs et basculer entre eux selon des règles.
+40. **Routage intelligent des modèles** : choisir un modèle selon le coût, la latence, les capacités et la difficulté de la tâche.
+41. **Budgets par agent et projet** : définir des plafonds de coûts, tokens et appels avec alertes.
+42. **Catalogue d'intégrations** : ajouter des connecteurs activables pour les services externes courants.
+43. **Webhooks entrants et sortants** : déclencher ou notifier des workflows via des événements authentifiés.
+44. **Automatisations visuelles** : construire des workflows avec déclencheurs, conditions, actions et validations.
+45. **API locale documentée** : exposer des fonctions sélectionnées via une API locale authentifiée et désactivée par défaut.
+
+### F. Sécurité, observabilité et fiabilité
+
+46. **Journal d'audit renforcé** : tracer les actions sensibles, décisions d'approbation et changements de permissions.
+47. **Gestion des secrets** : stocker les clés API dans un coffre sécurisé du système et éviter leur exposition dans les logs.
+48. **Politique de rétention et suppression** : configurer la conservation des conversations, journaux, fichiers temporaires et sauvegardes.
+49. **Diagnostics intégrés** : collecter des rapports techniques expurgés des secrets pour faciliter le dépannage.
+50. **Sauvegardes planifiées et restauration vérifiée** : automatiser les sauvegardes, vérifier leur intégrité et tester la restauration.
+
+### Proposition d'ordre de réalisation
+
+- **Priorité 1 — fiabilité et sécurité** : 22 à 27, 34, 41, 46 à 50.
+- **Priorité 2 — productivité quotidienne** : 2, 6 à 9, 12, 17 à 20, 21, 28, 30.
+- **Priorité 3 — capacités avancées** : 13 à 16, 29, 31 à 38, 39 à 45.
+- **Priorité 4 — finition et extensibilité** : 1, 3 à 5, 10, 11.
+
+L'ordre proposé devra être ajusté selon les dépendances techniques, les retours d'utilisation et la capacité de test. Chaque fonctionnalité devra disposer de critères d'acceptation, de tests adaptés et, si elle touche aux données ou permissions, d'une stratégie de migration et de récupération.
