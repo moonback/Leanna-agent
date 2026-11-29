@@ -95,12 +95,14 @@ export function ChatWorkspace() {
               pendingAgentStopRef.current = false;
               void agentsApi.stop(event.runId).catch((error) => {
                 setCancelling(false);
+                setRequestState((current) => transitionChatRequest(current, "active"));
                 setRunStatus("Échec de la demande d'arrêt");
                 toast.error("Arrêt impossible", { description: String(error) });
               });
             }
           }
           if (event.type === "delta") {
+            setRequestState((current) => current === "cancellation_requested" ? current : transitionChatRequest(current, "active"));
             setHistory((current) => current.map((item) => item.id === responseId ? appendChatDelta(item as ChatEntry, requestId, event.text) : item));
           }
           if (event.type === "finished") {
@@ -214,6 +216,7 @@ export function ChatWorkspace() {
       }
     } catch (error) {
       setCancelling(false);
+      setRequestState((current) => transitionChatRequest(current, "active"));
       setRunStatus("Échec de la demande d'annulation");
       toast.error("Arrêt impossible", { description: String(error) });
     }
@@ -231,7 +234,7 @@ export function ChatWorkspace() {
   };
 
   return (
-    <section className="mx-auto flex min-h-[min(760px,calc(100vh-11rem))] w-full max-w-5xl flex-col">
+    <section data-request-state={requestState} className="mx-auto flex min-h-[min(760px,calc(100vh-11rem))] w-full max-w-5xl flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-1 pb-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
