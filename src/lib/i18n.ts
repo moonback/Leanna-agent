@@ -39,7 +39,6 @@ const EN: Record<string, string> = {
   "Chargement…": "Loading…",
   "Enregistrer": "Save",
   "Annuler": "Cancel",
-  "Fermer": "Close",
   "Supprimer": "Delete",
   "Modifier": "Edit",
   "Rechercher": "Search",
