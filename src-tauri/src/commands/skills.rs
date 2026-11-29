@@ -26,6 +26,8 @@ pub struct Skill {
     pub permissions: Vec<String>,
     pub approved_permissions: Vec<String>,
     pub enabled: bool,
+    pub source_format: String,
+    pub compatibility_warnings: Vec<String>,
 }
 
 
@@ -293,6 +295,33 @@ async fn package_installed(dependency: &PackageDependency) -> bool {
         .is_some_and(|deps| deps.keys().any(|key| key.to_ascii_lowercase() == package_name))
 }
 
+fn skill_source_format(root: &Path, frontmatter: &str) -> String {
+    if root.join("agents").join("openai.yaml").is_file() {
+        "openai".to_string()
+    } else if frontmatter_value(frontmatter, "name").is_some()
+        && frontmatter_value(frontmatter, "description").is_some() {
+        "agent-skills".to_string()
+    } else {
+        "leanna".to_string()
+    }
+}
+
+fn skill_compatibility_warnings(root: &Path, source_format: &str) -> Vec<String> {
+    let mut warnings = Vec::new();
+    if root.join("scripts").is_dir() {
+        warnings.push("Ce Skill contient des scripts. Leanna les conserve comme ressources, mais ne les exécute pas automatiquement.".to_string());
+    }
+    if source_format == "openai" {
+        if let Ok(metadata) = fs::read_to_string(root.join("agents").join("openai.yaml")) {
+            let has_tool_dependencies = metadata.lines().any(|line| line.trim() == "dependencies:")
+                && metadata.lines().any(|line| line.trim() == "tools:");
+            if has_tool_dependencies {
+                warnings.push("Le Skill déclare des dépendances d'outils OpenAI. Elles sont conservées dans agents/openai.yaml, mais ne sont pas installées ni connectées par cet import.".to_string());
+            }
+        }
+    }
+    warnings
+}
 fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approvals: &HashMap<String, Vec<String>>) -> AppResult<Option<Skill>> {
     let name = dir.file_name().and_then(|v| v.to_str()).unwrap_or_default();
     if !valid_name(name) { return Ok(None); }
@@ -310,6 +339,17 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
         if let Some((head, body)) = rest.split_once("\n---") { (head, body.trim().to_string()) }
         else { ("", normalized_raw.clone()) }
     } else { ("", normalized_raw.clone()) };
+    let source_format = skill_source_format(&canonical_dir, frontmatter);
+    if source_format == "openai" {
+        let openai_name_valid = frontmatter_value(frontmatter, "name").map_or(false, |value| {
+            !value.is_empty() && value.len() <= 64
+                && value.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        });
+        if !openai_name_valid || frontmatter_value(frontmatter, "description").map_or(true, |value| value.len() > 1024) {
+            return Err(AppError::Validation(format!("Métadonnées OpenAI invalides pour le Skill {name}: name doit respecter le format Agent Skills (64 caractères max, minuscules, chiffres et tirets) et description 1 024 caractères max.")));
+        }
+    }
+    let compatibility_warnings = skill_compatibility_warnings(&canonical_dir, &source_format);
     let declared_name = frontmatter_value(frontmatter, "name").unwrap_or(name);
     let description = frontmatter_value(frontmatter, "description").unwrap_or("Aucune description").to_string();
     let version = frontmatter_value(frontmatter, "version").unwrap_or("1.0.0").to_string();
@@ -328,7 +368,7 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
     collect_resources(&canonical_dir, &canonical_dir, &mut resources, 0)?;
     resources.sort();
     let enabled = state.get(declared_name).copied().unwrap_or(true);
-    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false, version, category, dependencies, missing_dependencies: Vec::new(), package_dependencies, permissions, approved_permissions, enabled }))
+    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false, version, category, dependencies, missing_dependencies: Vec::new(), package_dependencies, permissions, approved_permissions, enabled, source_format, compatibility_warnings }))
 }
 
 fn collect_resources(root: &Path, current: &Path, out: &mut Vec<String>, depth: usize) -> AppResult<()> {
