@@ -211,8 +211,8 @@ pub fn skills_delete(name: String, app: AppHandle) -> AppResult<()> {
     if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
     let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
     let target = root.join(&name);
-    let canonical_root = fs::canonicalize(&root).map_err(|e| AppError::NotFound("Bibliothèque de Skills introuvable.".into()))?;
-    let canonical_target = fs::canonicalize(&target).map_err(|e| AppError::NotFound(format!("Skill {name} introuvable.")))?;
+    let canonical_root = fs::canonicalize(&root).map_err(|_| AppError::NotFound("Bibliothèque de Skills introuvable.".into()))?;
+    let canonical_target = fs::canonicalize(&target).map_err(|_| AppError::NotFound(format!("Skill {name} introuvable.")))?;
     if !canonical_target.starts_with(&canonical_root) || canonical_target == canonical_root || !canonical_target.is_dir() {
         return Err(AppError::Validation("Suppression refusée pour ce chemin.".into()));
     }
