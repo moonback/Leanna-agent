@@ -8,7 +8,7 @@ import {
   GitBranch,
   Settings,
   ShieldCheck,
-  Wrench,
+  Wrench,\n  BookOpen,
   type LucideIcon,
 } from "lucide-react";
 
