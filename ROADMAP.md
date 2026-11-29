@@ -114,7 +114,7 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 
 ## Backlog produit — 50 fonctionnalités et améliorations proposées
 
-> **Statut : proposé / non implémenté.** Cette liste enrichit la roadmap ; elle ne signifie pas que ces capacités sont déjà disponibles. Les priorités et dépendances seront confirmées au moment de planifier chaque phase.
+> **Statut général : backlog proposé.** Les fonctionnalités 2, 21 et 22 sont désormais livrées ou en cours d’intégration ; les autres éléments restent à planifier.
 
 ### A. Expérience utilisateur et ergonomie
 
