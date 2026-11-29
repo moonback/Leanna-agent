@@ -1,6 +1,8 @@
 use std::{collections::BTreeMap, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
+use chrono::{Duration, Utc};
+use crate::security::secrets::{self, GEMINI_API_KEY};
 use tauri::State;
 
 use crate::{core::error::{AppError, AppResult}, database::Database};
@@ -16,6 +18,19 @@ pub struct BackupInfo {
     pub file_name: String,
     pub size_bytes: u64,
     pub created_at_unix: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeminiLiveStatus {
+    pub configured: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeminiLiveToken {
+    pub token: String,
+    pub expires_at: String,
 }
 
 fn backup_dir(db: &Database) -> AppResult<PathBuf> {
@@ -65,6 +80,62 @@ pub async fn settings_set(key: String, value: Value, db: State<'_, Database>) ->
          ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
     ).bind(key).bind(raw).execute(&db.pool).await?;
     Ok(())
+}
+
+
+#[tauri::command]
+pub async fn gemini_live_status() -> AppResult<GeminiLiveStatus> {
+    Ok(GeminiLiveStatus { configured: secrets::get(GEMINI_API_KEY)?.is_some() })
+}
+
+#[tauri::command]
+pub async fn gemini_live_save_api_key(api_key: String) -> AppResult<GeminiLiveStatus> {
+    let key = api_key.trim();
+    if key.is_empty() {
+        secrets::delete(GEMINI_API_KEY)?;
+    } else {
+        if key.len() < 20 || key.len() > 512 || key.chars().any(char::is_whitespace) {
+            return Err(AppError::Validation("Clé Gemini invalide.".into()));
+        }
+        secrets::set(GEMINI_API_KEY, key)?;
+    }
+    Ok(GeminiLiveStatus { configured: !key.is_empty() })
+}
+
+/// Issues a short-lived, single-use token. The long-lived API key never reaches the UI.
+#[tauri::command]
+pub async fn gemini_live_create_token() -> AppResult<GeminiLiveToken> {
+    let api_key = secrets::get(GEMINI_API_KEY)?
+        .ok_or_else(|| AppError::NotConfigured("Configurez une clé Gemini dans les paramètres.".into()))?;
+    let now = Utc::now();
+    let expires = now + Duration::minutes(30);
+    let new_session_expires = now + Duration::minutes(1);
+    let payload = json!({
+        "uses": 1,
+        "expireTime": expires.to_rfc3339(),
+        "newSessionExpireTime": new_session_expires.to_rfc3339(),
+        "liveConnectConstraints": {
+            "model": "models/gemini-3.8-live",
+            "config": {
+                "generationConfig": { "responseModalities": ["AUDIO"] }
+            }
+        }
+    });
+    let response = reqwest::Client::new()
+        .post("https://generativelanguage.googleapis.com/v1alpha/authTokens")
+        .query(&[("key", api_key.as_str())])
+        .json(&payload)
+        .send().await
+        .map_err(|_| AppError::Validation("Connexion au service Gemini impossible.".into()))?;
+    if !response.status().is_success() {
+        return Err(AppError::Validation(format!("Gemini a refusé la création de session (HTTP {}). Vérifiez la clé et l'accès au modèle.", response.status().as_u16())));
+    }
+    let body: Value = response.json().await
+        .map_err(|_| AppError::Validation("Réponse de session Gemini invalide.".into()))?;
+    let token = body.get("name").and_then(Value::as_str)
+        .filter(|value| value.starts_with("auth_tokens/") || value.starts_with("authTokens/"))
+        .ok_or_else(|| AppError::Validation("Gemini n'a pas retourné de jeton de session.".into()))?;
+    Ok(GeminiLiveToken { token: token.to_string(), expires_at: expires.to_rfc3339() })
 }
 
 #[tauri::command]
