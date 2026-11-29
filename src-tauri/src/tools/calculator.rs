@@ -31,16 +31,17 @@ impl<'a> Parser<'a> {
     fn new(s: &'a str) -> AppResult<Self> { let mut lexer=Lexer::new(s); let current=lexer.next()?; Ok(Self{lexer,current,operations:0}) }
     fn bump(&mut self)->AppResult<Token>{let old=self.current;self.current=self.lexer.next()?;Ok(old)}
     fn count(&mut self)->AppResult<()> { self.operations+=1; if self.operations>256 {Err(AppError::Validation("Expression trop complexe (256 opérations max).".into()))} else {Ok(())} }
-    fn expression(&mut self)->AppResult<f64>{self.binary(0)}
-    fn binary(&mut self,min_bp:u8)->AppResult<f64>{
+    fn expression(&mut self)->AppResult<f64>{self.binary(0,0)}
+    fn binary(&mut self,min_bp:u8,depth:usize)->AppResult<f64>{
+        if depth>64{return Err(AppError::Validation("Expression trop imbriquée (64 niveaux max).".into()))}
         let mut lhs=match self.bump()? {
-            Token::Number(n)=>n, Token::Plus=>self.binary(7)?, Token::Minus=>-self.binary(7)?,
-            Token::LParen=>{let v=self.binary(0)?;if self.bump()?!=Token::RParen{return Err(AppError::Validation("Parenthèse fermante manquante.".into()))}v},
+            Token::Number(n)=>n, Token::Plus=>self.binary(7,depth+1)?, Token::Minus=>-self.binary(7,depth+1)?,
+            Token::LParen=>{let v=self.binary(0,depth+1)?;if self.bump()?!=Token::RParen{return Err(AppError::Validation("Parenthèse fermante manquante.".into()))}v},
             _=>return Err(AppError::Validation("Opérande attendue.".into()))
         };
         loop {
             let (l,r)=match self.current {Token::Plus=>(1,2),Token::Minus=>(1,2),Token::Mul=>(3,4),Token::Div=>(3,4),Token::Rem=>(3,4),Token::Pow=>(6,5),_=>break};
-            if l<min_bp {break} let op=self.bump()?;let rhs=self.binary(r)?;self.count()?;
+            if l<min_bp {break} let op=self.bump()?;let rhs=self.binary(r,depth+1)?;self.count()?;
             lhs=match op {Token::Plus=>lhs+rhs,Token::Minus=>lhs-rhs,Token::Mul=>lhs*rhs,Token::Div=>{if rhs==0.0{return Err(AppError::Validation("Division par zéro.".into()))}lhs/rhs},Token::Rem=>{if rhs==0.0{return Err(AppError::Validation("Modulo par zéro.".into()))}lhs%rhs},Token::Pow=>lhs.powf(rhs),_=>unreachable!()};
             if !lhs.is_finite() || lhs.abs()>1e100{return Err(AppError::Validation("Résultat hors limites.".into()))}
         } Ok(lhs)
