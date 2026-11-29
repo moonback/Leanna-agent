@@ -122,6 +122,12 @@ impl OpenRouterClient {
                 }
             };
             for event in events {
+                // A delta callback may synchronously request cancellation. Check between
+                // decoded SSE events as one network chunk can contain several events.
+                if cancel.is_cancelled() {
+                    out.cancelled = true;
+                    return Ok(out);
+                }
                 if apply_event(&event, &mut out, &mut on_delta)? {
                     return Ok(out);
                 }
