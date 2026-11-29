@@ -49,13 +49,13 @@ export function SkillsPage(){
   <div className="page-heading"><div><h2 className="text-xl font-semibold">Skills</h2><p className="text-sm text-muted-foreground">Installer, organiser et contrôler les compétences spécialisées de Leanna.</p></div><Button variant="outline" size="sm" onClick={()=>void checkUpdates()} disabled={checkingUpdates||loading}><RefreshCw/> {checkingUpdates?"Vérification…":"Vérifier les mises à jour"}</Button><Button variant="outline" size="sm" onClick={()=>void refresh()} disabled={loading}><RefreshCw/> Actualiser</Button></div>
   <Card className="space-y-3 p-4">
    <div className="flex items-center gap-2"><Download className="size-4"/><h3 className="font-semibold">Importer un Skill depuis un dossier</h3></div>
-   <p className="text-sm text-muted-foreground">Sélectionnez le dossier d'un Skill contenant un fichier <code>SKILL.md</code>. Le dossier sera copié dans la bibliothèque locale de Leanna.</p>
+   <p className="text-sm text-muted-foreground">Importe les Agent Skills OpenAI/Codex et les Skills Claude compatibles avec le format ouvert : fichier <code>SKILL.md</code>, métadonnées et ressources. Les scripts sont conservés, mais jamais exécutés automatiquement.</p>
    <div className="space-y-1"><Label htmlFor="skill-source">Dossier sélectionné</Label><div className="flex gap-2"><Input id="skill-source" value={source} onChange={e=>setSource(e.target.value)} placeholder="Sélectionnez un dossier contenant SKILL.md"/><Button type="button" variant="outline" onClick={()=>void pickFolder()}><FolderOpen/> Parcourir</Button></div></div>
    <div className="flex justify-end"><Button onClick={()=>void importSkill()} disabled={busy||!source.trim()}>{busy?"Import en cours…":"Importer le Skill"}</Button></div>
   </Card>
   <Card className="space-y-3 p-4">
    <div className="flex items-center gap-2"><FileArchive className="size-4"/><h3 className="font-semibold">Importer un Skill depuis une archive ZIP</h3></div>
-   <p className="text-sm text-muted-foreground">Sélectionnez une archive contenant un seul Skill avec son fichier <code>SKILL.md</code> à la racine ou dans un dossier dédié. Taille maximale : 10 Mo compressés et 5 Mo décompressés.</p>
+   <p className="text-sm text-muted-foreground">Importe une archive Agent Skill OpenAI/Codex ou Claude compatible contenant un seul <code>SKILL.md</code> à la racine ou dans un dossier dédié. Taille maximale : 10 Mo compressés et 5 Mo décompressés.</p>
    <div className="space-y-1"><Label htmlFor="skill-zip">Archive ZIP</Label><input id="skill-zip" type="file" accept=".zip,application/zip" className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-2 file:text-sm" onChange={e=>setZipFile(e.target.files?.[0]??null)}/>{zipFile&&<p className="text-xs text-muted-foreground">{zipFile.name} · {(zipFile.size/1024/1024).toFixed(2)} Mo</p>}</div>
    <div className="flex justify-end"><Button onClick={()=>void importZip()} disabled={busy||!zipFile}>{busy?"Import en cours…":"Importer le ZIP"}</Button></div>
   </Card>
