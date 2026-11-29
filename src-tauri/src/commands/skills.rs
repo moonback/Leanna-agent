@@ -233,7 +233,7 @@ fn valid_npm_package(value: &str) -> bool {
     let valid_name = !name.is_empty() && name.len() <= 100
         && name.as_bytes()[0].is_ascii_alphanumeric()
         && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
-    let valid_version = version.is_none_or(|v| !v.is_empty() && v.len() <= 100
+    let valid_version = version.map_or(true, |v| !v.is_empty() && v.len() <= 100
         && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-' | '^' | '~' | '='));
     valid_name && valid_version
 }
