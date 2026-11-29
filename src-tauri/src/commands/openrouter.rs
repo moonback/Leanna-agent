@@ -38,6 +38,7 @@ impl StreamRegistry {
         }
         if self.pending.remove(&request_id).is_some() {
             token.cancel();
+            self.finished.insert(request_id, Instant::now());
             return Ok(false);
         }
         self.active.insert(request_id, token);
@@ -441,7 +442,9 @@ mod tests {
         let request = ChatRequest { model: "test/model", messages: &messages, temperature: None, max_tokens: None, stream: true, tools: None, tool_choice: None };
         let outcome = run_registered_chat(&client, &streams, "pre-cancelled", "test-key", &request, CancellationToken::new(), |_| {}).await.unwrap();
         assert!(outcome.cancelled);
-        assert!(streams.lock().unwrap().active.is_empty());
+        let mut registry = streams.lock().unwrap();
+        assert!(registry.active.is_empty());
+        assert!(registry.start("pre-cancelled".into(), CancellationToken::new()).is_err());
     }
 
     #[tokio::test]
@@ -470,6 +473,7 @@ mod tests {
         assert!(!registry.start("request-1".into(), token.clone()).unwrap());
         assert!(token.is_cancelled());
         assert!(registry.active.is_empty());
+        assert!(registry.start("request-1".into(), CancellationToken::new()).is_err());
     }
 
     #[test]
