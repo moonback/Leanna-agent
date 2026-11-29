@@ -421,7 +421,212 @@ pub fn skills_delete(name: String, app: AppHandle) -> AppResult<()> {
     if !canonical_target.starts_with(&canonical_root) || canonical_target == canonical_root || !canonical_target.is_dir() {
         return Err(AppError::Validation("Suppression refusée pour ce chemin.".into()));
     }
-    fs::remove_dir_all(canonical_target).map_err(|e| AppError::Validation(format!("Suppression du Skill: {e}")))
+    fs::remove_dir_all(canonical_target).map_err(|e| AppError::Validation(format!("Suppression du Skill: {e}")))?;
+    let mut sources = read_skill_sources(&app);
+    if sources.remove(&name).is_some() { save_skill_sources(&app, &sources)?; }
+    Ok(())
+}
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SkillSource {
+    owner: String,
+    repository: String,
+    reference: String,
+    prefix: String,
+    commit_sha: String,
+    installed_version: String,
+    last_checked_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillUpdateStatus {
+    pub name: String,
+    pub installed_version: String,
+    pub remote_version: Option<String>,
+    pub update_available: bool,
+    pub repository_url: String,
+    pub last_checked_at: Option<String>,
+}
+
+fn skill_sources_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|p| p.join("skills-sources.json"))
+}
+
+fn read_skill_sources(app: &AppHandle) -> HashMap<String, SkillSource> {
+    skill_sources_path(app).and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default()
+}
+
+fn save_skill_sources(app: &AppHandle, sources: &HashMap<String, SkillSource>) -> AppResult<()> {
+    let path = skill_sources_path(app).ok_or_else(|| AppError::Validation("Dossier de configuration indisponible.".into()))?;
+    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+    let raw = serde_json::to_string_pretty(sources).map_err(|e| AppError::Validation(e.to_string()))?;
+    fs::write(path, raw).map_err(|e| AppError::Validation(format!("Enregistrement des sources Skills: {e}")))
+}
+
+fn skill_github_client() -> AppResult<reqwest::Client> {
+    reqwest::Client::builder().user_agent("Leanna-Skills/1.0").build()
+        .map_err(|e| AppError::Validation(format!("Client HTTP indisponible: {e}")))
+}
+
+fn parse_remote_version(manifest: &str) -> Option<String> {
+    let normalized = manifest.replace("\r\n", "\n");
+    let frontmatter = normalized.strip_prefix("---\n")?.split_once("\n---")?.0;
+    frontmatter_value(frontmatter, "version").map(str::to_string)
+}
+
+#[tauri::command]
+pub async fn skills_check_updates(app: AppHandle) -> AppResult<Vec<SkillUpdateStatus>> {
+    let mut sources = read_skill_sources(&app);
+    if sources.is_empty() { return Ok(Vec::new()); }
+    let client = skill_github_client()?;
+    let mut statuses = Vec::new();
+
+    for (name, source) in sources.iter_mut() {
+        let commit_url = format!(
+            "https://api.github.com/repos/{}/{}/git/trees/{}?recursive=1",
+            source.owner, source.repository, source.reference
+        );
+        let response = client.get(&commit_url).send().await
+            .map_err(|e| AppError::Validation(format!("Vérification de {name}: {e}")))?;
+        if !response.status().is_success() {
+            return Err(AppError::Validation(format!("GitHub a répondu {} pendant la vérification de {name}.", response.status())));
+        }
+        let commit: serde_json::Value = response.json().await
+            .map_err(|e| AppError::Validation(format!("Réponse GitHub invalide pour {name}: {e}")))?;
+        let remote_sha = commit.get("sha").and_then(|v| v.as_str())
+            .ok_or_else(|| AppError::Validation(format!("Commit distant introuvable pour {name}.")))?;
+
+        let manifest_path = if source.prefix.is_empty() { "SKILL.md".to_string() } else { format!("{}/SKILL.md", source.prefix) };
+        let raw_url = format!(
+            "https://raw.githubusercontent.com/{}/{}/{}/{}",
+            source.owner, source.repository, source.reference, manifest_path
+        );
+        let response = client.get(raw_url).send().await
+            .map_err(|e| AppError::Validation(format!("Lecture de la version distante de {name}: {e}")))?;
+        if !response.status().is_success() {
+            return Err(AppError::Validation(format!("SKILL.md distant introuvable pour {name} (HTTP {}).", response.status())));
+        }
+        let manifest = response.text().await
+            .map_err(|e| AppError::Validation(format!("Lecture du manifeste distant de {name}: {e}")))?;
+        let remote_version = parse_remote_version(&manifest);
+        let update_available = remote_sha != source.commit_sha.as_str()
+            || remote_version.as_deref().is_some_and(|version| version != source.installed_version.as_str());
+        source.last_checked_at = Some(chrono::Utc::now().to_rfc3339());
+        statuses.push(SkillUpdateStatus {
+            name: name.clone(),
+            installed_version: source.installed_version.clone(),
+            remote_version,
+            update_available,
+            repository_url: format!("https://github.com/{}/{}", source.owner, source.repository),
+            last_checked_at: source.last_checked_at.clone(),
+        });
+    }
+    save_skill_sources(&app, &sources)?;
+    Ok(statuses)
+}
+
+#[tauri::command]
+pub async fn skills_update(name: String, app: AppHandle) -> AppResult<Skill> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let mut sources = read_skill_sources(&app);
+    let source = sources.get(&name).cloned()
+        .ok_or_else(|| AppError::Validation(format!("Aucune source GitHub suivie pour {name}.")))?;
+    let client = skill_github_client()?;
+    let base = format!("https://api.github.com/repos/{}/{}", source.owner, source.repository);
+    let tree_url = format!("{base}/git/trees/{}?recursive=1", source.reference);
+    let response = client.get(tree_url).send().await
+        .map_err(|e| AppError::Validation(format!("Lecture du dépôt distant: {e}")))?;
+    if !response.status().is_success() { return Err(AppError::Validation(format!("GitHub a répondu {}.", response.status()))); }
+    let tree: serde_json::Value = response.json().await
+        .map_err(|e| AppError::Validation(format!("Arborescence GitHub invalide: {e}")))?;
+    if tree.get("truncated").and_then(|v| v.as_bool()).unwrap_or(false) {
+        return Err(AppError::Validation("Arborescence GitHub trop volumineuse.".into()));
+    }
+    let entries = tree.get("tree").and_then(|v| v.as_array())
+        .ok_or_else(|| AppError::Validation("Arborescence GitHub invalide.".into()))?;
+    if entries.len() > 10_000 { return Err(AppError::Validation("Dépôt GitHub trop volumineux.".into())); }
+    let remote_sha = tree.get("sha").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    if remote_sha.is_empty() { return Err(AppError::Validation("Révision Git distante introuvable.".into())); }
+
+    let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
+    fs::create_dir_all(&root).map_err(|e| AppError::Validation(e.to_string()))?;
+    let staging = root.join(format!("update-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&staging).map_err(|e| AppError::Validation(format!("Préparation de la mise à jour: {e}")))?;
+    let prefix = if source.prefix.is_empty() { String::new() } else { format!("{}/", source.prefix) };
+
+    let result: AppResult<Skill> = async {
+        let mut total = 0u64;
+        let mut count = 0usize;
+        for entry in entries {
+            let path = match entry.get("path").and_then(|v| v.as_str()) { Some(v) => v, None => continue };
+            if !path.starts_with(&prefix) { continue; }
+            let relative = path.strip_prefix(&prefix).unwrap_or(path);
+            if relative.is_empty() || relative.split('/').any(|part| !valid_remote_segment(part)) { continue; }
+            let kind = entry.get("type").and_then(|v| v.as_str()).unwrap_or("");
+            if kind == "tree" { continue; }
+            if kind != "blob" { continue; }
+            let mode = entry.get("mode").and_then(|v| v.as_str()).unwrap_or("");
+            if mode != "100644" && mode != "100755" {
+                return Err(AppError::Validation("Lien symbolique ou fichier spécial distant refusé.".into()));
+            }
+            count += 1;
+            if count > 100 { return Err(AppError::Validation("Un Skill est limité à 100 fichiers.".into())); }
+            let url = format!("https://raw.githubusercontent.com/{}/{}/{}/{}", source.owner, source.repository, source.reference, path);
+            let response = client.get(url).send().await
+                .map_err(|e| AppError::Validation(format!("Téléchargement de {relative}: {e}")))?;
+            if !response.status().is_success() { return Err(AppError::Validation(format!("Téléchargement de {relative}: HTTP {}.", response.status()))); }
+            if response.content_length().unwrap_or(0) > 5 * 1024 * 1024 {
+                return Err(AppError::Validation("Un fichier distant dépasse 5 Mo.".into()));
+            }
+            let bytes = response.bytes().await.map_err(|e| AppError::Validation(format!("Lecture de {relative}: {e}")))?;
+            total = total.saturating_add(bytes.len() as u64);
+            if total > 5 * 1024 * 1024 { return Err(AppError::Validation("Le Skill distant dépasse 5 Mo.".into())); }
+            let target = staging.join(relative);
+            if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|e| AppError::Validation(e.to_string()))?; }
+            fs::write(target, &bytes).map_err(|e| AppError::Validation(format!("Écriture de {relative}: {e}")))?;
+        }
+
+        let state = enabled_state(&app);
+        let approvals = permission_state(&app);
+        let staged = read_skill_dir(&root, &staging, &state, &approvals)?
+            .ok_or_else(|| AppError::Validation("Le Skill distant mis à jour est invalide.".into()))?;
+        if staged.name != name {
+            return Err(AppError::Validation("Le nom du Skill distant ne correspond plus au Skill installé.".into()));
+        }
+        let destination = root.join(&name);
+        let backup = root.join(format!("backup-{}-{}", name, uuid::Uuid::new_v4()));
+        fs::rename(&destination, &backup)
+            .map_err(|e| AppError::Validation(format!("Sauvegarde de la version installée: {e}")))?;
+        if let Err(error) = fs::rename(&staging, &destination) {
+            let _ = fs::rename(&backup, &destination);
+            return Err(AppError::Validation(format!("Installation de la mise à jour impossible, restauration effectuée: {error}")));
+        }
+        let mut installed = staged;
+        installed.path = destination.to_string_lossy().to_string();
+        installed.managed = true;
+        let _ = fs::remove_dir_all(&backup);
+        Ok(installed)
+    }.await;
+
+    match result {
+        Ok(skill) => {
+            if let Some(record) = sources.get_mut(&name) {
+                record.commit_sha = remote_sha;
+                record.installed_version = skill.version.clone();
+                record.last_checked_at = Some(chrono::Utc::now().to_rfc3339());
+            }
+            save_skill_sources(&app, &sources)?;
+            Ok(skill)
+        }
+        Err(error) => {
+            let _ = fs::remove_dir_all(&staging);
+            Err(error)
+        }
+    }
 }
 
 fn valid_remote_segment(value: &str) -> bool {
@@ -467,6 +672,7 @@ pub async fn skills_import_github(repository_url: String, app: AppHandle) -> App
     if tree.get("truncated").and_then(|v| v.as_bool()).unwrap_or(false) {
         return Err(AppError::Validation("Arborescence GitHub trop volumineuse pour être importée de façon sûre.".into()));
     }
+    let remote_commit_sha = tree.get("sha").and_then(|v| v.as_str()).unwrap_or_default().to_string();
     let entries = tree.get("tree").and_then(|v| v.as_array()).ok_or_else(|| AppError::Validation("Arborescence Git invalide.".into()))?;
     if entries.len() > 10_000 { return Err(AppError::Validation("Dépôt GitHub trop volumineux.".into())); }
     let prefix = prefix.trim_matches('/');
@@ -513,7 +719,24 @@ pub async fn skills_import_github(repository_url: String, app: AppHandle) -> App
         installed.managed = true;
         Ok(installed)
     }.await;
-    if result.is_err() { let _ = fs::remove_dir_all(&staging_root); }
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&staging_root);
+    } else if let Ok(skill) = &result {
+        if remote_commit_sha.is_empty() {
+            return Err(AppError::Validation("Révision Git distante introuvable.".into()));
+        }
+        let mut sources = read_skill_sources(&app);
+        sources.insert(skill.name.clone(), SkillSource {
+            owner: owner.to_string(),
+            repository: repo.to_string(),
+            reference: reference.clone(),
+            prefix: prefix.to_string(),
+            commit_sha: remote_commit_sha,
+            installed_version: skill.version.clone(),
+            last_checked_at: Some(chrono::Utc::now().to_rfc3339()),
+        });
+        save_skill_sources(&app, &sources)?;
+    }
     result
 }
 
@@ -736,6 +959,13 @@ mod tests {
         assert_eq!(parse_dependencies(block), vec!["alpha", "beta"]);
         let inline = "name: demo\ndependencies: [alpha, \"beta\"]\n";
         assert_eq!(parse_dependencies(inline), vec!["alpha", "beta"]);
+    }
+
+    #[test]
+    fn parses_remote_skill_version_from_manifest() {
+        assert_eq!(parse_remote_version("---\nname: demo\nversion: 2.1.0\n---\nInstructions"), Some("2.1.0".to_string()));
+        assert_eq!(parse_remote_version("---\r\nname: demo\r\nversion: 2.1.0\r\n---\r\nInstructions"), Some("2.1.0".to_string()));
+        assert_eq!(parse_remote_version("No frontmatter"), None);
     }
 
     #[test]
