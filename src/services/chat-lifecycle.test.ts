@@ -1,8 +1,42 @@
-import { appendChatDelta, classifyChatError, settleChatMessage, type ChatMessageLifecycle } from "./chat-lifecycle";
+import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRequest, isTerminalChatRequest, type ChatMessageLifecycle } from "./chat-lifecycle";
 
 function message(overrides: Partial<ChatMessageLifecycle> = {}): ChatMessageLifecycle {
   return { id: "assistant-1", requestId: "request-1", content: "", status: "pending", ...overrides };
 }
+
+describe("chat request lifecycle", () => {
+  it("moves from idle through startup to active", () => {
+    expect(transitionChatRequest("idle", "starting")).toBe("starting");
+    expect(transitionChatRequest("starting", "active")).toBe("active");
+  });
+
+  it("records cancellation requested before the runtime provides an execution id", () => {
+    expect(transitionChatRequest("starting", "cancellation_requested")).toBe("cancellation_requested");
+  });
+
+  it("allows a rejected cancellation to return to active", () => {
+    expect(transitionChatRequest("cancellation_requested", "active")).toBe("active");
+  });
+
+  it.each(["completed", "cancelled", "failed"] as const)("accepts %s as a terminal request state", (state) => {
+    expect(transitionChatRequest("active", state)).toBe(state);
+    expect(isTerminalChatRequest(state)).toBe(true);
+  });
+
+  it("does not allow a terminal request to become active again", () => {
+    expect(transitionChatRequest("cancelled", "active")).toBe("cancelled");
+    expect(transitionChatRequest("failed", "completed")).toBe("failed");
+  });
+
+  it("allows a new request to start after a terminal request", () => {
+    expect(transitionChatRequest("completed", "starting")).toBe("starting");
+  });
+
+  it("ignores transitions that are not part of the lifecycle", () => {
+    expect(transitionChatRequest("idle", "completed")).toBe("idle");
+    expect(transitionChatRequest("starting", "idle")).toBe("starting");
+  });
+});
 
 describe("chat message lifecycle", () => {
   it("moves a pending response to streaming when a delta arrives", () => {
