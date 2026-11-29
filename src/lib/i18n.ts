@@ -58,6 +58,7 @@ const EN: Record<string, string> = {
   "Configurez des agents, leurs permissions et leurs outils depuis Tools.": "Configure agents, their permissions and tools from Tools.",
   "Registre central et permissions par agent. Toute permission est refusée par défaut.": "Central registry and per-agent permissions. All permissions are denied by default.",
   "Registre des 8 outils": "Registry of 8 tools",
+  "La permission « Exécution des outils » autorise uniquement les outils déclarés et activés. Elle n’ajoute aucun shell ni exécution de code arbitraire.": "The Tool execution permission only allows declared and enabled tools. It does not add a shell or arbitrary code execution.",
   "Création de fichiers": "Create files",
   "Modification de fichiers existants": "Modify existing files",
   "Exécution des outils": "Tool execution",
