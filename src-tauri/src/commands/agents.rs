@@ -6,9 +6,9 @@ use tokio_util::sync::CancellationToken;
 use crate::{audit::{self, Outcome}, core::error::{AppError, AppResult}, database::Database, openrouter::types::{ChatMessage, ChatRequest}, security::secrets::{self, OPENROUTER_API_KEY}};
 
 #[derive(Clone)]
-struct Control { cancel: CancellationToken, paused: Arc<AtomicBool> }
+pub(crate) struct Control { pub(crate) cancel: CancellationToken, pub(crate) paused: Arc<AtomicBool> }
 #[derive(Default)]
-pub struct AgentsState { runs: Mutex<HashMap<String, Control>> }
+pub struct AgentsState { pub(crate) runs: Mutex<HashMap<String, Control>> }
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct Agent {
@@ -90,7 +90,10 @@ pub async fn agents_history(agent_id:String,db:State<'_,Database>)->AppResult<Ve
 #[tauri::command]
 pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent>,db:State<'_,Database>,or:State<'_,crate::commands::openrouter::OpenRouterState>,state:State<'_,AgentsState>)->AppResult<String>{
  if mission.trim().is_empty()||mission.len()>100_000{return Err(AppError::Validation("Mission vide ou trop longue (100 000 caractères max).".into()))}
- let a=load(&db.pool,&agent_id).await?; let key=secrets::get(OPENROUTER_API_KEY)?.ok_or_else(||AppError::NotConfigured("Configurez la clé OpenRouter.".into()))?;
+ let mut a=load(&db.pool,&agent_id).await?;
+ let limits:Option<(i64,i64,f64)>=sqlx::query_as("SELECT max_iterations,timeout_secs,budget_usd FROM agent_permissions WHERE agent_id=?").bind(&agent_id).fetch_optional(&db.pool).await?;
+ if let Some((iterations,timeout,budget))=limits { a.max_iterations=a.max_iterations.min(iterations.max(1) as u32); a.timeout_secs=a.timeout_secs.min(timeout.max(1) as u32); if budget>0.0 { a.budget_usd=if a.budget_usd>0.0 {a.budget_usd.min(budget)} else {budget}; } }
+ let key=secrets::get(OPENROUTER_API_KEY)?.ok_or_else(||AppError::NotConfigured("Configurez la clé OpenRouter.".into()))?;
  let run=uuid::Uuid::new_v4().to_string();
  sqlx::query("INSERT INTO agent_runs(id,agent_id,mission,model_id,status) VALUES(?,?,?,?,'running')").bind(&run).bind(&agent_id).bind(&mission).bind(&a.model_id).execute(&db.pool).await?;
  sqlx::query("UPDATE agents SET status='running',last_run_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&agent_id).execute(&db.pool).await?;

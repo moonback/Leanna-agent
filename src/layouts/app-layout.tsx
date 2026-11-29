@@ -1,4 +1,5 @@
-import { CircleDot, Database } from "lucide-react";
+import { Bell, CircleDot, Database } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router";
 
 import { findNavItem, NAV_ITEMS } from "@/app/navigation";
@@ -7,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpenRouterStatus } from "@/hooks/use-openrouter";
 import { useSystemStatus } from "@/hooks/use-system-status";
+import { security } from "@/services/security";
 import { cn } from "@/lib/utils";
 
 function Logo() {
@@ -94,6 +96,7 @@ function Header() {
   const status = useSystemStatus();
   const ai = useOpenRouterStatus();
   const configured = ai.data?.configured ?? false;
+  const pendingApprovals = useQuery({ queryKey: ["security", "pending"], queryFn: security.pending, refetchInterval: 5000 });
   const initial = (status.data?.username ?? "?").charAt(0).toUpperCase();
   return (
     <header className="flex h-14 shrink-0 items-center gap-4 border-b px-6">
@@ -101,6 +104,10 @@ function Header() {
         <h1 className="truncate text-sm font-semibold">{item?.label ?? "Leanna"}</h1>
       </div>
       <GlobalSearch />
+      <NavLink to="/security" aria-label={`Approbations en attente : ${pendingApprovals.data?.length ?? 0}`} className="relative inline-flex size-8 items-center justify-center rounded-md hover:bg-accent">
+        <Bell className="size-4" aria-hidden />
+        {!!pendingApprovals.data?.length && <span className="absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-4 text-destructive-foreground">{pendingApprovals.data.length > 99 ? "99+" : pendingApprovals.data.length}</span>}
+      </NavLink>
       <Tooltip>
         <TooltipTrigger asChild>
           <Badge variant="outline" className="gap-1.5 font-normal text-muted-foreground">
