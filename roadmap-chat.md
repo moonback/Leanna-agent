@@ -1,7 +1,7 @@
 # Roadmap — Chat Workspace Leanna
 
 > **Statut :** proposition  
-> **Périmètre :** espace de discussion du dashboard, chat OpenRouter et lancement de missions d'agents  
+> **Périmètre :** espace de discussion autonome sur une route dédiée, séparée du dashboard, avec chat OpenRouter et lancement de missions d'agents  
 > **Branche de référence :** `feature/home-chat-agent-workspace`  
 > **Objectif :** faire évoluer le chat actuel en un véritable espace de travail fiable, lisible, configurable et extensible, sans fragiliser le runtime des agents.
 
@@ -33,10 +33,10 @@ L'utilisateur doit pouvoir :
 
 ## 2. État initial observé
 
-L'implémentation actuelle fournit déjà une base fonctionnelle :
+L'implémentation actuelle fournit déjà une base fonctionnelle, mais le chat est actuellement intégré directement au dashboard. La cible produit impose une route dédiée, indépendante de la page dashboard.\n\n
 
 - composant principal : `src/components/chat-workspace.tsx` ;
-- intégration au dashboard : `src/pages/dashboard.tsx` ;
+- intégration actuelle au dashboard : `src/pages/dashboard.tsx` (à retirer au profit d'une route dédiée) ;
 - client OpenRouter : `src/services/openrouter.ts` ;
 - client agents : `src/services/agents.ts` ;
 - types : `src/types/openrouter.ts` et `src/types/agents.ts` ;
@@ -62,7 +62,7 @@ L'implémentation actuelle fournit déjà une base fonctionnelle :
 | Rendu | Le contenu est rendu comme texte brut | Code, Markdown et longues réponses moins lisibles |
 | Tests | Les tests existants valident les principaux parcours dashboard | Les scénarios de streaming, concurrence et interruption doivent être renforcés |
 
-Cette section décrit le point de départ constaté dans le code de la branche, pas une liste de fonctionnalités déjà livrées.
+Cette section décrit le point de départ constaté dans le code de la branche, pas une liste de fonctionnalités déjà livrées. Le déplacement du chat vers sa propre route est une exigence de la cible, pas un comportement déjà implémenté.
 
 ---
 
@@ -142,7 +142,81 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 
 ---
 
-## 5. Phase 1 — Expérience de chat complète (P1)
+## 5. Phase 1 — Route dédiée et expérience de chat (P1)
+
+**But :** faire du chat une destination principale de l'application, accessible indépendamment du dashboard.
+
+### 5.1 Route autonome (exigence produit)
+
+- [ ] Créer une page dédiée, par exemple `src/pages/chat.tsx`, qui héberge le Chat Workspace.
+- [ ] Ajouter une route dédiée dans le routeur, avec un chemin stable, recommandé : `/chat`.
+- [ ] Retirer `<ChatWorkspace />` de `src/pages/dashboard.tsx` : le dashboard ne doit plus afficher le chat.
+- [ ] Conserver le dashboard focalisé sur les statistiques, l'état du système et l'activité récente.
+- [ ] Ajouter un lien « Chat » dans la navigation principale de l'application.
+- [ ] Ajouter un état actif au lien de navigation lorsque l'utilisateur se trouve sur `/chat`.
+- [ ] Vérifier que l'accès direct à `/chat` fonctionne après lancement et après rechargement de l'application.
+- [ ] Définir le comportement de la route si OpenRouter n'est pas configuré : afficher le chat et un état de configuration avec un lien vers `/models`, sans rediriger obligatoirement l'utilisateur.
+- [ ] Définir un titre de page et des métadonnées cohérents avec les conventions du projet.
+- [ ] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
+- [ ] Vérifier les liens entrants vers les agents et les modèles depuis le chat.
+- [ ] Ajouter des tests de routage : accès direct, navigation depuis le menu, route active, rechargement et absence du chat sur le dashboard.
+
+**Critères d'acceptation**
+
+- Le chat est accessible à l'adresse `/chat` sans passer par le dashboard.
+- Le dashboard ne monte plus le composant `ChatWorkspace`.
+- Le chat possède une entrée dédiée dans la navigation principale.
+- Le rechargement direct de `/chat` ne provoque ni écran vide ni redirection incorrecte.
+- Le déplacement ne casse ni le streaming, ni les missions d'agents, ni la persistance.
+
+### 5.2 Rendu des messages
+
+- [ ] Ajouter un rendu Markdown sûr pour les réponses assistant.
+- [ ] Prendre en charge les blocs de code avec coloration syntaxique.
+- [ ] Ajouter un bouton de copie par bloc de code.
+- [ ] Ajouter une action pour copier le contenu complet d'un message.
+- [ ] Préserver les retours à la ligne, listes, tableaux et liens.
+- [ ] Ajouter un indicateur visuel de génération.
+- [ ] Ajouter des timestamps lisibles et éventuellement une date de séparation.
+- [ ] Prévoir un affichage adapté aux longues réponses et aux petits écrans.
+- [ ] Ne jamais exécuter le HTML fourni par le modèle.
+
+### 5.3 Composer
+
+- [ ] Auto-ajuster la hauteur du champ jusqu'à une limite raisonnable.
+- [ ] Conserver le raccourci Entrée / Maj+Entrée et le rendre configurable si nécessaire.
+- [ ] Ajouter un compteur de caractères ou de tokens estimés si utile.
+- [ ] Ajouter un bouton d'effacement du brouillon.
+- [ ] Prévenir la perte d'un brouillon lors d'un changement de conversation.
+- [ ] Ajouter un état désactivé explicite lorsqu'aucun modèle n'est configuré.
+- [ ] Ajouter une confirmation avant de quitter une conversation avec une requête active, si le comportement de fermeture le permet.
+
+### 5.4 Conversations multiples
+
+- [ ] Remplacer l'historique unique par une liste de conversations.
+- [ ] Ajouter création, sélection, renommage et suppression.
+- [ ] Ajouter une date de dernière activité.
+- [ ] Ajouter un titre automatique basé sur le premier message, modifiable manuellement.
+- [ ] Ajouter une conversation vide prête à être utilisée.
+- [ ] Ajouter une confirmation avant suppression.
+- [ ] Ajouter une recherche dans les titres et les messages.
+- [ ] Ajouter un tri par activité récente.
+- [ ] Prévoir un état vide et un état de chargement dédiés.
+
+### 5.5 Persistance et migration
+
+- [ ] Définir un schéma versionné pour les conversations.
+- [ ] Migrer les données existantes de `leanna.home-chat.v1`.
+- [ ] Valider les données lues avant de les afficher.
+- [ ] Gérer les données corrompues sans faire planter le dashboard.
+- [ ] Définir une politique de rétention et une limite de stockage.
+- [ ] Étudier une persistance via le backend local/SQLite si les conversations doivent être durables et partagées entre fenêtres.
+- [ ] Éviter de stocker les clés API ou secrets dans l'historique.
+- [ ] Ajouter une option d'export et de suppression des données.
+
+**Décision d'architecture à prendre :** conserver localStorage pour un MVP mono-appareil, ou passer à une persistance SQLite via Tauri pour une gestion robuste, recherchable et migrable. Ne pas mélanger les deux sources sans stratégie de synchronisation définie.
+
+---
 
 **But :** rendre la discussion agréable et adaptée à un usage quotidien.
 
@@ -349,7 +423,7 @@ Ces fonctionnalités ne doivent être engagées qu'après stabilisation des phas
 
 ## 10. Architecture technique recommandée
 
-### 10.1 Découpage du frontend
+### 10.1 Découpage du frontend\n\nLa page de chat doit être une page de premier niveau, rendue par la route `/chat`. Le dashboard ne doit pas embarquer le composant de chat. Le composant `ChatWorkspace` reste un composant métier/présentation réutilisable monté depuis la page dédiée. La navigation principale fournit le point d'entrée vers cette route.
 
 Éviter de laisser toute la logique dans `ChatWorkspace`. Découpage cible possible :
 
@@ -357,7 +431,7 @@ Ces fonctionnalités ne doivent être engagées qu'après stabilisation des phas
 src/
   components/
     chat/
-      chat-workspace.tsx
+      chat-page.tsx\n      chat-workspace.tsx
       chat-sidebar.tsx
       chat-conversation.tsx
       chat-message.tsx
@@ -534,13 +608,13 @@ Les cibles chiffrées de performance devront être mesurées sur des scénarios 
 | 1 | États des messages, erreurs typées, cycle de vie du streaming | P0 | Aucune |
 | 2 | Annulation robuste et tests des événements tardifs | P0 | Lot 1 |
 | 3 | Persistance versionnée et migration de l'historique | P0/P1 | Décision stockage |
-| 4 | Rendu Markdown, code et actions de copie | P1 | Sécurité du rendu |
-| 5 | Conversations multiples et navigation | P1 | Lot 3 |
-| 6 | Choix du modèle et paramètres par conversation | P1 | Lot 5 |
-| 7 | Suivi complet des missions agent et récupération d'état | P1 | Lots 1 et 2 |
-| 8 | Contexte, limites de tokens et résumés | P2 | Lots 3 et 6 |
-| 9 | Recherche, prompts favoris et export | P2 | Lot 5 |
-| 10 | Pièces jointes, workflows multi-agents et planification | P3 | Architecture et sécurité validées |
+| 4 | Route dédiée `/chat`, entrée de navigation et retrait du dashboard | P1 | Routage existant |\n| 5 | Rendu Markdown, code et actions de copie | P1 | Sécurité du rendu |
+| 6 | Conversations multiples et navigation | P1 | Lot 3 et route dédiée |
+| 7 | Choix du modèle et paramètres par conversation | P1 | Lot 6 |
+| 8 | Suivi complet des missions agent et récupération d'état | P1 | Lots 1 et 2 |
+| 9 | Contexte, limites de tokens et résumés | P2 | Lots 3 et 7 |
+| 10 | Recherche, prompts favoris et export | P2 | Lot 6 |
+| 11 | Pièces jointes, workflows multi-agents et planification | P3 | Architecture et sécurité validées |
 
 ### Découpage en PR
 
@@ -548,12 +622,12 @@ Privilégier des PR petites et indépendantes :
 
 - **PR A — Chat reliability :** états, erreurs, annulation, tests.
 - **PR B — Conversation storage :** schéma, migration, persistance.
-- **PR C — Chat UX :** Markdown, composer, copie, responsive.
-- **PR D — Multi-conversations :** sidebar, création, renommage, suppression.
-- **PR E — Model controls :** modèle et paramètres par conversation.
-- **PR F — Agent runs :** progression, logs, coûts, historique et récupération.
-- **PR G — Context management :** estimation, troncature et résumé.
-- **PR H — Productivity :** recherche, prompts, export et pièces jointes.
+- **PR C — Chat route :** page dédiée `/chat`, navigation et retrait du chat du dashboard.\n- **PR D — Chat UX :** Markdown, composer, copie, responsive.
+- **PR E — Multi-conversations :** sidebar, création, renommage, suppression.
+- **PR F — Model controls :** modèle et paramètres par conversation.
+- **PR G — Agent runs :** progression, logs, coûts, historique et récupération.
+- **PR H — Context management :** estimation, troncature et résumé.
+- **PR I — Productivity :** recherche, prompts, export et pièces jointes.
 
 Ne pas regrouper toute la roadmap dans une seule PR.
 
