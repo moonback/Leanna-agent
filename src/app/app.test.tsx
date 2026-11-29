@@ -35,6 +35,8 @@ describe("Leanna shell", () => {
       if (cmd === "get_dashboard_summary") return { activeAgents: 1, completedRuns: 2, failedRuns: 0, runningRuns: 0, totalExecutionMs: 1200, recentRuns: [] };
       if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
       if (cmd === "get_usage_summary") return { requests: 2, promptTokens: 1000, completionTokens: 500, costUsd: 0.25 };
+      if (cmd === "settings_get") return {};
+      if (cmd === "security_list_pending_approvals") return [];
       throw new Error(`unexpected command ${cmd}`);
     });
   });
@@ -61,9 +63,9 @@ describe("Leanna shell", () => {
     expect(screen.getByText("$0.25")).toBeInTheDocument();
   });
 
-  it("renders the implemented agents page", () => {
+  it("renders the implemented agents page", async () => {
     renderAt("/agents");
-    expect(screen.getByRole("heading", { name: "Agents", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Agents", level: 2 })).toBeInTheDocument();
   });
 
   it("shows storage information in settings", async () => {
