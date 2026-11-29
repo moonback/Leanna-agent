@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{ipc::Channel, State};
 use tokio_util::sync::CancellationToken;
-use crate::{audit::{self, Outcome}, core::error::{AppError, AppResult}, database::Database, openrouter::types::{ChatMessage, ChatRequest}, security::secrets::{self, OPENROUTER_API_KEY}};
+use crate::{audit::{self, Outcome}, core::error::{AppError, AppResult}, database::Database, openrouter::types::{ChatMessage, ChatOutcome, ChatRequest}, openrouter::OpenRouterClient, security::secrets::{self, OPENROUTER_API_KEY}};
 
 #[derive(Clone)]
 pub(crate) struct Control { pub(crate) cancel: CancellationToken, pub(crate) paused: Arc<AtomicBool> }
@@ -29,6 +29,17 @@ fn honor_late_cancellation(status: &mut String, cancelled: bool) {
  if cancelled && status == "completed" {
   *status = "cancelled".into();
  }
+}
+
+/// Provider boundary used by the agent runtime; kept injectable for mock-provider integration tests.
+async fn run_agent_provider_step(
+ client: &OpenRouterClient,
+ key: &str,
+ request: &ChatRequest<'_>,
+ cancel: &CancellationToken,
+ on_delta: impl FnMut(&str),
+) -> AppResult<ChatOutcome> {
+ client.chat_stream(key, request, cancel, on_delta).await
 }
 
 fn validate(i:&AgentInput)->AppResult<()> {
@@ -137,7 +148,7 @@ pub async fn agents_run(app:tauri::AppHandle,agent_id:String,mission:String,on_e
   let req=ChatRequest{model:&a.model_id,messages:&messages,temperature:Some(a.temperature),max_tokens:Some(a.max_tokens),stream:true,tools:if tool_defs.is_empty(){None}else{Some(tool_defs.as_slice())},tool_choice:if tool_defs.is_empty(){None}else{Some("auto")}};
   let mut attempt=0u32;
   let outcome=loop {
-   let result=tokio::time::timeout(std::time::Duration::from_secs(a.timeout_secs as u64).saturating_sub(started.elapsed()),or.client.chat_stream(&key,&req,&control.cancel,|delta|{let _=on_event.send(RunEvent::Delta{run_id:run.clone(),text:delta.into()});})).await;
+   let result=tokio::time::timeout(std::time::Duration::from_secs(a.timeout_secs as u64).saturating_sub(started.elapsed()),run_agent_provider_step(&or.client,&key,&req,&control.cancel,|delta|{let _=on_event.send(RunEvent::Delta{run_id:run.clone(),text:delta.into()});})).await;
    match result {
     Ok(Ok(out))=>break Ok(out),
     Ok(Err(e)) if (e.code()=="provider_rate_limited"||e.code()=="provider_upstream")&&attempt<3=>{let delay=1u64<<attempt;attempt+=1;let _=on_event.send(RunEvent::Step{run_id:run.clone(),step,status:"retry".into(),message:format!("Nouvelle tentative dans {delay}s")});tokio::select!{_ = control.cancel.cancelled()=>break Err(AppError::Validation("Exécution arrêtée.".into())),_ = tokio::time::sleep(std::time::Duration::from_secs(delay))=>{}} },
@@ -247,7 +258,60 @@ pub async fn agents_schedule_recover(db:State<'_,Database>)->AppResult<()>{
 
 #[cfg(test)]
 mod cancellation_finalization_tests {
- use super::honor_late_cancellation;
+ use super::{honor_late_cancellation, run_agent_provider_step};
+ use crate::openrouter::{OpenRouterClient, types::{ChatMessage, ChatRequest}};
+ use std::time::Duration;
+ use tokio_util::sync::CancellationToken;
+ use wiremock::{matchers::{method, path}, Mock, MockServer, ResponseTemplate};
+
+ async fn mock_provider(body: &'static str, delay: Duration) -> OpenRouterClient {
+  let server = MockServer::start().await;
+  Mock::given(method("POST"))
+   .and(path("/chat/completions"))
+   .respond_with(ResponseTemplate::new(200)
+    .insert_header("content-type", "text/event-stream")
+    .set_body_string(body)
+    .set_delay(delay))
+   .mount(&server).await;
+  OpenRouterClient::new(server.uri()).unwrap()
+ }
+
+ fn request(messages: &[ChatMessage]) -> ChatRequest<'_> {
+  ChatRequest { model: "test/agent", messages, temperature: Some(0.2), max_tokens: Some(128), stream: true, tools: None, tool_choice: None }
+ }
+
+ #[tokio::test]
+ async fn agent_provider_step_forwards_streamed_deltas() {
+  let client = mock_provider(concat!(
+   "data: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"step \\"}}]}\\n\\n",
+   "data: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"output\\"},\\"finish_reason\\":\\"stop\\"}]}\\n\\n",
+   "data: [DONE]\\n\\n"
+  ), Duration::ZERO).await;
+  let messages = vec![ChatMessage { role: "user".into(), content: "execute".into(), tool_calls: None, tool_call_id: None, name: None }];
+  let mut deltas = Vec::new();
+  let outcome = run_agent_provider_step(&client, "test-key", &request(&messages), &CancellationToken::new(), |delta| deltas.push(delta.to_string())).await.unwrap();
+  assert_eq!(deltas, vec!["step ", "output"]);
+  assert_eq!(outcome.content, "step output");
+  assert!(!outcome.cancelled);
+ }
+
+ #[tokio::test]
+ async fn agent_provider_step_can_be_cancelled_before_first_provider_event() {
+  let client = mock_provider("data: [DONE]\\n\\n", Duration::from_secs(10)).await;
+  let messages = vec![ChatMessage { role: "user".into(), content: "execute".into(), tool_calls: None, tool_call_id: None, name: None }];
+  let token = CancellationToken::new();
+  let cancel = token.clone();
+  let task = tokio::spawn(async move {
+   let messages = vec![ChatMessage { role: "user".into(), content: "execute".into(), tool_calls: None, tool_call_id: None, name: None }];
+   run_agent_provider_step(&client, "test-key", &request(&messages), &token, |_| {}).await
+  });
+  tokio::time::sleep(Duration::from_millis(100)).await;
+  cancel.cancel();
+  let outcome = task.await.unwrap().unwrap();
+  assert!(outcome.cancelled);
+ }
+
+
  #[test]
  fn cancellation_requested_after_provider_completion_wins_before_finished_event() {
   let mut status = "completed".to_string();
