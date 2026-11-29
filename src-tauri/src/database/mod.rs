@@ -88,7 +88,7 @@ mod tests {
             .unwrap();
             assert_eq!(n, 1, "missing table {t}");
         }
-        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(3));
+        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(4));
         let tools: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tool_registry")
             .fetch_one(&db.pool).await.unwrap();
         assert_eq!(tools, 7);
