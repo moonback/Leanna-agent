@@ -8,4 +8,5 @@ export const skills = {
  import: (sourcePath: string) => call<Skill>("skills_import", { sourcePath }),
  remove: (name: string) => call<void>("skills_delete", { name }),
  setEnabled: (name: string, enabled: boolean) => call<Skill>("skills_set_enabled", { name, enabled }),
+ importGithub: (repositoryUrl: string) => call<Skill>("skills_import_github", { repositoryUrl }),
 };
