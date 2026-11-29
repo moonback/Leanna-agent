@@ -52,7 +52,7 @@ pub async fn monitor_snapshot(db: State<'_, Database>) -> AppResult<MonitorSnaps
                 r.iterations,r.prompt_tokens,r.completion_tokens,r.cost_usd,r.started_at,
                 CASE WHEN r.status='awaiting_approval' THEN 'Approbation en attente' WHEN r.status='paused' THEN 'En pause' ELSE 'Itération ' || r.iterations END AS current_step,
                 MAX(0,CAST((julianday(strftime('%Y-%m-%dT%H:%M:%fZ','now'))-julianday(r.started_at))*86400000 AS INTEGER)) AS elapsed_ms,
-                (SELECT COUNT(*) FROM usage_records u WHERE u.run_id=r.id) AS ai_calls,
+                (SELECT COUNT(*) FROM agent_messages m WHERE m.run_id=r.id AND m.role='assistant') AS ai_calls,
                 (SELECT COUNT(*) FROM approval_requests p WHERE p.run_id=r.id AND p.status='pending') AS pending_approvals,
                 (SELECT COUNT(*) FROM tool_executions t WHERE t.run_id=r.id) AS tool_calls,
                 (SELECT t.tool_id FROM tool_executions t WHERE t.run_id=r.id ORDER BY t.created_at DESC LIMIT 1) AS latest_tool,
