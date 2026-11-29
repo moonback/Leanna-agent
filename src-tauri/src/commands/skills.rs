@@ -361,7 +361,8 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
         return Err(AppError::Validation(format!("Permission non reconnue dans le Skill {name}.")));
     }
     let approved_permissions = approvals.get(declared_name).cloned().unwrap_or_default().into_iter().filter(|p| permissions.contains(p)).collect();
-    if !valid_name(declared_name) || description.len() > 1000 {
+    let description_limit = if source_format == "openai" { 1024 } else { 1000 };
+    if !valid_name(declared_name) || description.chars().count() > description_limit {
         return Err(AppError::Validation(format!("Métadonnées invalides pour le Skill {name}.")));
     }
     let mut resources = Vec::new();
