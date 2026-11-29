@@ -11,7 +11,7 @@ import {useTools} from "@/hooks/use-tools";
 import type {AgentToolPermissions} from "@/services/tools";
 
 const METHODS=["GET","POST","PUT","PATCH","DELETE"];
-const empty:AgentToolPermissions={fsRead:false,fsWrite:false,networkEnabled:false,allowedDirs:[],allowedDomains:[],allowedMethods:["GET"],maxActions:50};
+const empty:AgentToolPermissions={fsRead:false,fsWrite:false,networkEnabled:false,allowedDirs:[],allowedDomains:[],allowedMethods:["GET"],maxActions:50,approvalMode:"manual"};
 const riskLabel:Record<string,string>={low:"Faible",medium:"Modéré",high:"Élevé",critical:"Critique"};
 export function ToolsPage(){
  const agents=useAgents();
@@ -53,7 +53,10 @@ export function ToolsPage(){
      <div className="space-y-1"><Label>Domaines HTTP autorisés (un domaine par ligne)</Label><Textarea rows={4} value={draft.allowedDomains.join("\n")} onChange={e=>patch({allowedDomains:e.target.value.split("\n").map(x=>x.trim()).filter(Boolean)})} placeholder={"api.example.com\n*.docs.example.com"}/><p className="text-xs text-muted-foreground">Les IP locales/privées et les redirections sont bloquées.</p></div>
     </div>
     <div className="space-y-2"><Label>Méthodes HTTP autorisées</Label><div className="flex flex-wrap gap-4">{METHODS.map(m=><label key={m} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.allowedMethods.includes(m)} onChange={()=>toggleMethod(m)}/>{m}</label>)}</div></div>
-    <div className="max-w-52 space-y-1"><Label>Nombre maximal d'appels par mission</Label><Input type="number" min={1} max={1000} value={draft.maxActions} onChange={e=>patch({maxActions:Number(e.target.value)})}/></div>
+    <div className="grid gap-4 sm:grid-cols-2">
+     <div className="space-y-1"><Label>Mode d'approbation</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={draft.approvalMode} onChange={e=>patch({approvalMode:e.target.value as AgentToolPermissions["approvalMode"]})}><option value="manual">Manuel — appels en attente</option><option value="auto">Automatique — exécution après permissions</option><option value="deny">Refuser tous les outils</option></select><p className="text-xs text-muted-foreground">En mode manuel, aucun outil n'est exécuté avant approbation. L'interface d'approbation arrive en Phase 5.</p></div>
+     <div className="space-y-1"><Label>Nombre maximal d'appels par mission</Label><Input type="number" min={1} max={1000} value={draft.maxActions} onChange={e=>patch({maxActions:Number(e.target.value)})}/></div>
+    </div>
     <div className="flex justify-end"><Button onClick={()=>api.savePermissions.mutate(draft)} disabled={api.savePermissions.isPending}>{api.savePermissions.isPending?"Enregistrement…":"Enregistrer les permissions"}</Button></div>
    </Card>
   </section>}
