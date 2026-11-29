@@ -121,14 +121,21 @@ pub fn skills_reviews(app: AppHandle) -> AppResult<Vec<SkillReviewSummary>> {
     }).collect())
 }
 
-#[tauri::command]
-pub fn skills_save_review(name: String, rating: u8, comment: String, app: AppHandle) -> AppResult<SkillReviewSummary> {
-    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
-    if !(1..=5).contains(&rating) { return Err(AppError::Validation("La note doit être comprise entre 1 et 5.".into())); }
-    let comment = comment.trim().to_string();
+fn validate_skill_review(rating: u8, comment: &str) -> AppResult<String> {
+    if !(1..=5).contains(&rating) {
+        return Err(AppError::Validation("La note doit être comprise entre 1 et 5.".into()));
+    }
+    let comment = comment.trim();
     if comment.chars().count() > 2000 {
         return Err(AppError::Validation("Le commentaire ne peut pas dépasser 2 000 caractères.".into()));
     }
+    Ok(comment.to_string())
+}
+
+#[tauri::command]
+pub fn skills_save_review(name: String, rating: u8, comment: String, app: AppHandle) -> AppResult<SkillReviewSummary> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let comment = validate_skill_review(rating, &comment)?;
     let skill = skills_get(name.clone(), app.clone())?;
     let mut reviews = read_reviews(&app);
     let now = chrono::Utc::now().to_rfc3339();
@@ -144,7 +151,7 @@ pub fn skills_save_review(name: String, rating: u8, comment: String, app: AppHan
     Ok(SkillReviewSummary {
         name: skill.name,
         average_rating: rating as f64,
-        review_count: usize::from(mine.is_some()),
+        review_count: if mine.is_some() { 1 } else { 0 },
         my_review: mine,
     })
 }
@@ -1219,6 +1226,14 @@ pub fn skills_import_zip(archive_bytes: Vec<u8>, app: AppHandle) -> AppResult<Sk
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validates_skill_review_input() {
+        assert_eq!(validate_skill_review(5, "  Très utile  ").unwrap(), "Très utile");
+        assert!(validate_skill_review(0, "commentaire").is_err());
+        assert!(validate_skill_review(6, "commentaire").is_err());
+        assert!(validate_skill_review(3, &"x".repeat(2001)).is_err());
+    }
 
     #[test]
     fn imports_a_valid_zip_with_a_single_skill_root() {
