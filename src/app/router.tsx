@@ -9,11 +9,13 @@ import { ModelsPage } from "@/pages/models";
 import { PlannedPage } from "@/pages/planned";
 import { RouteErrorPage } from "@/pages/route-error";
 import { SettingsPage } from "@/pages/settings";
+import { ToolsPage } from "@/pages/tools";
 
 const IMPLEMENTED: Record<string, ReactNode> = {
   "/": <DashboardPage />,
   "/models": <ModelsPage />,
   "/agents": <AgentsPage />,
+  "/tools": <ToolsPage />,
   "/settings": <SettingsPage />,
 };
 
