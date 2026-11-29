@@ -49,13 +49,14 @@ pub async fn schema_version(pool: &SqlitePool) -> AppResult<Option<i64>> {
 mod tests {
     use super::*;
 
-    const TABLES: [&str; 12] = [
+    const TABLES: [&str; 13] = [
         "agents",
         "agent_permissions",
         "agent_tools",
         "agent_runs",
         "agent_messages",
         "tool_executions",
+        "tool_registry",
         "approval_requests",
         "audit_logs",
         "model_preferences",
@@ -87,7 +88,7 @@ mod tests {
             .unwrap();
             assert_eq!(n, 1, "missing table {t}");
         }
-        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(2));
+        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(3));
     }
 
     #[tokio::test]
