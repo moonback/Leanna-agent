@@ -10,7 +10,8 @@ import { useTranslation } from "@/lib/i18n";
 const DashboardPage = lazy(() => import("@/pages/dashboard").then((m) => ({ default: m.DashboardPage })));
 const AgentsPage = lazy(() => import("@/pages/agents").then((m) => ({ default: m.AgentsPage })));
 const ModelsPage = lazy(() => import("@/pages/models").then((m) => ({ default: m.ModelsPage })));
-const SkillsPage = lazy(() => import("@/pages/skills").then((m) => ({ default: m.SkillsPage })));\nconst ToolsPage = lazy(() => import("@/pages/tools").then((m) => ({ default: m.ToolsPage })));
+const SkillsPage = lazy(() => import("@/pages/skills").then((m) => ({ default: m.SkillsPage })));
+const ToolsPage = lazy(() => import("@/pages/tools").then((m) => ({ default: m.ToolsPage })));
 const SecurityPage = lazy(() => import("@/pages/security").then((m) => ({ default: m.SecurityPage })));
 const ActivityPage = lazy(() => import("@/pages/activity").then((m) => ({ default: m.ActivityPage })));
 const MemoryPage = lazy(() => import("@/pages/memory").then((m) => ({ default: m.MemoryPage })));
@@ -35,7 +36,8 @@ const IMPLEMENTED: Record<string, ReactNode> = {
   "/": loadPage(<DashboardPage />),
   "/models": loadPage(<ModelsPage />),
   "/agents": loadPage(<AgentsPage />),
-  "/tools": loadPage(<ToolsPage />),\n  "/skills": loadPage(<SkillsPage />),
+  "/tools": loadPage(<ToolsPage />),
+  "/skills": loadPage(<SkillsPage />),
   "/security": loadPage(<SecurityPage />),
   "/activity": loadPage(<ActivityPage />),
   "/memory": loadPage(<MemoryPage />),
