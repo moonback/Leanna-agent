@@ -11,6 +11,7 @@ import { useSystemStatus } from "@/hooks/use-system-status";
 import { security } from "@/services/security";
 import { settings } from "@/services/settings";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/lib/i18n";
 
 function Logo() {
   return (
@@ -42,6 +43,7 @@ function StatusRow({ label, ok, value }: { label: string; ok: boolean | null; va
 }
 
 function Sidebar() {
+  const { t } = useTranslation();
   const status = useSystemStatus();
   const ai = useOpenRouterStatus();
   const systemOk = status.isSuccess ? true : status.isError ? false : null;
@@ -51,7 +53,7 @@ function Sidebar() {
       <div className="flex h-14 items-center border-b px-3">
         <Logo />
       </div>
-      <nav className="flex-1 space-y-0.5 p-2" aria-label="Navigation principale">
+      <nav className="flex-1 space-y-0.5 p-2" aria-label={t("Navigation principale")}>
         {NAV_ITEMS.map((item) => (
           <NavLink
             key={item.path}
@@ -65,7 +67,7 @@ function Sidebar() {
             }
           >
             <item.icon className="size-4" aria-hidden />
-            {item.label}
+            {t(item.label)}
           </NavLink>
         ))}
       </nav>
@@ -92,6 +94,7 @@ function Sidebar() {
 }
 
 function Header() {
+  const { t } = useTranslation();
   const { pathname } = useLocation();
   const item = findNavItem(pathname);
   const status = useSystemStatus();
@@ -104,10 +107,10 @@ function Header() {
   return (
     <header className="flex h-14 shrink-0 items-center gap-4 border-b px-6">
       <div className="min-w-0 flex-1">
-        <h1 className="truncate text-sm font-semibold">{item?.label ?? "Leanna"}</h1>
+        <h1 className="truncate text-sm font-semibold">{item ? t(item.label) : "Leanna"}</h1>
       </div>
       <GlobalSearch />
-      {notificationsEnabled && <NavLink to="/security" aria-label={`Approbations en attente : ${pendingApprovals.data?.length ?? 0}`} className="relative inline-flex size-8 items-center justify-center rounded-md hover:bg-accent">
+      {notificationsEnabled && <NavLink to="/security" aria-label={`${t("Approbations en attente")} : ${pendingApprovals.data?.length ?? 0}`} className="relative inline-flex size-8 items-center justify-center rounded-md hover:bg-accent">
         <Bell className="size-4" aria-hidden />
         {!!pendingApprovals.data?.length && <span className="absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-4 text-destructive-foreground">{pendingApprovals.data.length > 99 ? "99+" : pendingApprovals.data.length}</span>}
       </NavLink>}
@@ -115,7 +118,7 @@ function Header() {
         <TooltipTrigger asChild>
           <Badge variant="outline" className="gap-1.5 font-normal text-muted-foreground">
             <CircleDot className={cn("size-3", configured && "text-success")} aria-hidden />
-            {configured ? "IA prête" : "IA hors ligne"}
+            {configured ? t("IA prête") : t("IA hors ligne")}
           </Badge>
         </TooltipTrigger>
         <TooltipContent>
@@ -131,12 +134,12 @@ function Header() {
             {status.data?.schemaVersion != null ? `Schéma v${status.data.schemaVersion}` : "Base…"}
           </Badge>
         </TooltipTrigger>
-        <TooltipContent>Base SQLite locale</TooltipContent>
+        <TooltipContent>{t("Base SQLite locale")}</TooltipContent>
       </Tooltip>
       <div
         className="flex size-7 items-center justify-center rounded-full border bg-muted text-xs font-medium"
         title={`Profil local : ${status.data?.username ?? "inconnu"}`}
-        aria-label="Profil local"
+        aria-label={t("Profil local")}
       >
         {initial}
       </div>
