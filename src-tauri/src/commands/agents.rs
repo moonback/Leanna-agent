@@ -454,8 +454,8 @@ mod cancellation_finalization_tests {
  #[tokio::test]
  async fn agent_runtime_persists_completion_and_emits_finished_channel_event() {
   let body = concat!(
-   r#"data: {"choices":[{"delta":{"content":"[FINAL] completed"},"finish_reason":"stop"}]}"#, "\\n\\n",
-   "data: [DONE]\\n\\n"
+   r#"data: {"choices":[{"delta":{"content":"[FINAL] completed"},"finish_reason":"stop"}]}"#, "\n\n",
+   "data: [DONE]\n\n"
   );
   let (_dir, db, _server, client) = runtime_fixture(body).await;
   let state = Arc::new(AgentsState::default());
@@ -477,9 +477,9 @@ mod cancellation_finalization_tests {
  #[tokio::test]
  async fn agent_runtime_honors_cancellation_after_first_streamed_delta() {
   let body = concat!(
-   r#"data: {"choices":[{"delta":{"content":"partial"}}]}"#, "\\n\\n",
-   r#"data: {"choices":[{"delta":{"content":" late"}}]}"#, "\\n\\n",
-   "data: [DONE]\\n\\n"
+   r#"data: {"choices":[{"delta":{"content":"partial"}}]}"#, "\n\n",
+   r#"data: {"choices":[{"delta":{"content":" late"}}]}"#, "\n\n",
+   "data: [DONE]\n\n"
   );
   let (_dir, db, _server, client) = runtime_fixture(body).await;
   let state = Arc::new(AgentsState::default());
@@ -498,8 +498,8 @@ mod cancellation_finalization_tests {
  #[tokio::test]
  async fn agent_runtime_honors_cancellation_after_provider_completion_before_finished() {
   let body = concat!(
-   r#"data: {"choices":[{"delta":{"content":"[FINAL] done"},"finish_reason":"stop"}]}"#, "\\n\\n",
-   "data: [DONE]\\n\\n"
+   r#"data: {"choices":[{"delta":{"content":"[FINAL] done"},"finish_reason":"stop"}]}"#, "\n\n",
+   "data: [DONE]\n\n"
   );
   let (_dir, db, _server, client) = runtime_fixture(body).await;
   let state = Arc::new(AgentsState::default());
@@ -516,7 +516,7 @@ mod cancellation_finalization_tests {
 
  #[tokio::test]
  async fn agent_runtime_can_be_cancelled_before_first_provider_event() {
-  let body = "data: [DONE]\\n\\n";
+  let body = "data: [DONE]\n\n";
   let (_dir, db, _server, client) = runtime_fixture(body).await;
   let state = Arc::new(AgentsState::default());
   let (channel, events) = runtime_channel(state.clone(), Some("step"));
