@@ -63,7 +63,7 @@ describe("Leanna shell", () => {
 
   it("renders the implemented agents page", () => {
     renderAt("/agents");
-    expect(screen.getByRole("heading", { name: "Agents" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Agents", level: 2 })).toBeInTheDocument();
   });
 
   it("shows storage information in settings", async () => {
