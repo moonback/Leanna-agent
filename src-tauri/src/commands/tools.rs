@@ -131,3 +131,34 @@ async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,exec
  let out=tokio::time::timeout(std::time::Duration::from_millis(timeout_ms),crate::tools::execute_tool(d.id,args,&ctx)).await.map_err(|_|AppError::Validation("Délai maximal de l'outil dépassé.".into()))??;
  Ok((out.value,out.duration_ms))
 }
+
+/// Opens the native Windows folder picker. The PowerShell script is a fixed
+/// application-owned string; no user input is ever passed to the shell.
+#[tauri::command]
+pub async fn tools_select_folder() -> AppResult<Option<String>> {
+    #[cfg(windows)]
+    {
+        let script = r#"Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = 'Choisir un dossier à autoriser pour cet agent'; $dialog.ShowNewFolderButton = $false; if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Write($dialog.SelectedPath) }"#;
+        use std::os::windows::process::CommandExt;
+        let output = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-STA", "-Command", script])
+            .creation_flags(0x08000000)
+            .output()?;
+        if !output.status.success() {
+            return Err(AppError::Validation("Le sélecteur de dossiers n'a pas pu être ouvert.".into()));
+        }
+        let raw = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if raw.is_empty() { return Ok(None); }
+        let path = Path::new(&raw);
+        if !path.is_absolute() || !path.is_dir() {
+            return Err(AppError::Validation("Le dossier sélectionné est invalide.".into()));
+        }
+        crate::tools::executor::ensure_no_reparse(path)?;
+        let canonical = std::fs::canonicalize(path)?;
+        Ok(Some(canonical.to_string_lossy().to_string()))
+    }
+    #[cfg(not(windows))]
+    {
+        Err(AppError::Validation("Le sélecteur natif est actuellement disponible uniquement sous Windows.".into()))
+    }
+}
