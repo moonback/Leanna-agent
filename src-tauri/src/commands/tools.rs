@@ -39,6 +39,7 @@ pub async fn tools_set_agent_enabled(agent_id:String,tool_id:String,enabled:bool
 }
 #[tauri::command]
 pub async fn tools_get_permissions(agent_id:String,db:State<'_,Database>)->AppResult<AgentToolPermissions>{
+ sqlx::query("INSERT OR IGNORE INTO agent_permissions(agent_id) VALUES(?)").bind(&agent_id).execute(&db.pool).await?;
  let row:Option<(i64,i64,String,i64,String,String,i64)>=sqlx::query_as("SELECT fs_read,fs_write,allowed_dirs,network_enabled,allowed_domains,allowed_http_methods,max_actions FROM agent_permissions WHERE agent_id=?").bind(agent_id).fetch_optional(&db.pool).await?;
  let Some((r,w,dirs,n,domains,methods,max))=row else{return Err(AppError::NotFound("Permissions de l'agent introuvables.".into()))};
  Ok(AgentToolPermissions{fs_read:r!=0,fs_write:w!=0,allowed_dirs:serde_json::from_str(&dirs).unwrap_or_default(),network_enabled:n!=0,allowed_domains:serde_json::from_str(&domains).unwrap_or_default(),allowed_methods:serde_json::from_str(&methods).unwrap_or_else(|_|vec!["GET".into()]),max_actions:max as u32})
