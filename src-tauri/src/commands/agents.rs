@@ -284,8 +284,8 @@ pub async fn agents_schedule_recover(db:State<'_,Database>)->AppResult<()>{
 
 #[cfg(test)]
 mod cancellation_finalization_tests {
- use super::{honor_late_cancellation, run_agent_provider_step, RunEvent};
- use crate::openrouter::{OpenRouterClient, types::{ChatMessage, ChatRequest}};
+ use super::{honor_late_cancellation, run_agent_provider_step, run_agent_runtime, AgentsState, RunEvent};
+ use crate::{database::{self, Database, DB_FILE_NAME}, openrouter::{OpenRouterClient, types::{ChatMessage, ChatRequest}}};
  use tauri::ipc::{Channel, InvokeResponseBody};
  use std::sync::{Arc, Mutex};
  use std::time::Duration;
@@ -307,6 +307,56 @@ mod cancellation_finalization_tests {
 
  fn request(messages: &[ChatMessage]) -> ChatRequest<'_> {
   ChatRequest { model: "test/agent", messages, temperature: Some(0.2), max_tokens: Some(128), stream: true, tools: None, tool_choice: None }
+ }
+
+ async fn runtime_fixture(body: &'static str) -> (tempfile::TempDir, Database, MockServer, OpenRouterClient) {
+  let dir = tempfile::tempdir().unwrap();
+  let db = database::init(dir.path().join(DB_FILE_NAME)).await.unwrap();
+  sqlx::query("INSERT INTO agents (id, name, model_id, max_iterations, timeout_secs, budget_usd) VALUES ('runtime-agent', 'Runtime agent', 'test/agent', 1, 30, 1.0)")
+   .execute(&db.pool).await.unwrap();
+  let (server, client) = mock_provider(body, Duration::ZERO).await;
+  (dir, db, server, client)
+ }
+
+ fn runtime_channel(
+  state: Arc<AgentsState>,
+  cancel_on: Option<&'static str>,
+ ) -> (Channel<RunEvent>, Arc<Mutex<Vec<serde_json::Value>>>) {
+  let events = Arc::new(Mutex::new(Vec::new()));
+  let sink = events.clone();
+  let channel = Channel::<RunEvent>::new(move |body| {
+   if let InvokeResponseBody::Json(json) = body {
+    let event: serde_json::Value = serde_json::from_str(&json).unwrap();
+    if cancel_on.is_some_and(|kind| event["type"] == kind) {
+     if let Some(run_id) = event["runId"].as_str() {
+      if let Some(control) = state.runs.lock().unwrap().get(run_id) {
+       control.cancel.cancel();
+      }
+     }
+    }
+    sink.lock().unwrap().push(event);
+   }
+   Ok(())
+  });
+  (channel, events)
+ }
+
+ async fn run_runtime(
+  db: &Database,
+  client: &OpenRouterClient,
+  state: &AgentsState,
+  channel: Channel<RunEvent>,
+ ) -> String {
+  run_agent_runtime(
+   "runtime-agent".into(),
+   "integration mission".into(),
+   channel,
+   db,
+   client,
+   state,
+   "test-key".into(),
+   String::new(),
+  ).await.unwrap()
  }
 
  #[tokio::test]
@@ -398,6 +448,87 @@ mod cancellation_finalization_tests {
   assert_eq!(events[1]["type"], "delta");
   assert_eq!(events[2]["type"], "finished");
   assert_eq!(events[2]["status"], "cancelled");
+ }
+
+
+ #[tokio::test]
+ async fn agent_runtime_persists_completion_and_emits_finished_channel_event() {
+  let body = concat!(
+   r#"data: {"choices":[{"delta":{"content":"[FINAL] completed"},"finish_reason":"stop"}]}"#, "\\n\\n",
+   "data: [DONE]\\n\\n"
+  );
+  let (_dir, db, _server, client) = runtime_fixture(body).await;
+  let state = Arc::new(AgentsState::default());
+  let (channel, events) = runtime_channel(state.clone(), None);
+  let run_id = run_runtime(&db, &client, &state, channel).await;
+
+  let status: String = sqlx::query_scalar("SELECT status FROM agent_runs WHERE id=?")
+   .bind(&run_id).fetch_one(&db.pool).await.unwrap();
+  let agent_status: String = sqlx::query_scalar("SELECT status FROM agents WHERE id='runtime-agent'")
+   .fetch_one(&db.pool).await.unwrap();
+  assert_eq!(status, "completed");
+  assert_eq!(agent_status, "idle");
+  let events = events.lock().unwrap();
+  assert_eq!(events.first().unwrap()["type"], "step");
+  assert_eq!(events.last().unwrap()["type"], "finished");
+  assert_eq!(events.last().unwrap()["status"], "completed");
+ }
+
+ #[tokio::test]
+ async fn agent_runtime_honors_cancellation_after_first_streamed_delta() {
+  let body = concat!(
+   r#"data: {"choices":[{"delta":{"content":"partial"}}]}"#, "\\n\\n",
+   r#"data: {"choices":[{"delta":{"content":" late"}}]}"#, "\\n\\n",
+   "data: [DONE]\\n\\n"
+  );
+  let (_dir, db, _server, client) = runtime_fixture(body).await;
+  let state = Arc::new(AgentsState::default());
+  let (channel, events) = runtime_channel(state.clone(), Some("delta"));
+  let run_id = run_runtime(&db, &client, &state, channel).await;
+
+  let status: String = sqlx::query_scalar("SELECT status FROM agent_runs WHERE id=?")
+   .bind(&run_id).fetch_one(&db.pool).await.unwrap();
+  assert_eq!(status, "cancelled");
+  let events = events.lock().unwrap();
+  assert_eq!(events.iter().filter(|event| event["type"] == "delta").count(), 1);
+  assert_eq!(events.last().unwrap()["type"], "finished");
+  assert_eq!(events.last().unwrap()["status"], "cancelled");
+ }
+
+ #[tokio::test]
+ async fn agent_runtime_honors_cancellation_after_provider_completion_before_finished() {
+  let body = concat!(
+   r#"data: {"choices":[{"delta":{"content":"[FINAL] done"},"finish_reason":"stop"}]}"#, "\\n\\n",
+   "data: [DONE]\\n\\n"
+  );
+  let (_dir, db, _server, client) = runtime_fixture(body).await;
+  let state = Arc::new(AgentsState::default());
+  let (channel, events) = runtime_channel(state.clone(), Some("usage"));
+  let run_id = run_runtime(&db, &client, &state, channel).await;
+
+  let status: String = sqlx::query_scalar("SELECT status FROM agent_runs WHERE id=?")
+   .bind(&run_id).fetch_one(&db.pool).await.unwrap();
+  assert_eq!(status, "cancelled");
+  let events = events.lock().unwrap();
+  assert_eq!(events.last().unwrap()["type"], "finished");
+  assert_eq!(events.last().unwrap()["status"], "cancelled");
+ }
+
+ #[tokio::test]
+ async fn agent_runtime_can_be_cancelled_before_first_provider_event() {
+  let body = "data: [DONE]\\n\\n";
+  let (_dir, db, _server, client) = runtime_fixture(body).await;
+  let state = Arc::new(AgentsState::default());
+  let (channel, events) = runtime_channel(state.clone(), Some("step"));
+  let run_id = run_runtime(&db, &client, &state, channel).await;
+
+  let status: String = sqlx::query_scalar("SELECT status FROM agent_runs WHERE id=?")
+   .bind(&run_id).fetch_one(&db.pool).await.unwrap();
+  assert_eq!(status, "cancelled");
+  let events = events.lock().unwrap();
+  assert_eq!(events.first().unwrap()["type"], "step");
+  assert_eq!(events.last().unwrap()["type"], "finished");
+  assert_eq!(events.last().unwrap()["status"], "cancelled");
  }
 
  #[test]
