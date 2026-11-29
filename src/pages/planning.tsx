@@ -27,7 +27,7 @@ function buildGraph(messages:TimelineMessage[],runStatus:string):GraphNode[]{
    stepNumber+=1;
    const stepId="step-"+message.id;
    const isLast=message.id===ordered.filter(item=>item.role==="assistant").map(item=>item.id).slice(-1)[0];
-   nodes.push({id:stepId,title:"Étape "+stepNumber,description:short(message.content||"Décision et orchestration des outils",180),kind:"step",status:isLast&&runStatus==="running"?"running":"completed",depth:1,timestamp:message.timestamp});
+   nodes.push({id:stepId,title:"Étape "+stepNumber,description:short(message.content||"Décision et orchestration des outils",180),kind:"step",status:isLast&&runStatus==="running"?"running":"completed",depth:1,timestamp:message.timestamp,dependsOn:previousStep});
    previousStep=stepId;
    for(const call of calls){
     const result=call.id?toolResults.get(call.id):undefined;
