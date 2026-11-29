@@ -36,7 +36,7 @@ pub async fn init(path: PathBuf) -> AppResult<Database> {
     Ok(Database { pool, path })
 }
 
-/// Mark agent runs left active by a previous process as interrupted on startup.
+/// Mark agent runs left active or paused by a previous process as interrupted on startup.
 pub async fn recover_interrupted_runs(pool: &SqlitePool) -> AppResult<u64> {
     let mut tx = pool.begin().await?;
     let result = sqlx::query("UPDATE agent_runs SET status='failed', error='Application fermée pendant l''exécution.', finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status IN ('running','paused')")
