@@ -149,6 +149,9 @@ pub fn apply_event(data: &str, out: &mut ChatOutcome, on_delta: &mut impl FnMut(
                 on_delta(&text);
             }
             for part in delta.tool_calls.unwrap_or_default() {
+                if part.index >= 16 {
+                    return Err(AppError::provider(Kind::InvalidResponse, "Trop d'appels d'outils dans une réponse."));
+                }
                 if out.tool_calls.len() <= part.index {
                     out.tool_calls.resize_with(part.index + 1, || super::types::ToolCall {
                         id: String::new(), kind: "function".into(),
@@ -161,6 +164,9 @@ pub fn apply_event(data: &str, out: &mut ChatOutcome, on_delta: &mut impl FnMut(
                 if let Some(function) = part.function {
                     if let Some(name) = function.name { call.function.name.push_str(&name); }
                     if let Some(arguments) = function.arguments { call.function.arguments.push_str(&arguments); }
+                }
+                if call.id.len()>128 || call.function.name.len()>128 || call.function.arguments.len()>65536 {
+                    return Err(AppError::provider(Kind::InvalidResponse, "Appel d'outil trop volumineux."));
                 }
             }
         }
