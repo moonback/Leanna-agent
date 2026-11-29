@@ -1,0 +1,7 @@
+export type Skill = {
+  name: string;
+  description: string;
+  path: string;
+  skillMd: string;
+  resources: string[];
+};
