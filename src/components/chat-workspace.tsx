@@ -37,7 +37,7 @@ export function ChatWorkspace() {
   const [busy, setBusy] = useState(false);
   const [activeRequest, setActiveRequest] = useState<string | null>(null);
   const [runStatus, setRunStatus] = useState("");
-  const [runOutput, setRunOutput] = useState("");
+  const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const agents = agentQuery.data ?? [];
   const selectedAgent = useMemo(() => agents.find((agent) => agent.id === target), [agents, target]);
@@ -70,18 +70,18 @@ export function ChatWorkspace() {
 
     if (selectedAgent) {
       setRunStatus("Démarrage de l'agent…");
-      setRunOutput("");
+      setActiveRunId(null);
       const responseId = crypto.randomUUID();
       addEntry({ id: responseId, role: "assistant", content: "", createdAt: new Date().toISOString(), agentName: selectedAgent.name });
       try {
         await agentsApi.run(selectedAgent.id, prompt, (event: RunEvent) => {
-          if (event.type === "step") setRunStatus(event.message);
+          if (event.type === "step") { setRunStatus(event.message); setActiveRunId(event.runId); }
           if (event.type === "delta") {
-            setRunOutput((current) => current + event.text);
             setHistory((current) => current.map((item) => item.id === responseId ? { ...item, content: item.content + event.text } : item));
           }
           if (event.type === "finished") {
             setRunStatus(event.status === "completed" ? "Mission terminée" : event.status === "cancelled" ? "Mission arrêtée" : "Mission en échec");
+            setActiveRunId(null);
             if (event.error) {
               setHistory((current) => current.map((item) => item.id === responseId && !item.content ? { ...item, content: event.error ?? "Une erreur est survenue." } : item));
             }
@@ -131,13 +131,18 @@ export function ChatWorkspace() {
     if (activeRequest) {
       try { await openrouter.cancelChat(activeRequest); } catch { /* The request may already have completed. */ }
     }
+    if (activeRunId) {
+      try { await agentsApi.stop(activeRunId); } catch (error) { toast.error("Arrêt impossible", { description: String(error) }); }
+      void agentQuery.refetch();
+    }
     setBusy(false);
     setActiveRequest(null);
+    setActiveRunId(null);
   };
 
   const clearHistory = () => {
     setHistory([]);
-    setRunOutput("");
+    setActiveRunId(null);
     setRunStatus("");
     localStorage.removeItem(STORAGE_KEY);
   };
