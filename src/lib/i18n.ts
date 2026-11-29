@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { settings } from "@/services/settings";
@@ -13,6 +14,7 @@ const EN: Record<string, string> = {
   "Memory": "Memory",
   "Settings": "Settings",
   "Vue d'ensemble": "Overview",
+  "Vue d'ensemble du runtime et des exécutions": "Runtime and execution overview",
   "Créer, configurer et exécuter des agents IA": "Create, configure and run AI agents",
   "Catalogue OpenRouter et modèle par défaut": "OpenRouter catalog and default model",
   "Registre centralisé des outils d'agents": "Central agent tool registry",
@@ -140,6 +142,6 @@ const EN: Record<string, string> = {
 export function useTranslation() {
   const preferences = useQuery({ queryKey: ["settings"], queryFn: settings.get });
   const language = preferences.data?.["general.language"] ?? "fr";
-  const t = (value: string) => language === "en" ? (EN[value] ?? value) : value;
+  const t = useCallback((value: string) => language === "en" ? (EN[value] ?? value) : value, [language]);
   return { t, language };
 }
