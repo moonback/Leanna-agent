@@ -56,9 +56,12 @@ pub async fn tools_set_permissions(agent_id:String,permissions:AgentToolPermissi
  }
  let mut domains=Vec::new();
  for domain in &permissions.allowed_domains {
-  let d=domain.trim().trim_start_matches("*.").to_ascii_lowercase();
-  if d.is_empty()||d.contains('/')||d.contains(':')||d.contains('@')||d=="localhost"||d.ends_with(".localhost")||d.parse::<IpAddr>().is_ok()||!d.split('.').all(|label|!label.is_empty()&&label.len()<=63&&label.chars().all(|c|c.is_ascii_alphanumeric()||c=='-')&&!label.starts_with('-')&&!label.ends_with('-')){return Err(AppError::Validation("Domaine autorisé invalide : indiquez un nom DNS, sans schéma ni adresse IP.".into()))}
-  if !domains.contains(&d){domains.push(d)}
+  let raw=domain.trim();
+  let wildcard=raw.starts_with("*.");
+  let d=if wildcard {raw.trim_start_matches("*.")} else {raw}.to_ascii_lowercase();
+  if d.is_empty()||d.contains('*')||d.contains('/')||d.contains(':')||d.contains('@')||d=="localhost"||d.ends_with(".localhost")||d.parse::<IpAddr>().is_ok()||!d.split('.').all(|label|!label.is_empty()&&label.len()<=63&&label.chars().all(|c|c.is_ascii_alphanumeric()||c=='-')&&!label.starts_with('-')&&!label.ends_with('-')){return Err(AppError::Validation("Domaine autorisé invalide : indiquez un nom DNS, sans schéma ni adresse IP.".into()))}
+  let normalized=if wildcard{format!("*.{d}")}else{d};
+  if !domains.contains(&normalized){domains.push(normalized)}
  }
  let mut methods=Vec::new();
  for method in &permissions.allowed_methods {let m=method.to_ascii_uppercase();if !["GET","POST","PUT","PATCH","DELETE"].contains(&m.as_str()){return Err(AppError::Validation("Méthode HTTP non prise en charge.".into()))}if !methods.contains(&m){methods.push(m)}}
