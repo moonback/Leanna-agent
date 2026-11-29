@@ -107,3 +107,43 @@
     user-select: text;
   }
 }
+
+
+/* Premium desktop shell and motion */
+:root { --radius: 0.75rem; }
+.dark {
+  --background: oklch(0.135 0.012 275);
+  --card: oklch(0.175 0.014 275);
+  --popover: oklch(0.19 0.014 275);
+  --sidebar: oklch(0.115 0.012 275);
+  --border: oklch(1 0 0 / 7%);
+  --input: oklch(1 0 0 / 10%);
+  --accent: oklch(0.235 0.025 275);
+}
+body { background-image: radial-gradient(ellipse at 50% -25%, oklch(0.34 0.09 275 / 12%), transparent 58%); }
+::selection { background: oklch(0.58 0.2 275 / 35%); }
+button, a, [role="button"], input, textarea, select { transition-timing-function: cubic-bezier(.2,.8,.2,1); }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.app-sidebar { box-shadow: 12px 0 40px -34px rgb(0 0 0 / 45%); }
+.app-header { background: color-mix(in oklch, var(--background) 84%, transparent); backdrop-filter: blur(18px); }
+.nav-link-active { box-shadow: inset 2px 0 0 var(--primary); }
+.nav-link-active > svg:first-child { color: var(--primary); }
+.page-enter { animation: page-enter .24s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes page-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+[data-slot="card"] { transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+[data-slot="card"]:hover { border-color: color-mix(in oklch, var(--primary) 22%, var(--border)); }
+[data-slot="dialog-overlay"] { backdrop-filter: blur(7px); background: rgb(3 5 15 / 62%); }
+[data-slot="dialog-content"] { border-color: color-mix(in oklch, var(--primary) 18%, var(--border)); box-shadow: 0 28px 90px -30px rgb(0 0 0 / 72%); }
+input, textarea, select { accent-color: var(--primary); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+@media (max-width: 760px) {
+  .app-sidebar { width: 4.5rem; }
+  .app-sidebar > div:first-child { justify-content: center; padding-inline: .5rem; }
+  .app-sidebar > div:first-child span, .app-sidebar nav a span, .app-sidebar nav a .nav-chevron, .app-sidebar > div:last-child { display: none; }
+  .app-sidebar nav { padding-inline: .5rem; }
+  .app-sidebar nav a { justify-content: center; padding: .8rem; }
+  .app-header { padding-inline: 1rem; }
+  .page-enter { padding: 1rem; }
+}
