@@ -18,10 +18,18 @@ import { parseChatHistory, serializeChatHistory, type ChatHistoryEntry } from "@
 type ChatEntry = ChatHistoryEntry;
 const STORAGE_KEY = "leanna.home-chat.v1";
 
+function readHistory(): ChatEntry[] {
+  try {
+    return parseChatHistory(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return [];
+  }
+}
+
 export function ChatWorkspace() {
   const ai = useOpenRouterStatus();
   const agentQuery = useAgents();
-  const [history, setHistory] = useState<ChatEntry[]>(() => parseChatHistory(localStorage.getItem(STORAGE_KEY)));
+  const [history, setHistory] = useState<ChatEntry[]>(readHistory);
   const [draft, setDraft] = useState("");
   const [target, setTarget] = useState("leanna");
   const [busy, setBusy] = useState(false);
@@ -37,7 +45,11 @@ export function ChatWorkspace() {
   const runningAgents = agents.filter((agent) => agent.status === "running");
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, serializeChatHistory(history));
+    try {
+      localStorage.setItem(STORAGE_KEY, serializeChatHistory(history));
+    } catch {
+      // Chat remains usable when browser storage is unavailable or full.
+    }
     if (typeof bottomRef.current?.scrollIntoView === "function") {
       bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
     }
@@ -220,7 +232,11 @@ export function ChatWorkspace() {
     setCancelling(false);
     setRequestState("idle");
     setRunStatus("");
-    localStorage.removeItem(STORAGE_KEY);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Clearing in-memory state must not depend on browser storage availability.
+    }
   };
 
   return (
