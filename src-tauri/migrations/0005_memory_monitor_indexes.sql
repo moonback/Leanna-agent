@@ -5,7 +5,7 @@ CREATE INDEX IF NOT EXISTS idx_tool_executions_status ON tool_executions(status,
 CREATE INDEX IF NOT EXISTS idx_usage_records_model ON usage_records(model_id, created_at DESC);
 
 INSERT OR IGNORE INTO application_settings(key, value) VALUES
-  ('appearance.theme', '"system"'),
+  ('appearance.theme', '"dark"'),
   ('general.language', '"fr"'),
   ('notifications.enabled', 'true'),
   ('network.policy', '"allowlist"'),
