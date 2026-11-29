@@ -51,7 +51,7 @@ fn record_usage(app: &AppHandle, skills: &[Skill]) {
     for skill in skills {
         history.push(SkillUsageRecord { name: skill.name.clone(), version: skill.version.clone(), used_at: used_at.clone() });
     }
-    if history.len() > 500 { history.drain(0..history.len() - 500); }
+    if history.len() > 500 { let excess = history.len() - 500; history.drain(0..excess); }
     if let Some(parent) = path.parent() { let _ = fs::create_dir_all(parent); }
     if let Ok(raw) = serde_json::to_string_pretty(&history) { let _ = fs::write(path, raw); }
 }
@@ -317,7 +317,7 @@ pub(crate) fn activation_context(app: &AppHandle, mission: &str) -> String {
     }).collect();
     ranked.sort_by(|a, b| b.0.cmp(&a.0));
     let selected: Vec<Skill> = ranked.into_iter().take(MAX_ACTIVE_SKILLS).map(|(_, skill)| skill).collect();
-    record_usage(app, &selected);
+    let mut used = Vec::new();
     let mut output = String::new();
     for skill in selected {
         let section = format!("
@@ -328,7 +328,9 @@ pub(crate) fn activation_context(app: &AppHandle, mission: &str) -> String {
             skill.name, skill.description.replace('<', "").replace('>', ""), skill.skill_md);
         if output.len() + section.len() > MAX_ACTIVE_CONTEXT_BYTES { break; }
         output.push_str(&section);
+        used.push(skill);
     }
+    record_usage(app, &used);
     if output.is_empty() { output } else {
         format!("
 
