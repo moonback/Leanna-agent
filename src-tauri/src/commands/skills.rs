@@ -228,6 +228,19 @@ pub fn skills_set_enabled(name: String, enabled: bool, app: AppHandle) -> AppRes
 }
 
 #[tauri::command]
+pub fn skills_set_permissions(name: String, permissions: Vec<String>, app: AppHandle) -> AppResult<Skill> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let skill = skills_get(name.clone(), app.clone())?;
+    if permissions.iter().any(|p| !skill.permissions.contains(p) || !ALLOWED_SKILL_PERMISSIONS.contains(&p.as_str())) {
+        return Err(AppError::Validation("Une permission demandée n'est pas déclarée par ce Skill.".into()));
+    }
+    let mut state = permission_state(&app);
+    state.insert(skill.name.clone(), permissions);
+    save_permission_state(&app, &state)?;
+    skills_get(skill.name, app)
+}
+
+#[tauri::command]
 pub fn skills_get(name: String, app: AppHandle) -> AppResult<Skill> {
     discover(&app)?.into_iter().find(|s| s.name.eq_ignore_ascii_case(&name))
         .ok_or_else(|| AppError::NotFound(format!("Skill {name}")))
@@ -414,7 +427,7 @@ pub async fn skills_import_github(repository_url: String, app: AppHandle) -> App
         let destination = root.join(&staged.name);
         if destination.exists() { return Err(AppError::Validation(format!("Le Skill {} existe déjà.", staged.name))); }
         fs::rename(&staging_root, &destination).map_err(|e| AppError::Validation(format!("Installation du Skill: {e}")))?;
-        let mut installed = read_skill_dir(&root, &destination, &enabled_state(&app))?.ok_or_else(|| AppError::Validation("Skill installé invalide.".into()))?;
+        let mut installed = read_skill_dir(&root, &destination, &enabled_state(&app), &permission_state(&app))?.ok_or_else(|| AppError::Validation("Skill installé invalide.".into()))?;
         installed.managed = true;
         Ok(installed)
     }.await;
