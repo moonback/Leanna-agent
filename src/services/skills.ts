@@ -11,4 +11,5 @@ export const skills = {
  importGithub: (repositoryUrl: string) => call<Skill>("skills_import_github", { repositoryUrl }),
  setPermissions: (name: string, permissions: string[]) => call<Skill>("skills_set_permissions", { name, permissions }),
  history: () => call<SkillUsage[]>("skills_history"),
+ create: (name: string, description: string, version: string, category: string, skillMd: string) => call<Skill>("skills_create", { name, description, version, category, skillMd }),
 };
