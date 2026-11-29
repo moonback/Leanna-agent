@@ -1,7 +1,7 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use sqlx::Row
+use sqlx::Row;
 use tauri::State;
 use crate::{audit::{self, Outcome}, core::error::{AppError,AppResult}, database::Database, commands::agents::AgentsState, tools::{registry::descriptor,ToolContext}};
 
@@ -22,7 +22,7 @@ pub async fn security_pending_approvals(db:State<'_,Database>)->AppResult<Vec<Ap
 pub async fn security_approve_once(approval_id:String,db:State<'_,Database>)->AppResult<Value> {
  let row=sqlx::query("SELECT p.agent_id,p.run_id,p.tool_id,p.params,p.params_hash,p.risk_level,p.tool_execution_id FROM approval_requests p WHERE p.id=? AND p.status='pending'")
  .bind(&approval_id).fetch_optional(&db.pool).await?.ok_or_else(||AppError::NotFound("Approbation déjà traitée ou introuvable.".into()))?;
- let agent:String=row.get("agent_id"); let run:String=row.get("run_id"); let tool:String=row.get("tool_id"); let params:String=row.get("params"); let expected:String=row.get("params_hash"); let risk:String=row.get("risk_level"); let execution:Option<String>=row.get("tool_execution_id");
+ let agent:String=row.get("agent_id"); let tool:String=row.get("tool_id"); let params:String=row.get("params"); let expected:String=row.get("params_hash"); let risk:String=row.get("risk_level"); let execution:Option<String>=row.get("tool_execution_id");
  if action_hash(&tool,&params)!=expected { return Err(AppError::Validation("Empreinte SHA-256 invalide : approbation refusée.".into())) }
  if risk=="critical" { return Err(AppError::Validation("Les actions CRITICAL sont toujours refusées.".into())) }
  let args:Value=serde_json::from_str(&params).map_err(|_|AppError::Validation("Paramètres d'approbation invalides.".into()))?;
