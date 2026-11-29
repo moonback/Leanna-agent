@@ -16,27 +16,6 @@ pub struct GlobalSearchResult {
     pub agent_id: Option<String>,
 }
 
-fn push_row(
-    results: &mut Vec<GlobalSearchResult>,
-    row: sqlx::sqlite::SqliteRow,
-    category: &str,
-    title: String,
-    subtitle: String,
-    snippet: String,
-    route: &str,
-    agent_id: Option<String>,
-) {
-    results.push(GlobalSearchResult {
-        id: row.get("id"),
-        category: category.into(),
-        title,
-        subtitle,
-        snippet,
-        route: route.into(),
-        agent_id,
-    });
-}
-
 async fn search_in_pool(pool: &SqlitePool, needle: &str) -> AppResult<Vec<GlobalSearchResult>> {
     let q = needle.to_lowercase();
     let mut results = Vec::new();
