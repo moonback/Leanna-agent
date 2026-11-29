@@ -296,7 +296,8 @@ async fn package_installed(dependency: &PackageDependency) -> bool {
 }
 
 fn skill_source_format(root: &Path, frontmatter: &str) -> String {
-    if root.join("agents").join("openai.yaml").is_file() {
+    let openai_metadata = root.join("agents").join("openai.yaml");
+    if fs::symlink_metadata(&openai_metadata).map(|metadata| metadata.file_type().is_file()).unwrap_or(false) {
         "openai".to_string()
     } else if frontmatter_value(frontmatter, "name").is_some()
         && frontmatter_value(frontmatter, "description").is_some() {
@@ -312,11 +313,15 @@ fn skill_compatibility_warnings(root: &Path, source_format: &str) -> Vec<String>
         warnings.push("Ce Skill contient des scripts. Leanna les conserve comme ressources, mais ne les exécute pas automatiquement.".to_string());
     }
     if source_format == "openai" {
-        if let Ok(metadata) = fs::read_to_string(root.join("agents").join("openai.yaml")) {
+        let metadata_path = root.join("agents").join("openai.yaml");
+        let regular_file = fs::symlink_metadata(&metadata_path).map(|metadata| metadata.file_type().is_file()).unwrap_or(false);
+        if regular_file {
+            if let Ok(metadata) = fs::read_to_string(metadata_path) {
             let has_tool_dependencies = metadata.lines().any(|line| line.trim() == "dependencies:")
                 && metadata.lines().any(|line| line.trim() == "tools:");
-            if has_tool_dependencies {
-                warnings.push("Le Skill déclare des dépendances d'outils OpenAI. Elles sont conservées dans agents/openai.yaml, mais ne sont pas installées ni connectées par cet import.".to_string());
+                if has_tool_dependencies {
+                    warnings.push("Le Skill déclare des dépendances d'outils OpenAI. Elles sont conservées dans agents/openai.yaml, mais ne sont pas installées ni connectées par cet import.".to_string());
+                }
             }
         }
     }
