@@ -36,6 +36,11 @@ fn validate(input: &MemoryInput) -> AppResult<()> {
     if input.key.as_ref().is_some_and(|k| k.trim().is_empty() || k.len() > 200) {
         return Err(AppError::Validation("La clé doit contenir entre 1 et 200 caractères.".into()));
     }
+    if input.kind == "structured" {
+        if input.key.is_none() || serde_json::from_str::<serde_json::Value>(&input.content).is_err() {
+            return Err(AppError::Validation("Une mémoire structurée exige une clé et un contenu JSON valide.".into()));
+        }
+    }
     Ok(())
 }
 
