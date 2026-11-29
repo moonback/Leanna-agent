@@ -11,7 +11,7 @@ import {useTools} from "@/hooks/use-tools";
 import type {AgentToolPermissions} from "@/services/tools";
 
 const METHODS=["GET","POST","PUT","PATCH","DELETE"];
-const empty:AgentToolPermissions={fsRead:false,fsWrite:false,networkEnabled:false,allowedDirs:[],allowedDomains:[],allowedMethods:["GET"],maxActions:50,approvalMode:"manual"};
+const empty:AgentToolPermissions={fsRead:false,fsWrite:false,fsDelete:false,networkEnabled:false,allowedDirs:[],allowedDomains:[],allowedMethods:["GET"],maxActions:50,maxIterations:10,timeoutSecs:300,budgetUsd:1,approvalMode:"manual"};
 const riskLabel:Record<string,string>={low:"Faible",medium:"Modéré",high:"Élevé",critical:"Critique"};
 export function ToolsPage(){
  const agents=useAgents();
@@ -46,6 +46,7 @@ export function ToolsPage(){
     <div className="grid gap-3 sm:grid-cols-2">
      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.fsRead} onChange={e=>patch({fsRead:e.target.checked})}/> Lecture de fichiers et recherche</label>
      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.fsWrite} onChange={e=>patch({fsWrite:e.target.checked})}/> Écriture de fichiers</label>
+     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.fsDelete} onChange={e=>patch({fsDelete:e.target.checked})}/> Suppression de fichiers (réservée aux futurs outils)</label>
      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.networkEnabled} onChange={e=>patch({networkEnabled:e.target.checked})}/> Accès réseau HTTP</label>
     </div>
     <div className="grid gap-4 md:grid-cols-2">
@@ -56,6 +57,9 @@ export function ToolsPage(){
     <div className="grid gap-4 sm:grid-cols-2">
      <div className="space-y-1"><Label>Mode d'approbation</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={draft.approvalMode} onChange={e=>patch({approvalMode:e.target.value as AgentToolPermissions["approvalMode"]})}><option value="manual">Manuel — appels en attente</option><option value="auto">Automatique — exécution après permissions</option><option value="deny">Refuser tous les outils</option></select><p className="text-xs text-muted-foreground">En mode manuel, aucun outil n'est exécuté avant approbation. L'interface d'approbation arrive en Phase 5.</p></div>
      <div className="space-y-1"><Label>Nombre maximal d'appels par mission</Label><Input type="number" min={1} max={1000} value={draft.maxActions} onChange={e=>patch({maxActions:Number(e.target.value)})}/></div>
+     <div className="space-y-1"><Label>Itérations maximales</Label><Input type="number" min={1} max={50} value={draft.maxIterations} onChange={e=>patch({maxIterations:Number(e.target.value)})}/></div>
+     <div className="space-y-1"><Label>Timeout maximal (secondes)</Label><Input type="number" min={1} max={86400} value={draft.timeoutSecs} onChange={e=>patch({timeoutSecs:Number(e.target.value)})}/></div>
+     <div className="space-y-1"><Label>Budget maximal (USD, 0 = limite agent)</Label><Input type="number" min={0} step={0.01} max={10000} value={draft.budgetUsd} onChange={e=>patch({budgetUsd:Number(e.target.value)})}/></div>
     </div>
     <div className="flex justify-end"><Button onClick={()=>api.savePermissions.mutate(draft)} disabled={api.savePermissions.isPending}>{api.savePermissions.isPending?"Enregistrement…":"Enregistrer les permissions"}</Button></div>
    </Card>
