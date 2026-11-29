@@ -2,7 +2,7 @@ import {call} from "@/services/ipc";
 
 export interface ActiveExecution {
   runId:string;agentId:string;agentName:string;mission:string;modelId:string;status:string;
-  iterations:number;promptTokens:number;completionTokens:number;costUsd:number;startedAt:string;
+  currentStep:string;elapsedMs:number;aiCalls:number;iterations:number;promptTokens:number;completionTokens:number;costUsd:number;startedAt:string;
   pendingApprovals:number;toolCalls:number;latestTool:string|null;latestError:string|null;
 }
 export interface MonitorSnapshot {active:ActiveExecution[];pendingApprovals:number;recentErrors:number}
