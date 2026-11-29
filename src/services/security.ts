@@ -17,5 +17,5 @@ export const security={
  revoke:(approvalId:string)=>call<void>("security_revoke_permissions",{approvalId}),
  stopAll:()=>call<number>("security_stop_all"),
  activity:(filters:ActivityFilters)=>call<AuditEvent[]>("security_activity",{...filters,limit:500}),
- timeline:(runId:string)=>call<Array<{id:string;sequence:number;role:string;content:string;timestamp:string}>>("security_run_timeline",{runId}),
+ timeline:(runId:string)=>call<Array<{id:string;sequence:number;role:string;content:string;toolCalls:string|null;toolCallId:string|null;timestamp:string}>>("security_run_timeline",{runId}),
 };
