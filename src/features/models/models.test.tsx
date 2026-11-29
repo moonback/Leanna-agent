@@ -99,7 +99,7 @@ describe("Models page", () => {
     await user.click(screen.getByRole("button", { name: /Vérifier et enregistrer/ }));
     await waitFor(() => expect(calls.some((c) => c.cmd === "openrouter_save_api_key")).toBe(true));
     expect(calls.find((c) => c.cmd === "openrouter_save_api_key")?.args).toEqual({ apiKey: "sk-or-v1-0123456789abcdef" });
-    await waitFor(() => expect(screen.getByText("Configurée")).toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByRole("dialog")).getByText("Configurée")).toBeInTheDocument());
     expect(screen.getByLabelText("Remplacer la clé")).toHaveValue("");
   });
 
