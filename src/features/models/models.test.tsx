@@ -93,7 +93,8 @@ describe("Models page", () => {
   it("sends the key to the backend and clears the field", async () => {
     const user = userEvent.setup();
     renderPage();
-    const input = screen.getByLabelText("Clé API");
+    await user.click(screen.getByRole("button", { name: /Gérer la clé API OpenRouter/ }));
+    const input = await screen.findByLabelText("Clé API");
     await user.type(input, "sk-or-v1-0123456789abcdef");
     await user.click(screen.getByRole("button", { name: /Vérifier et enregistrer/ }));
     await waitFor(() => expect(calls.some((c) => c.cmd === "openrouter_save_api_key")).toBe(true));
