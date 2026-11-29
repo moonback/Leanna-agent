@@ -59,6 +59,8 @@ function Sidebar() {
             key={item.path}
             to={item.path}
             end={item.path === "/"}
+            aria-label={t(item.label)}
+            title={t(item.label)}
             className={({ isActive }) =>
               cn(
                 "nav-link group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-all duration-200 hover:bg-accent/70 hover:text-foreground",
@@ -67,7 +69,7 @@ function Sidebar() {
             }
           >
             <item.icon className="size-[18px] shrink-0 transition-transform duration-200 group-hover:scale-105" aria-hidden />
-            <span className="flex-1">{t(item.label)}</span>
+            <span className="flex-1 max-[760px]:sr-only">{t(item.label)}</span>
             <ChevronRight className="nav-chevron size-3.5 opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-60" aria-hidden />
           </NavLink>
         ))}
