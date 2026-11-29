@@ -2,12 +2,14 @@
 
 **Leanna** est une application desktop local-first pour créer, exécuter et superviser des agents IA autonomes. Elle repose sur Tauri, React et Rust, avec OpenRouter comme passerelle vers les modèles.
 
-> **État du projet : phases 1 à 6 intégrées dans master ; Phase 7 en cours sur `feat/phase-7-stabilization-release`.**
+> **État du projet : phases 1 à 6 intégrées dans `master` ; les fonctionnalités de la Phase 7 et les évolutions agents décrites ci-dessous sont en cours d'intégration.**
 > Le produit inclut le runtime d'agents, le moteur d'outils, les contrôles de sécurité, la mémoire locale, le suivi d'exécution et les paramètres. Voir la [roadmap](ROADMAP.md).
 
 ## Fonctionnalités
 
-- **Agents** : création et gestion des agents, configuration des modèles et exécution de missions.
+- **Agents** : création, configuration et exécution de missions ; modèles spécialisés prêts à l'emploi pour le développement, la recherche, la QA, la documentation et l'analyse.
+- **Duplication d'agents** : créer un nouvel agent modifiable à partir des instructions et réglages sélectionnés d'un agent existant. Les permissions et dossiers autorisés ne sont pas copiés : ils doivent être réévalués séparément.
+- **Équipes d'agents** : créer des groupes persistants avec un objectif commun, des agents membres et un rôle défini pour chacun. Les équipes sont actuellement organisationnelles ; elles ne déclenchent pas encore d'orchestration multi-agent automatique.
 - **Runtime IA** : appels OpenRouter en streaming, gestion des tool calls, limites de temps/itérations/budget, reprise et arrêt des exécutions.
 - **Moteur d'outils** : registre central, validation des paramètres JSON Schema, permissions, niveaux de risque et délais d'expiration. Outils intégrés pour les fichiers, la recherche, le calcul, la date/heure et les requêtes HTTP contrôlées. Les dossiers accessibles aux outils fichiers sont configurables individuellement pour chaque agent depuis la page **Outils**, via le sélecteur natif Windows.
 - **Sécurité** : approbations manuelles persistées, autorisations ponctuelles liées aux paramètres, révocation, refus des opérations critiques et arrêt global coopératif. Les permissions fichiers sont limitées aux dossiers explicitement autorisés par agent ; lecture et écriture restent soumises à leurs permissions dédiées.
@@ -20,10 +22,10 @@
 
 - Internationalisation française/anglaise : dictionnaire partagé et traduction progressive de l'interface ; certains libellés de modules restent à couvrir.
 - Chargement différé des pages pour répartir le JavaScript en chunks par module.
-- CI corrigée pour valider `master` et la branche Phase 7.
-- Workflow de release Windows NSIS déclenché par tag `v*` ou lancement manuel ; vérifications frontend/Rust avant packaging.
+- CI et workflow de release Windows NSIS à vérifier sur l'environnement cible.
+- Documentation et roadmap mises à jour au fil de l'intégration.
 
-La Phase 7 n'est pas encore terminée. La gestion des dossiers locaux autorisés par agent est intégrée ; les workflows et le packaging doivent encore être validés avant toute publication.
+La Phase 7 n'est pas encore terminée. La gestion des dossiers locaux autorisés par agent, la duplication d'agents et les équipes d'agents sont développées ; les workflows, la traduction complète et le packaging doivent encore être validés avant toute publication.
 
 ## Stack technique
 
@@ -73,7 +75,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 pnpm tauri build
 ~~~
 
-Les artefacts sont générés dans src-tauri/target/release/bundle/ selon les formats activés dans la configuration Tauri.
+Les artefacts sont générés dans `src-tauri/target/release/bundle/` selon les formats activés dans la configuration Tauri.
 
 ## Architecture
 
@@ -104,6 +106,8 @@ Le frontend communique avec le backend via les commandes IPC Tauri. Les accès s
 - La clé OpenRouter est conservée dans le stockage sécurisé du système et ne doit pas être exposée au frontend ni enregistrée dans les logs.
 - Les outils sont soumis à des permissions, à une classification du risque et aux contrôles de sécurité avant exécution.
 - Les approbations ponctuelles sont liées à l'outil et à ses paramètres ; les opérations critiques sont refusées.
+- La duplication d'un agent ne reproduit pas ses permissions ni ses dossiers autorisés.
+- Les équipes d'agents regroupent des configurations ; elles ne constituent pas encore un moteur d'exécution coordonnée.
 
 ## Documentation
 
