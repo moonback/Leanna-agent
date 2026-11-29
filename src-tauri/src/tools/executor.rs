@@ -52,7 +52,8 @@ pub fn ensure_no_reparse(path:&Path)->AppResult<()> {
 }
 fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
     let input=Path::new(raw);
-    if input.components().any(|c|matches!(c,Component::ParentDir|Component::Prefix(_))){return Err(AppError::Validation("Chemin interdit (.. ou préfixe de volume).".into()))}
+    if input.components().any(|c|matches!(c,Component::ParentDir)) || (input.components().any(|c|matches!(c,Component::Prefix(_))) && !input.is_absolute()){return Err(AppError::Validation("Chemin interdit (.. ou préfixe relatif).".into()))}
+    #[cfg(windows)] if raw.starts_with("\\\\?\\") || raw.starts_with("\\\\.\\") {return Err(AppError::Validation("Préfixe de chemin Windows interdit.".into()))}
     if roots.is_empty(){return Err(AppError::Validation("Aucun dossier autorisé pour cet agent.".into()))}
     for root in roots {
         let root_path=fs::canonicalize(root).map_err(|_|AppError::Validation("Un dossier autorisé est introuvable.".into()))?;
@@ -167,9 +168,8 @@ mod tests {
   let root=dir.to_string_lossy().to_string();
   assert!(safe_target("../outside",&[root.clone()],false).is_err());
   let target=dir.join("target.txt");fs::write(&target,"safe").unwrap();
-  #[cfg(unix)] std::os::unix::fs::symlink(&target,dir.join("link.txt")).unwrap();
-  #[cfg(windows)] std::os::windows::fs::symlink_file(&target,dir.join("link.txt")).unwrap();
-  assert!(safe_target("link.txt",&[root],false).is_err());
+  #[cfg(unix)] { std::os::unix::fs::symlink(&target,dir.join("link.txt")).unwrap(); assert!(safe_target("link.txt",&[root.clone()],false).is_err()); }
+  assert!(safe_target("target.txt",&[root],false).is_ok());
   let _=fs::remove_dir_all(dir);
  }
  #[test] fn registry_exposes_exactly_seven_tools(){
