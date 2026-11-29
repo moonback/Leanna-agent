@@ -57,4 +57,5 @@ pub fn calculate(expression:&str)->AppResult<f64>{
  #[test]fn exponent_is_right_associative(){assert_eq!(calculate("2^3^2").unwrap(),512.0);}
  #[test]fn rejects_division_by_zero(){assert!(calculate("1/0").is_err());}
  #[test]fn rejects_code_and_identifiers(){assert!(calculate("1+std::process::exit(0)").is_err());assert!(calculate("eval(1)").is_err());}
+ #[test]fn rejects_deeply_nested_input(){let expr=format!("{}1{}","(".repeat(100),")".repeat(100));assert!(calculate(&expr).is_err());}
 }
