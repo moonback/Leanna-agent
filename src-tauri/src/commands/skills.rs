@@ -20,6 +20,7 @@ pub struct Skill {
     pub version: String,
     pub category: String,
     pub dependencies: Vec<String>,
+    pub missing_dependencies: Vec<String>,
     pub enabled: bool,
 }
 
@@ -120,7 +121,7 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>) -> App
     collect_resources(&canonical_dir, &canonical_dir, &mut resources, 0)?;
     resources.sort();
     let enabled = state.get(declared_name).copied().unwrap_or(true);
-    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false, version, category, dependencies, enabled }))
+    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false, version, category, dependencies, missing_dependencies: Vec::new(), enabled }))
 }
 
 fn collect_resources(root: &Path, current: &Path, out: &mut Vec<String>, depth: usize) -> AppResult<()> {
@@ -155,6 +156,10 @@ fn discover(app: &AppHandle) -> AppResult<Vec<Skill>> {
                 if !found.iter().any(|s: &Skill| s.name.eq_ignore_ascii_case(&skill.name)) { found.push(skill); }
             }
         }
+    }
+    let installed: HashMap<String, bool> = found.iter().map(|s| (s.name.to_lowercase(), s.enabled)).collect();
+    for skill in &mut found {
+        skill.missing_dependencies = skill.dependencies.iter().filter(|dependency| !installed.get(&dependency.to_lowercase()).copied().unwrap_or(false)).cloned().collect();
     }
     found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok(found)
@@ -199,7 +204,7 @@ pub fn skills_read_resource(name: String, relative_path: String, app: AppHandle)
 }
 
 pub(crate) fn activation_context(app: &AppHandle, mission: &str) -> String {
-    let skills = match discover(app) { Ok(v) => v.into_iter().filter(|s| s.enabled).collect::<Vec<_>>(), Err(_) => return String::new() };
+    let skills = match discover(app) { Ok(v) => v.into_iter().filter(|s| s.enabled && s.missing_dependencies.is_empty()).collect::<Vec<_>>(), Err(_) => return String::new() };
     let mission_words: Vec<String> = mission.to_lowercase().split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.len() > 2).map(str::to_string).collect();
     let mut ranked: Vec<(usize, Skill)> = skills.into_iter().filter_map(|skill| {
@@ -278,4 +283,92 @@ pub fn skills_delete(name: String, app: AppHandle) -> AppResult<()> {
         return Err(AppError::Validation("Suppression refusée pour ce chemin.".into()));
     }
     fs::remove_dir_all(canonical_target).map_err(|e| AppError::Validation(format!("Suppression du Skill: {e}")))
+}
+
+fn valid_remote_segment(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 100
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && value != "." && value != ".."
+}
+
+#[tauri::command]
+pub async fn skills_import_github(repository_url: String, app: AppHandle) -> AppResult<Skill> {
+    let clean = repository_url.trim().trim_end_matches('/');
+    let parts: Vec<&str> = clean.strip_prefix("https://github.com/")
+        .ok_or_else(|| AppError::Validation("URL GitHub HTTPS requise.".into()))?
+        .split('/').collect();
+    if parts.len() < 2 || !valid_remote_segment(parts[0]) || !valid_remote_segment(parts[1]) {
+        return Err(AppError::Validation("URL de dépôt GitHub invalide.".into()));
+    }
+    let owner = parts[0];
+    let repo = parts[1].strip_suffix(".git").unwrap_or(parts[1]);
+    if !valid_remote_segment(repo) { return Err(AppError::Validation("Nom de dépôt invalide.".into())); }
+    let (reference, prefix) = if parts.len() >= 4 && parts[2] == "tree" {
+        if !valid_remote_segment(parts[3]) { return Err(AppError::Validation("Branche invalide (slash non pris en charge).".into())); }
+        let prefix = parts.get(4..).unwrap_or(&[]).join("/");
+        if prefix.split('/').any(|p| !valid_remote_segment(p)) { return Err(AppError::Validation("Chemin de Skill invalide.".into())); }
+        (parts[3].to_string(), prefix)
+    } else if parts.len() == 2 { (String::new(), String::new()) }
+    else { return Err(AppError::Validation("Utilisez une URL de dépôt ou /tree/branche/dossier.".into())); };
+
+    let client = reqwest::Client::builder().user_agent("Leanna-Skills/1.0").build()
+        .map_err(|e| AppError::Validation(format!("Client HTTP indisponible: {e}")))?;
+    let base = format!("https://api.github.com/repos/{owner}/{repo}");
+    let reference = if reference.is_empty() {
+        let response = client.get(&base).send().await.map_err(|e| AppError::Validation(format!("Dépôt GitHub inaccessible: {e}")))?;
+        if !response.status().is_success() { return Err(AppError::Validation(format!("GitHub a répondu {}.", response.status()))); }
+        let metadata: serde_json::Value = response.json().await.map_err(|e| AppError::Validation(format!("Réponse GitHub invalide: {e}")))?;
+        metadata.get("default_branch").and_then(|v| v.as_str()).filter(|v| valid_remote_segment(v))
+            .ok_or_else(|| AppError::Validation("Branche par défaut introuvable.".into()))?.to_string()
+    } else { reference };
+    let tree_url = format!("{base}/git/trees/{reference}?recursive=1");
+    let response = client.get(&tree_url).send().await.map_err(|e| AppError::Validation(format!("Lecture GitHub impossible: {e}")))?;
+    if !response.status().is_success() { return Err(AppError::Validation(format!("GitHub a répondu {}.", response.status()))); }
+    let tree: serde_json::Value = response.json().await.map_err(|e| AppError::Validation(format!("Arborescence GitHub invalide: {e}")))?;
+    let entries = tree.get("tree").and_then(|v| v.as_array()).ok_or_else(|| AppError::Validation("Arborescence Git invalide.".into()))?;
+    let prefix = prefix.trim_matches('/');
+    let skill_prefix = if prefix.is_empty() { String::new() } else { format!("{prefix}/") };
+    let skill_md_path = format!("{skill_prefix}SKILL.md");
+    if !entries.iter().any(|entry| entry.get("path").and_then(|v| v.as_str()) == Some(skill_md_path.as_str())) {
+        return Err(AppError::Validation("Aucun SKILL.md trouvé à la racine ou dans le dossier indiqué.".into()));
+    }
+    let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
+    fs::create_dir_all(&root).map_err(|e| AppError::Validation(e.to_string()))?;
+    let staging_root = root.join(format!(".github-import-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&staging_root).map_err(|e| AppError::Validation(e.to_string()))?;
+    let mut total: u64 = 0;
+    let mut count = 0usize;
+    let result: AppResult<Skill> = async {
+        for entry in entries {
+            let path = match entry.get("path").and_then(|v| v.as_str()) { Some(v) => v, None => continue };
+            if !path.starts_with(&skill_prefix) { continue; }
+            let relative = path.strip_prefix(&skill_prefix).unwrap_or(path);
+            if relative.is_empty() || relative.split('/').any(|p| !valid_remote_segment(p)) { continue; }
+            let kind = entry.get("type").and_then(|v| v.as_str()).unwrap_or("");
+            if kind == "tree" { continue; }
+            if kind != "blob" { continue; }
+            let mode = entry.get("mode").and_then(|v| v.as_str()).unwrap_or("");
+            if mode != "100644" && mode != "100755" { return Err(AppError::Validation("Lien ou fichier spécial non autorisé.".into())); }
+            count += 1;
+            if count > 100 { return Err(AppError::Validation("Un Skill GitHub est limité à 100 fichiers.".into())); }
+            let raw_url = format!("https://raw.githubusercontent.com/{owner}/{repo}/{reference}/{path}");
+            let response = client.get(raw_url).send().await.map_err(|e| AppError::Validation(format!("Téléchargement de {relative}: {e}")))?;
+            if !response.status().is_success() { return Err(AppError::Validation(format!("Téléchargement de {relative}: HTTP {}.", response.status()))); }
+            let bytes = response.bytes().await.map_err(|e| AppError::Validation(format!("Lecture de {relative}: {e}")))?;
+            total = total.saturating_add(bytes.len() as u64);
+            if total > 5 * 1024 * 1024 { return Err(AppError::Validation("Un Skill importé ne peut pas dépasser 5 Mo.".into())); }
+            let target = staging_root.join(relative);
+            if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|e| AppError::Validation(e.to_string()))?; }
+            fs::write(target, &bytes).map_err(|e| AppError::Validation(format!("Écriture de {relative}: {e}")))?;
+        }
+        let staged = read_skill_dir(&root, &staging_root, &enabled_state(&app))?.ok_or_else(|| AppError::Validation("Skill GitHub invalide.".into()))?;
+        let destination = root.join(&staged.name);
+        if destination.exists() { return Err(AppError::Validation(format!("Le Skill {} existe déjà.", staged.name))); }
+        fs::rename(&staging_root, &destination).map_err(|e| AppError::Validation(format!("Installation du Skill: {e}")))?;
+        let mut installed = read_skill_dir(&root, &destination, &enabled_state(&app))?.ok_or_else(|| AppError::Validation("Skill installé invalide.".into()))?;
+        installed.managed = true;
+        Ok(installed)
+    }.await;
+    if result.is_err() { let _ = fs::remove_dir_all(&staging_root); }
+    result
 }
