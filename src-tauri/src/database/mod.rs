@@ -93,7 +93,7 @@ mod tests {
         assert_eq!(schema_version(&db.pool).await.unwrap(), Some(7));
         let tools: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tool_registry")
             .fetch_one(&db.pool).await.unwrap();
-        assert_eq!(tools, 7);
+        assert_eq!(tools, 8);
     }
 
     #[tokio::test]
