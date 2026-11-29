@@ -36,7 +36,9 @@ describe("Leanna shell", () => {
       if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
       if (cmd === "get_usage_summary") return { requests: 2, promptTokens: 1000, completionTokens: 500, costUsd: 0.25 };
       if (cmd === "settings_get") return {};
+      if (cmd === "global_search") return [];
       if (cmd === "security_pending_approvals") return [];
+      if (cmd === "database_backup_list") return [];
       if (cmd === "database_backup_list") return [];
       throw new Error(`unexpected command ${cmd}`);
     });
@@ -97,6 +99,27 @@ describe("Leanna shell", () => {
     renderAt("/");
     const alerts = await screen.findAllByRole("alert", {}, { timeout: 4000 });
     expect(alerts.some((a) => a.textContent?.includes("disk I/O"))).toBe(true);
+  });
+
+  it("searches local entities and opens the matching module", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "global_search") return [{
+        id: "agent-1", category: "agent", title: "Orion",
+        subtitle: "Agent", snippet: "Agent de recherche",
+        route: "/agents", agentId: null,
+      }];
+      if (cmd === "settings_get") return {};
+      if (cmd === "get_system_status") return STATUS;
+      if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
+      if (cmd === "security_pending_approvals") return [];
+      if (cmd === "agents_list" || cmd === "teams_list" || cmd === "openrouter_list_models") return [];
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    const router = renderAt("/settings");
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("combobox", { name: "Recherche globale" }), "orion");
+    await user.click(await screen.findByRole("option", { name: /Orion/ }));
+    expect(router.state.location.pathname).toBe("/agents");
   });
 
   it("global search navigates to a module", async () => {

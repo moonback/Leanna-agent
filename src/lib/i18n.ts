@@ -4,6 +4,19 @@ import { useQuery } from "@tanstack/react-query";
 import { settings } from "@/services/settings";
 
 const EN: Record<string, string> = {
+  "Recherche globale": "Global search",
+  "Rechercher agents, conversations, missions…": "Search agents, conversations, missions…",
+  "Résultats de recherche": "Search results",
+  "Recherche en cours…": "Searching…",
+  "Recherche indisponible": "Search unavailable",
+  "Saisissez au moins 2 caractères": "Enter at least 2 characters",
+  "Agent": "Agent",
+  "Conversation": "Conversation",
+  "Mission": "Mission",
+  "Outil": "Tool",
+  "Mémoire": "Memory",
+  "Section": "Section",
+
   "Dashboard": "Dashboard",
   "Agents": "Agents",
   "Models": "Models",
