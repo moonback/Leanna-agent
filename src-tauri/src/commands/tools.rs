@@ -103,6 +103,12 @@ async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,exec
  if policy.as_deref()!=Some("allowed"){return Err(AppError::Validation("Outil non activé pour cet agent.".into()))}
  let p:Option<(i64,i64,i64,String,i64,String,String,i64,i64,String)>=sqlx::query_as("SELECT fs_read,fs_write,fs_delete,allowed_dirs,network_enabled,allowed_domains,allowed_http_methods,max_actions,timeout_secs,approval_mode FROM agent_permissions WHERE agent_id=?").bind(agent_id).fetch_optional(pool).await?;
  let Some((read,write,delete,dirs,network,domains,methods,max_actions,timeout,approval_mode))=p else{return Err(AppError::Validation("Permissions de l'agent introuvables.".into()))};
+ if d.permissions.iter().any(|permission| *permission=="network") {
+  let raw:Option<String>=sqlx::query_scalar("SELECT value FROM application_settings WHERE key='network.policy'").fetch_optional(pool).await?;
+  if raw.as_deref().and_then(|v|serde_json::from_str::<String>(v).ok()).as_deref()==Some("disabled") {
+   return Err(AppError::Validation("La politique réseau globale est désactivée.".into()));
+  }
+ }
  let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM tool_executions WHERE run_id=? AND id<>?").bind(run_id).bind(execution_id).fetch_one(pool).await?;
  if count>=max_actions{return Err(AppError::Validation("Limite d'actions de l'agent atteinte.".into()))}
  for permission in d.permissions {match *permission{"fs_read" if read==0=>return Err(AppError::Validation("Permission de lecture de fichiers refusée.".into())),"fs_write" if write==0=>return Err(AppError::Validation("Permission d'écriture de fichiers refusée.".into())),"fs_delete" if delete==0=>return Err(AppError::Validation("Permission de suppression de fichiers refusée.".into())),"network" if network==0=>return Err(AppError::Validation("Permission réseau refusée.".into())),_=>{}}}
