@@ -85,8 +85,8 @@ pub async fn security_activity(agent_id:Option<String>,from_date:Option<String>,
 }
 #[tauri::command]
 pub async fn security_run_timeline(run_id:String,db:State<'_,Database>)->AppResult<Vec<Value>> {
- let rows=sqlx::query("SELECT id,seq,role,content,tool_call_id,created_at FROM agent_messages WHERE run_id=? ORDER BY seq").bind(&run_id).fetch_all(&db.pool).await?;
- Ok(rows.into_iter().map(|r|json!({"id":r.get::<String,_>("id"),"sequence":r.get::<i64,_>("seq"),"role":r.get::<String,_>("role"),"content":r.get::<String,_>("content"),"toolCallId":r.get::<Option<String>,_>("tool_call_id"),"timestamp":r.get::<String,_>("created_at")})).collect())
+ let rows=sqlx::query("SELECT id,seq,role,content,tool_calls,tool_call_id,created_at FROM agent_messages WHERE run_id=? ORDER BY seq").bind(&run_id).fetch_all(&db.pool).await?;
+ Ok(rows.into_iter().map(|r|json!({"id":r.get::<String,_>("id"),"sequence":r.get::<i64,_>("seq"),"role":r.get::<String,_>("role"),"content":r.get::<String,_>("content"),"toolCalls":r.get::<Option<String>,_>("tool_calls"),"toolCallId":r.get::<Option<String>,_>("tool_call_id"),"timestamp":r.get::<String,_>("created_at")})).collect())
 }
 #[tauri::command]
 pub async fn security_stop_all(state:State<'_,AgentsState>,db:State<'_,Database>)->AppResult<u32> {
