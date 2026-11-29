@@ -17,7 +17,9 @@ const IMPLEMENTED: Record<string, ReactNode> = {
   "/": <DashboardPage />,
   "/models": <ModelsPage />,
   "/agents": <AgentsPage />,
-  "/tools": <ToolsPage />,\n  "/security": <SecurityPage />,\n  "/activity": <ActivityPage />,
+  "/tools": <ToolsPage />,
+  "/security": <SecurityPage />,
+  "/activity": <ActivityPage />,
   "/settings": <SettingsPage />,
 };
 
