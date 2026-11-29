@@ -112,6 +112,8 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
  let control=Control{cancel:CancellationToken::new(),paused:Arc::new(AtomicBool::new(false))};
  state.runs.lock().map_err(|_|AppError::Validation("État runtime indisponible".into()))?.insert(run.clone(),control.clone());
  let _=sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content) VALUES(?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind(0i64).bind("user").bind(&mission).execute(&db.pool).await?;
+ sqlx::query("INSERT INTO memory_entries(id,agent_id,kind,key,content,run_id) VALUES(?,?, 'mission','mission',?,?)")
+  .bind(uuid::Uuid::new_v4().to_string()).bind(&agent_id).bind(&mission).bind(&run).execute(&db.pool).await?;
  let enabled_tools:Vec<String>=sqlx::query_scalar("SELECT r.tool_id FROM tool_registry r JOIN agent_tools a ON a.tool_id=r.tool_id WHERE r.enabled=1 AND a.agent_id=? AND a.policy='allowed' ORDER BY r.tool_id").bind(&agent_id).fetch_all(&db.pool).await?;
  let tool_defs=crate::tools::registry::tool_definitions(&enabled_tools);
  let started=Instant::now(); let mut messages=vec![
@@ -147,6 +149,10 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
   let assistant=ChatMessage{role:"assistant".into(),content:out.content.clone(),tool_calls:if calls.is_empty(){None}else{Some(calls.clone())},tool_call_id:None,name:None};
   let call_json=if calls.is_empty(){None}else{Some(serde_json::to_string(&calls).unwrap_or_else(|_|"[]".into()))};
   sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content,tool_calls) VALUES(?,?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind(messages.len() as i64).bind("assistant").bind(&out.content).bind(call_json).execute(&db.pool).await?;
+  if !out.content.trim().is_empty() {
+   sqlx::query("INSERT INTO memory_entries(id,agent_id,kind,key,content,run_id) VALUES(?,?, 'conversation',NULL,?,?)")
+    .bind(uuid::Uuid::new_v4().to_string()).bind(&agent_id).bind(&out.content).bind(&run).execute(&db.pool).await?;
+  }
   messages.push(assistant);
   if !calls.is_empty() {
    let _=on_event.send(RunEvent::Step{run_id:run.clone(),step,status:"tools".into(),message:format!("Exécution de {} appel(s) d'outil",calls.len())});
