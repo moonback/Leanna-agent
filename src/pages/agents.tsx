@@ -12,7 +12,7 @@ import {useModels} from "@/hooks/use-openrouter";
 import {useAgents,useAgentHistory,useAgentMutations} from "@/hooks/use-agents";
 import {agents as api} from "@/services/agents";
 import type {Agent,AgentInput,RunEvent} from "@/types/agents";
-import {AGENT_TEMPLATES,createAgentInputFromTemplate} from "@/lib/agent-templates";
+import {AGENT_TEMPLATES,createAgentInputFromTemplate,createAgentCloneInput} from "@/lib/agent-templates";
 import {useTeams,useTeamMutations} from "@/hooks/use-teams";
 import type {TeamMemberInput} from "@/types/teams";
 const blank=(modelId:string):AgentInput=>({name:"Nouvel agent",description:"",systemPrompt:"Tu es un agent utile, précis et prudent. Décompose la mission en étapes et indique clairement quand elle est terminée.",modelId,temperature:0.7,maxTokens:4096,timeoutSecs:300,maxIterations:5,budgetUsd:1});
@@ -26,7 +26,7 @@ export function AgentsPage(){
  const [live,setLive]=useState(""),[step,setStep]=useState("En attente"),[usage,setUsage]=useState({promptTokens:0,completionTokens:0,costUsd:0});
  const history=useAgentHistory(selected);
  const begin=(agent?:Agent)=>{setShowTemplates(false);setEditing(agent??null);setDraft(agent?{name:agent.name,description:agent.description,systemPrompt:agent.systemPrompt,modelId:agent.modelId,temperature:agent.temperature,maxTokens:agent.maxTokens,timeoutSecs:agent.timeoutSecs,maxIterations:agent.maxIterations,budgetUsd:agent.budgetUsd}:blank(models.data?.find(m=>m.isDefault)?.id??models.data?.[0]?.id??""));};
- const beginClone=(agent:Agent)=>{setShowTemplates(false);setEditing(null);setDraft({name:agent.name+" (copie)",description:agent.description,systemPrompt:agent.systemPrompt,modelId:agent.modelId,temperature:agent.temperature,maxTokens:agent.maxTokens,timeoutSecs:agent.timeoutSecs,maxIterations:agent.maxIterations,budgetUsd:agent.budgetUsd});};
+ const beginClone=(agent:Agent)=>{setShowTemplates(false);setEditing(null);setDraft(createAgentCloneInput(agent));};
  const toggleTeamMember=(agentId:string,checked:boolean)=>setTeamMembers(current=>checked?[...current,{agentId,role:"Contributeur"}]:current.filter(member=>member.agentId!==agentId));
  const updateTeamRole=(agentId:string,role:string)=>setTeamMembers(current=>current.map(member=>member.agentId===agentId?{...member,role}:member));
  const createTeam=()=>{if(!teamName.trim()||teamMembers.length===0){toast.error(t("Indiquez un nom et sélectionnez au moins un agent"));return;}teamMutations.create.mutate({name:teamName,objective:teamObjective,members:teamMembers},{onSuccess:()=>{setTeamName("");setTeamObjective("");setTeamMembers([]);setShowTeamForm(false);}});};
