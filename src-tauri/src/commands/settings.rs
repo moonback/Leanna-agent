@@ -121,17 +121,60 @@ pub async fn gemini_live_create_token() -> AppResult<GeminiLiveToken> {
             }
         }
     });
-    let response = reqwest::Client::new()
-        .post("https://generativelanguage.googleapis.com/v1beta/auth_tokens")
+    let endpoint = "https://generativelanguage.googleapis.com/v1beta/auth_tokens";
+    eprintln!(
+        "[Gemini Live] Création du jeton éphémère : endpoint={}, model=models/gemini-3.8-live, uses=1",
+        endpoint
+    );
+
+    let response = match reqwest::Client::new()
+        .post(endpoint)
         .header("x-goog-api-key", api_key.as_str())
         .json(&payload)
-        .send().await
-        .map_err(|_| AppError::Validation("Connexion au service Gemini impossible.".into()))?;
-    if !response.status().is_success() {
-        return Err(AppError::Validation(format!("Gemini a refusé la création de session (HTTP {}). Vérifiez la clé et l'accès au modèle.", response.status().as_u16())));
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            eprintln!(
+                "[Gemini Live] Échec de la requête HTTP : {error}; is_timeout={}, is_connect={}, is_request={}",
+                error.is_timeout(),
+                error.is_connect(),
+                error.is_request()
+            );
+            return Err(AppError::Validation(format!(
+                "Connexion au service Gemini impossible : {error}"
+            )));
+        }
+    };
+
+    let status = response.status();
+    let response_text = response.text().await.map_err(|error| {
+        eprintln!("[Gemini Live] Impossible de lire la réponse HTTP : {error}");
+        AppError::Validation(format!("Impossible de lire la réponse Gemini : {error}"))
+    })?;
+
+    eprintln!("[Gemini Live] Réponse HTTP reçue : status={}", status.as_u16());
+    if !status.is_success() {
+        // Google renvoie ici le détail utile (code, message et raison). Ne jamais journaliser la clé API.
+        let diagnostic = if response_text.len() > 4000 {
+            format!("{}…[tronqué]", &response_text[..response_text.floor_char_boundary(4000)])
+        } else {
+            response_text.clone()
+        };
+        eprintln!("[Gemini Live] Détail de l'erreur Google : {diagnostic}");
+        return Err(AppError::Validation(format!(
+            "Gemini a refusé la création de session (HTTP {}). Détail : {}",
+            status.as_u16(),
+            diagnostic
+        )));
     }
-    let body: Value = response.json().await
-        .map_err(|_| AppError::Validation("Réponse de session Gemini invalide.".into()))?;
+
+    let body: Value = serde_json::from_str(&response_text).map_err(|error| {
+        eprintln!("[Gemini Live] JSON de réponse invalide : {error}");
+        AppError::Validation(format!("Réponse JSON Gemini invalide : {error}"))
+    })?;
+    eprintln!("[Gemini Live] Réponse de création du jeton analysée avec succès.");
     let token = body.get("name").and_then(Value::as_str)
         .filter(|value| value.starts_with("auth_tokens/") || value.starts_with("authTokens/"))
         .ok_or_else(|| AppError::Validation("Gemini n'a pas retourné de jeton de session.".into()))?;
