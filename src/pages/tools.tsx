@@ -18,7 +18,7 @@ export function ToolsPage(){
  const [agentId,setAgentId]=useState<string|null>(null);
  const api=useTools(agentId);
  const [draft,setDraft]=useState<AgentToolPermissions>(empty);
- useEffect(()=>{if(!agentId&&agents.data?.length)setAgentId(agents.data[0].id)},[agents.data,agentId]);
+ useEffect(()=>{const firstAgent=agents.data?.[0];if(!agentId&&firstAgent)setAgentId(firstAgent.id)},[agents.data,agentId]);
  useEffect(()=>{if(api.permissions.data)setDraft(api.permissions.data)},[api.permissions.data]);
  const patch=(p:Partial<AgentToolPermissions>)=>setDraft(v=>({...v,...p}));
  const toggleMethod=(method:string)=>patch({allowedMethods:draft.allowedMethods.includes(method)?draft.allowedMethods.filter(x=>x!==method):[...draft.allowedMethods,method]});
