@@ -35,7 +35,6 @@ export function ChatWorkspace() {
   const [draft, setDraft] = useState("");
   const [target, setTarget] = useState("leanna");
   const [busy, setBusy] = useState(false);
-  const [activeRequest, setActiveRequest] = useState<string | null>(null);
   const [runStatus, setRunStatus] = useState("");
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -133,7 +132,6 @@ export function ChatWorkspace() {
     const requestId = crypto.randomUUID();
     activeRequestRef.current = requestId;
     setRunStatus("");
-    setActiveRequest(requestId);
     setCancelling(false);
     const responseId = crypto.randomUUID();
     addEntry({ id: responseId, requestId, role: "assistant", content: "", status: "pending", createdAt: new Date().toISOString() });
@@ -167,7 +165,6 @@ export function ChatWorkspace() {
       toast.error(details.message, { description: details.technicalMessage });
     } finally {
       if (activeRequestRef.current === requestId) activeRequestRef.current = null;
-      setActiveRequest(null);
       setCancelling(false);
       setBusy(false);
     }
