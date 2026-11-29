@@ -53,8 +53,8 @@ export function PlanningPage(){
  const history=useQuery({queryKey:["planning","history",agentId],queryFn:()=>agents.history(agentId),enabled:!!agentId,refetchInterval:2500});
  const timeline=useQuery({queryKey:["planning","timeline",runId],queryFn:()=>security.timeline(runId),enabled:!!runId,refetchInterval:1500});
  const runs=history.data??[];
- useEffect(()=>{if(!agentId&&agentsQuery.data?.length)setAgentId(agentsQuery.data[0].id);},[agentId,agentsQuery.data]);
- useEffect(()=>{if(runs.length&&(!runId||!runs.some(run=>run.id===runId)))setRunId(runs[0].id);if(!runs.length)setRunId("");},[runs,runId]);
+ useEffect(()=>{if(!agentId&&agentsQuery.data?.length)setAgentId(agentsQuery.data[0]?.id??"");},[agentId,agentsQuery.data]);
+ useEffect(()=>{if(runs.length&&(!runId||!runs.some(run=>run.id===runId)))setRunId(runs[0]?.id??"");if(!runs.length)setRunId("");},[runs,runId]);
  const selectedRun=runs.find(run=>run.id===runId);
  const graph=useMemo(()=>buildGraph((timeline.data??[]) as TimelineMessage[],selectedRun?.status??"unknown"),[timeline.data,selectedRun?.status]);
  const actionable=graph.filter(node=>node.kind!=="mission");
