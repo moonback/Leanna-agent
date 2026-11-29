@@ -10,6 +10,7 @@ import { useDashboardSummary } from "@/hooks/use-dashboard";
 import { useUsageSummary } from "@/hooks/use-openrouter";
 import { useSystemStatus } from "@/hooks/use-system-status";
 import { formatTokens, formatUsd } from "@/lib/format";
+import { useTranslation } from "@/lib/i18n";
 
 interface Stat {
   label: string;
@@ -53,6 +54,7 @@ function statusLabel(status: string): string {
 }
 
 export function DashboardPage() {
+  const { t } = useTranslation();
   const status = useSystemStatus();
   const usage = useUsageSummary();
   const dashboard = useDashboardSummary();
@@ -60,23 +62,23 @@ export function DashboardPage() {
   const d = dashboard.data;
 
   const stats: Stat[] = [
-    { label: "Agents configurés", icon: Bot, value: status.data ? String(status.data.agentCount) : null },
-    { label: "Agents actifs", icon: Activity, value: d ? String(d.activeAgents) : null },
-    { label: "Tâches terminées", icon: CheckCircle2, value: d ? String(d.completedRuns) : null },
-    { label: "Tâches échouées", icon: XCircle, value: d ? String(d.failedRuns) : null },
-    { label: "Tokens consommés", icon: Hash, value: u ? formatTokens(u.promptTokens + u.completionTokens) : null },
-    { label: "Coût estimé", icon: Coins, value: u ? formatUsd(u.costUsd) : null },
-    { label: "Temps d'exécution", icon: Timer, value: d ? formatDuration(d.totalExecutionMs) : null },
+    { label: t("Agents configurés"), icon: Bot, value: status.data ? String(status.data.agentCount) : null },
+    { label: t("Agents actifs"), icon: Activity, value: d ? String(d.activeAgents) : null },
+    { label: t("Tâches terminées"), icon: CheckCircle2, value: d ? String(d.completedRuns) : null },
+    { label: t("Tâches échouées"), icon: XCircle, value: d ? String(d.failedRuns) : null },
+    { label: t("Tokens consommés"), icon: Hash, value: u ? formatTokens(u.promptTokens + u.completionTokens) : null },
+    { label: t("Coût estimé"), icon: Coins, value: u ? formatUsd(u.costUsd) : null },
+    { label: t("Temps d'exécution"), icon: Timer, value: d ? formatDuration(d.totalExecutionMs) : null },
   ];
   const loading = status.isPending || usage.isPending || dashboard.isPending;
 
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight">Vue d'ensemble</h2>
+        <h2 className="text-xl font-semibold tracking-tight">{t("Vue d'ensemble")}</h2>
         <p className="text-sm text-muted-foreground">
-          État du runtime local, activité des agents et consommation OpenRouter.
-          Actualisation automatique toutes les 5 secondes.
+          {t("État du runtime local, activité des agents et consommation OpenRouter.")}
+          {t("Actualisation automatique toutes les 5 secondes.")}
         </p>
       </div>
 
@@ -91,12 +93,12 @@ export function DashboardPage() {
       <Card className="gap-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="font-semibold">Activité récente</h3>
+            <h3 className="font-semibold">{t("Activité récente")}</h3>
             <p className="text-xs text-muted-foreground">
               {d ? `${d.runningRuns} exécution(s) en cours · 8 dernières exécutions maximum` : "Chargement de l'activité…"}
             </p>
           </div>
-          <Link to="/agents" className="text-sm text-primary underline-offset-4 hover:underline">Gérer les agents</Link>
+          <Link to="/agents" className="text-sm text-primary underline-offset-4 hover:underline">{t("Gérer les agents")}</Link>
         </div>
 
         {dashboard.isPending ? (
@@ -113,7 +115,7 @@ export function DashboardPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{run.agentName}</span>
                     <Badge variant={run.status === "failed" ? "destructive" : run.status === "running" ? "default" : "outline"}>
-                      {statusLabel(run.status)}
+                      {t(statusLabel(run.status))}
                     </Badge>
                   </div>
                   <p className="line-clamp-2 text-sm text-muted-foreground">{run.mission}</p>
@@ -131,7 +133,7 @@ export function DashboardPage() {
         ) : (
           <EmptyState
             icon={Bot}
-            title="Aucune exécution pour le moment"
+            title={t("Aucune exécution pour le moment")}
             description={<>Créez un agent et lancez une mission pour afficher son activité ici. Configurez d'abord OpenRouter dans <Link to="/models" className="text-primary underline-offset-4 hover:underline">Models</Link>.</>}
           />
         )}
