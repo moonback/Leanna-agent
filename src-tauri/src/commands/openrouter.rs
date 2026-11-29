@@ -435,7 +435,7 @@ mod tests {
     use super::*;
     use crate::database::{self, Database, DB_FILE_NAME};
     use tauri::ipc::{Channel, InvokeResponseBody};
-    use std::{sync::Arc, time::Duration};
+    use std::time::Duration;
     use wiremock::{matchers::{method, path}, Mock, MockServer, ResponseTemplate};
 
     async fn mock_client(body: &'static str, delay: Duration) -> (MockServer, OpenRouterClient) {
