@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from "react";
-import {Download,RefreshCw,Trash2,FolderOpen,BookOpen,Search,Power,PowerOff,Tag,FileArchive,Plus, Github} from "lucide-react";
+import {Download,RefreshCw,Trash2,FolderOpen,BookOpen,Search,Power,PowerOff,Tag,FileArchive,Plus,GitBranch} from "lucide-react";
 import {toast} from "sonner";
 import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
@@ -58,7 +58,7 @@ export function SkillsPage(){
     <Card className="flex flex-col gap-3 p-4"><div className="flex items-center gap-2"><FolderOpen className="size-5 text-muted-foreground"/><h3 className="font-semibold">Importer depuis un dossier</h3></div><p className="flex-1 text-sm text-muted-foreground">Sélectionner un dossier local contenant un fichier SKILL.md.</p><Button className="w-full" variant="outline" onClick={()=>setActiveDialog("folder")}><FolderOpen/> Ouvrir</Button></Card>
     <Card className="flex flex-col gap-3 p-4"><div className="flex items-center gap-2"><FileArchive className="size-5 text-muted-foreground"/><h3 className="font-semibold">Importer depuis une archive ZIP</h3></div><p className="flex-1 text-sm text-muted-foreground">Importer une archive Agent Skill compatible (10 Mo maximum).</p><Button className="w-full" variant="outline" onClick={()=>setActiveDialog("zip")}><FileArchive/> Ouvrir</Button></Card>
     <Card className="flex flex-col gap-3 p-4"><div className="flex items-center gap-2"><BookOpen className="size-5 text-muted-foreground"/><h3 className="font-semibold">Créer un Skill personnalisé</h3></div><p className="flex-1 text-sm text-muted-foreground">Rédiger les instructions et les métadonnées d’un nouveau Skill.</p><Button className="w-full" variant="outline" onClick={()=>setActiveDialog("custom")}><Plus/> Ouvrir</Button></Card>
-    <Card className="flex flex-col gap-3 p-4"><div className="flex items-center gap-2"><Github className="size-5 text-muted-foreground"/><h3 className="font-semibold">Installer depuis GitHub</h3></div><p className="flex-1 text-sm text-muted-foreground">Installer un Skill depuis un dépôt ou un dossier GitHub.</p><Button className="w-full" variant="outline" onClick={()=>setActiveDialog("github")}><Github/> Ouvrir</Button></Card>
+    <Card className="flex flex-col gap-3 p-4"><div className="flex items-center gap-2"><GitBranch className="size-5 text-muted-foreground"/><h3 className="font-semibold">Installer depuis GitHub</h3></div><p className="flex-1 text-sm text-muted-foreground">Installer un Skill depuis un dépôt ou un dossier GitHub.</p><Button className="w-full" variant="outline" onClick={()=>setActiveDialog("github")}><Github/> Ouvrir</Button></Card>
    </div>
   </section>
   <Dialog open={activeDialog==="folder"} onOpenChange={open=>!open&&setActiveDialog(null)}>
