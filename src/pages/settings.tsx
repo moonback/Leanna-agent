@@ -1,98 +1,45 @@
-import type { ReactNode } from "react";
-import { Link } from "react-router";
+import {useEffect} from "react";
+import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
+import {Database,RefreshCw,Save} from "lucide-react";
+import {toast} from "sonner";
 
-import { ErrorState } from "@/components/error-state";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useOpenRouterStatus } from "@/hooks/use-openrouter";
-import { useSystemStatus } from "@/hooks/use-system-status";
-import { formatBytes } from "@/lib/format";
+import {ErrorState} from "@/components/error-state";
+import {Badge} from "@/components/ui/badge";
+import {Button} from "@/components/ui/button";
+import {Card} from "@/components/ui/card";
+import {useOpenRouterStatus} from "@/hooks/use-openrouter";
+import {useSystemStatus} from "@/hooks/use-system-status";
+import {formatBytes} from "@/lib/format";
+import {settings,type AppSettings,type PermissionDefaults} from "@/services/settings";
 
-function Section({ title, phase, children }: { title: string; phase?: number; children: ReactNode }) {
-  return (
-    <Card className="gap-0 p-0">
-      <div className="flex items-center justify-between border-b px-5 py-3">
-        <h3 className="text-sm font-semibold">{title}</h3>
-        {phase && <Badge variant="secondary">Phase {phase}</Badge>}
-      </div>
-      <dl className="divide-y">{children}</dl>
-    </Card>
-  );
-}
+const defaultPermissions:PermissionDefaults={fsRead:false,fsWrite:false,fsDelete:false,networkEnabled:false,approvalMode:"manual"};
+const formatDate=(seconds:number)=>new Date(seconds*1000).toLocaleString();
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[200px_1fr] items-center gap-4 px-5 py-3 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-all" data-selectable>
-        {children}
-      </dd>
-    </div>
-  );
-}
-
-export function SettingsPage() {
-  const status = useSystemStatus();
-  const ai = useOpenRouterStatus();
-  const s = status.data;
-  const v = (node: ReactNode) => (status.isPending ? <Skeleton className="h-4 w-40" /> : node);
-
-  return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight">Paramètres</h2>
-        <p className="text-sm text-muted-foreground">
-          Les sections marquées d'une phase deviennent modifiables lorsque le module correspondant est livré.
-        </p>
-      </div>
-
-      {status.isError && <ErrorState error={status.error} onRetry={() => void status.refetch()} />}
-
-      <Section title="Général">
-        <Row label="Langue">Français</Row>
-        <Row label="Thème">Sombre (par défaut)</Row>
-      </Section>
-
-      <Section title="IA">
-        <Row label="Fournisseur">OpenRouter (https://openrouter.ai/api/v1)</Row>
-        <Row label="Clé API">
-          {ai.isPending ? (
-            <Skeleton className="h-4 w-40" />
-          ) : ai.data?.configured ? (
-            "Configurée · Windows Credential Manager"
-          ) : (
-            "Non configurée"
-          )}
-        </Row>
-        <Row label="Modèle par défaut">
-          {ai.data?.defaultModel ? <span className="font-mono text-xs">{ai.data.defaultModel}</span> : "Aucun"}
-        </Row>
-        <Row label="Configuration">
-          <Link to="/models" className="text-primary hover:underline">
-            Gérer la clé, tester la connexion et choisir le modèle →
-          </Link>
-        </Row>
-      </Section>
-
-      <Section title="Stockage">
-        <Row label="Base de données">{v(<span className="font-mono text-xs">{s?.databasePath}</span>)}</Row>
-        <Row label="Taille">{v(s && formatBytes(s.databaseSizeBytes))}</Row>
-        <Row label="Version du schéma">{v(s?.schemaVersion ?? "aucune migration")}</Row>
-      </Section>
-
-      <Section title="Sécurité" phase={5}>
-        <Row label="Permissions par défaut">Tout refusé (lecture, écriture, réseau désactivés)</Row>
-        <Row label="Approbations">Manuelles par défaut</Row>
-      </Section>
-
-      <Section title="À propos">
-        <Row label="Version">{v(s?.appVersion)}</Row>
-        <Row label="Plateforme">{v(s && `${s.os} / ${s.arch}`)}</Row>
-        <Row label="Stack">Tauri 2 · Rust · SQLite (SQLx) · React · TypeScript</Row>
-        <Row label="Documentation">docs/ dans le dépôt du projet</Row>
-        <Row label="Licences">Dépendances sous licences MIT / Apache-2.0 (voir package.json et Cargo.toml)</Row>
-      </Section>
-    </div>
-  );
+export function SettingsPage(){
+ const qc=useQueryClient();
+ const status=useSystemStatus(),ai=useOpenRouterStatus();
+ const prefs=useQuery({queryKey:["settings"],queryFn:settings.get});
+ const backups=useQuery({queryKey:["settings","backups"],queryFn:settings.backups});
+ const values=prefs.data??{};
+ const theme=values["appearance.theme"]??"dark";
+ const language=values["general.language"]??"fr";
+ const notifications=values["notifications.enabled"]??true;
+ const network=values["network.policy"]??"allowlist";
+ const permissions=values["permissions.defaults"]??defaultPermissions;
+ useEffect(()=>{document.documentElement.classList.toggle("dark",theme==="dark");document.documentElement.lang=language;},[theme,language]);
+ const save=useMutation({mutationFn:(v:{key:keyof AppSettings;value:AppSettings[keyof AppSettings]})=>settings.set(v.key,v.value),onSuccess:()=>{void qc.invalidateQueries({queryKey:["settings"]});toast.success("Paramètre enregistré")},onError:e=>toast.error("Enregistrement impossible",{description:String(e)})});
+ const backup=useMutation({mutationFn:settings.createBackup,onSuccess:()=>{void qc.invalidateQueries({queryKey:["settings","backups"]});toast.success("Sauvegarde créée")},onError:e=>toast.error("Sauvegarde impossible",{description:String(e)})});
+ const setPermission=(key:keyof PermissionDefaults,value:boolean|string)=>{
+  const next={...permissions,[key]:value} as PermissionDefaults;
+  save.mutate({key:"permissions.defaults",value:next});
+ };
+ return <div className="space-y-6">
+  <div className="space-y-1"><h2 className="text-xl font-semibold tracking-tight">Paramètres</h2><p className="text-sm text-muted-foreground">Préférences locales, politique de sécurité et sauvegardes.</p></div>
+  {prefs.isError&&<ErrorState error={prefs.error} onRetry={()=>void prefs.refetch()}/>}
+  <Card className="gap-0 p-0"><div className="border-b px-5 py-3"><h3 className="text-sm font-semibold">Apparence et langue</h3></div><div className="grid gap-4 p-5 sm:grid-cols-2"><label className="space-y-1 text-sm"><span className="text-muted-foreground">Thème</span><select className="h-9 w-full rounded-md border bg-background px-3" value={theme} onChange={e=>save.mutate({key:"appearance.theme",value:e.target.value as AppSettings["appearance.theme"]})}><option value="dark">Sombre</option><option value="light">Clair</option></select></label><label className="space-y-1 text-sm"><span className="text-muted-foreground">Langue préférée</span><select className="h-9 w-full rounded-md border bg-background px-3" value={language} onChange={e=>save.mutate({key:"general.language",value:e.target.value as AppSettings["general.language"]})}><option value="fr">Français</option><option value="en">English</option></select></label><label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={notifications} onChange={e=>save.mutate({key:"notifications.enabled",value:e.target.checked})}/> Notifications dans l'application (approbations en attente)</label></div></Card>
+  <Card className="gap-0 p-0"><div className="border-b px-5 py-3"><h3 className="text-sm font-semibold">Sécurité et permissions par défaut</h3></div><div className="space-y-4 p-5"><label className="block space-y-1 text-sm"><span className="text-muted-foreground">Politique réseau globale</span><select className="h-9 w-full rounded-md border bg-background px-3 sm:max-w-sm" value={network} onChange={e=>save.mutate({key:"network.policy",value:e.target.value as AppSettings["network.policy"]})}><option value="allowlist">Allowlist des domaines autorisés</option><option value="disabled">Réseau désactivé</option></select></label><div className="space-y-2"><p className="text-sm font-medium">Permissions initiales des nouveaux agents</p><div className="grid gap-2 sm:grid-cols-2">{([["fsRead","Lecture de fichiers"],["fsWrite","Écriture de fichiers"],["fsDelete","Suppression de fichiers"],["networkEnabled","Accès réseau"]] as const).map(([key,label])=><label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={permissions[key]} onChange={e=>setPermission(key,e.target.checked)}/>{label}</label>)}</div><label className="block space-y-1 text-sm sm:max-w-sm"><span className="text-muted-foreground">Mode d'approbation par défaut</span><select className="h-9 w-full rounded-md border bg-background px-3" value={permissions.approvalMode} onChange={e=>setPermission("approvalMode",e.target.value)}><option value="manual">Manuel</option><option value="auto">Automatique</option><option value="deny">Tout refuser</option></select></label></div><p className="text-xs text-muted-foreground">Ces valeurs s'appliquent aux nouveaux agents. La politique réseau désactivée bloque globalement les outils réseau, même si un agent les autorise.</p></div></Card>
+  <Card className="gap-0 p-0"><div className="flex items-center justify-between border-b px-5 py-3"><h3 className="text-sm font-semibold">Sauvegardes de la base SQLite</h3><Button size="sm" onClick={()=>backup.mutate()} disabled={backup.isPending}><Save/> Créer une sauvegarde</Button></div><div className="space-y-3 p-5"><p className="text-xs text-muted-foreground">Les sauvegardes sont stockées localement dans le dossier de données de Leanna.</p>{backups.isError&&<p className="text-sm text-destructive">Impossible de lister les sauvegardes : {String(backups.error)}</p>}{(backups.data??[]).map(item=><div key={item.fileName} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-sm last:border-0"><div className="min-w-0"><p className="truncate font-mono text-xs">{item.fileName}</p><p className="text-xs text-muted-foreground">{formatDate(item.createdAtUnix)}</p></div><Badge variant="outline">{formatBytes(item.sizeBytes)}</Badge></div>)}{backups.isSuccess&&backups.data.length===0&&<p className="text-sm text-muted-foreground">Aucune sauvegarde créée.</p>}<Button variant="outline" size="sm" onClick={()=>void backups.refetch()}><RefreshCw/> Actualiser</Button></div></Card>
+  <Card className="gap-0 p-0"><div className="border-b px-5 py-3"><h3 className="text-sm font-semibold">IA et stockage</h3></div><div className="grid gap-3 p-5 text-sm sm:grid-cols-2"><div><p className="text-xs text-muted-foreground">Fournisseur</p>OpenRouter</div><div><p className="text-xs text-muted-foreground">Clé API</p>{ai.data?.configured?"Configurée · Windows Credential Manager":"Non configurée"}</div><div><p className="text-xs text-muted-foreground">Modèle par défaut</p><span className="font-mono text-xs">{ai.data?.defaultModel??"Aucun"}</span></div><div><p className="text-xs text-muted-foreground">Base de données</p><span className="break-all font-mono text-xs">{status.data?.databasePath??"…"}</span></div><div><p className="text-xs text-muted-foreground">Taille</p>{status.data?formatBytes(status.data.databaseSizeBytes):"…"}</div><div><p className="text-xs text-muted-foreground">Version du schéma</p>{status.data?.schemaVersion??"…"}</div></div></Card>
+  <div className="flex items-center gap-2 text-xs text-muted-foreground"><Database className="size-3"/> {status.data?.appVersion??"Leanna"} · Tauri 2 · SQLite</div>
+ </div>;
 }
