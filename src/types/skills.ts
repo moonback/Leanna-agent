@@ -4,4 +4,5 @@ export type Skill = {
   path: string;
   skillMd: string;
   resources: string[];
+  managed: boolean;
 };
