@@ -80,3 +80,12 @@ La page Skills permet de vérifier la disponibilité et l'installation des paque
 - Les scripts sont détectés comme ressources, mais ne sont pas exécutés automatiquement. Leur exécution nécessite un outil explicitement autorisé et une politique de sécurité dédiée.
 
 La détection se fait au démarrage de chaque commande de découverte et à chaque mission : aucun redémarrage ni enregistrement manuel n'est requis après l'ajout d'un Skill.
+
+
+## Import des OpenAI/Codex Agent Skills
+
+L'import de dossier, ZIP et GitHub accepte le format ouvert Agent Skills utilisé par OpenAI/Codex : un dossier contenant `SKILL.md` avec les champs YAML `name` et `description`, ainsi que des ressources facultatives (`scripts/`, `references/`, `assets/`). Les dossiers `agents/openai.yaml` sont conservés et identifient l'origine OpenAI/Codex. Le nom OpenAI est validé selon la convention Agent Skills (64 caractères maximum, minuscules, chiffres et tirets) et la description est limitée à 1 024 caractères.
+
+Les métadonnées UI d'`agents/openai.yaml` restent dans le dossier importé. Les dépendances d'outils déclarées dans ce fichier ne sont pas installées ni connectées : elles sont signalées dans la fiche du Skill. Les scripts sont conservés comme ressources et ne sont jamais exécutés automatiquement. L'import n'accorde aucune permission et ne crée aucun outil.
+
+Un Skill qui ne possède pas `agents/openai.yaml` mais respecte le manifeste commun est identifié comme `Agent Skills` ; les Skills créés avec l'ancien format Leanna restent identifiés comme tels. Le format commun permet aussi d'importer les Skills Claude compatibles avec le standard Agent Skills, sans prétendre prendre en charge les extensions propres à Claude.
