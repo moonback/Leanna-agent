@@ -9,8 +9,8 @@
 
 - **Agents** : création et gestion des agents, configuration des modèles et exécution de missions.
 - **Runtime IA** : appels OpenRouter en streaming, gestion des tool calls, limites de temps/itérations/budget, reprise et arrêt des exécutions.
-- **Moteur d'outils** : registre central, validation des paramètres JSON Schema, permissions, niveaux de risque et délais d'expiration. Outils intégrés pour les fichiers, la recherche, le calcul, la date/heure et les requêtes HTTP contrôlées.
-- **Sécurité** : approbations manuelles persistées, autorisations ponctuelles liées aux paramètres, révocation, refus des opérations critiques et arrêt global coopératif.
+- **Moteur d'outils** : registre central, validation des paramètres JSON Schema, permissions, niveaux de risque et délais d'expiration. Outils intégrés pour les fichiers, la recherche, le calcul, la date/heure et les requêtes HTTP contrôlées. Les dossiers accessibles aux outils fichiers sont configurables individuellement pour chaque agent depuis la page **Outils**, via le sélecteur natif Windows.
+- **Sécurité** : approbations manuelles persistées, autorisations ponctuelles liées aux paramètres, révocation, refus des opérations critiques et arrêt global coopératif. Les permissions fichiers sont limitées aux dossiers explicitement autorisés par agent ; lecture et écriture restent soumises à leurs permissions dédiées.
 - **Mémoire locale** : mémoire de conversation, de mission et persistante par agent, avec recherche textuelle et opérations CRUD. Les données sont isolées par agent. La recherche vectorielle n'est pas encore implémentée.
 - **Execution Monitor** : suivi des exécutions, étapes, appels IA et outils, durée, tokens, coûts et erreurs.
 - **Statistiques** : agrégats par agent, modèle et jour, avec filtres de dates.
@@ -23,7 +23,7 @@
 - CI corrigée pour valider `master` et la branche Phase 7.
 - Workflow de release Windows NSIS déclenché par tag `v*` ou lancement manuel ; vérifications frontend/Rust avant packaging.
 
-La Phase 7 n'est pas encore terminée et les workflows doivent être validés par CI avant toute publication.
+La Phase 7 n'est pas encore terminée. La gestion des dossiers locaux autorisés par agent est intégrée ; les workflows et le packaging doivent encore être validés avant toute publication.
 
 ## Stack technique
 

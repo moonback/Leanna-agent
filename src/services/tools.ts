@@ -15,4 +15,5 @@ export const tools={
   setRegistryEnabled:(toolId:string,enabled:boolean)=>call<void>("tools_set_registry_enabled",{toolId,enabled}),
   setAgentEnabled:(agentId:string,toolId:string,enabled:boolean)=>call<void>("tools_set_agent_enabled",{agentId,toolId,enabled}),
   setPermissions:(agentId:string,permissions:AgentToolPermissions)=>call<void>("tools_set_permissions",{agentId,permissions}),
+  selectFolder:()=>call<string|null>("tools_select_folder"),
 };
