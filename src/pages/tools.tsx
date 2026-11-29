@@ -43,7 +43,7 @@ export function ToolsPage(){
    {!agents.data?.length&&<p className="text-sm text-muted-foreground">Créez un agent dans Agents pour configurer ses outils.</p>}
   </Card>
   <section className="space-y-3">
-   <div><h3 className="font-semibold">{t("Registre des 7 outils")}</h3><p className="text-xs text-muted-foreground">Désactiver ici un outil le retire du catalogue présenté au modèle pour tous les agents.</p></div>
+   <div><h3 className="font-semibold">{t("Registre des 8 outils")}</h3><p className="text-xs text-muted-foreground">Désactiver ici un outil le retire du catalogue présenté au modèle pour tous les agents.</p></div>
    {(api.list.data??[]).map(({descriptor:d,globalEnabled,agentEnabled})=><Card key={d.id} className="flex flex-col gap-3 p-4">
     <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h4 className="font-medium">{d.name}</h4><Badge variant="outline">{riskLabel[d.riskLevel]??d.riskLevel}</Badge><Badge variant="secondary">{d.timeoutMs} ms</Badge></div><p className="mt-1 text-sm text-muted-foreground">{d.description}</p><p className="mt-2 text-xs text-muted-foreground">Permissions : {d.permissions.length?d.permissions.join(", "):"aucune"} · ID : <code>{d.id}</code></p><details className="mt-2"><summary className="cursor-pointer text-xs text-muted-foreground">Schéma JSON des paramètres</summary><pre className="mt-2 max-h-40 overflow-auto rounded bg-muted p-2 text-xs">{JSON.stringify(d.parameters,null,2)}</pre></details></div>
      <div className="grid gap-2 text-sm sm:min-w-48">
