@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useMemo,useState} from "react";
 import {useTranslation} from "@/lib/i18n";
 import {FolderPlus,Shield,RefreshCw,Trash2,FolderOpen,FileText,ChevronUp} from "lucide-react";
 import {toast} from "sonner";
@@ -34,6 +34,18 @@ export function ToolsPage(){
  useEffect(()=>{const firstAgent=agents.data?.[0];if(!agentId&&firstAgent)setAgentId(firstAgent.id)},[agents.data,agentId]);
  useEffect(()=>{if(api.permissions.data)setDraft(api.permissions.data)},[api.permissions.data]);
  useEffect(()=>{if(agentId&&draft.fsRead&&explorerRoot)void loadExplorer(explorerRoot);else{setExplorerPath("");setExplorerEntries([]);setPreview(null);}},[agentId,draft.fsRead,explorerRoot,loadExplorer]);
+ const saved=api.permissions.data;
+ const dirty=!!saved&&JSON.stringify(draft)!==JSON.stringify(saved);
+ const validation=useMemo(()=>{
+  const errors:string[]=[];
+  if(draft.allowedMethods.length===0)errors.push("Sélectionnez au moins une méthode HTTP.");
+  if(!Number.isInteger(draft.maxActions)||draft.maxActions<1||draft.maxActions>1000)errors.push("Le nombre d'appels doit être compris entre 1 et 1000.");
+  if(!Number.isInteger(draft.maxIterations)||draft.maxIterations<1||draft.maxIterations>50)errors.push("Les itérations doivent être comprises entre 1 et 50.");
+  if(!Number.isInteger(draft.timeoutSecs)||draft.timeoutSecs<1||draft.timeoutSecs>86400)errors.push("Le timeout doit être compris entre 1 et 86400 secondes.");
+  if(!Number.isFinite(draft.budgetUsd)||draft.budgetUsd<0||draft.budgetUsd>10000)errors.push("Le budget doit être compris entre 0 et 10000 USD.");
+  if(draft.allowedDomains.some(domain=>!domain||domain.includes("/")||domain.includes(":")||domain.includes(" ")||domain.includes("..")))errors.push("Un domaine autorisé est invalide.");
+  return errors;
+ },[draft]);
  const patch=(p:Partial<AgentToolPermissions>)=>setDraft(v=>({...v,...p}));
  const toggleMethod=(method:string)=>patch({allowedMethods:draft.allowedMethods.includes(method)?draft.allowedMethods.filter(x=>x!==method):[...draft.allowedMethods,method]});
  return <div className="space-y-6">
@@ -79,7 +91,8 @@ export function ToolsPage(){
      <div className="space-y-1"><Label>{t("Timeout maximal (secondes)")}</Label><Input type="number" min={1} max={86400} value={draft.timeoutSecs} onChange={e=>patch({timeoutSecs:Number(e.target.value)})}/></div>
      <div className="space-y-1"><Label>{t("Budget maximal (USD, 0 = limite agent)")}</Label><Input type="number" min={0} step={0.01} max={10000} value={draft.budgetUsd} onChange={e=>patch({budgetUsd:Number(e.target.value)})}/></div>
     </div>
-    <div className="flex justify-end"><Button onClick={()=>api.savePermissions.mutate(draft)} disabled={api.savePermissions.isPending}>{api.savePermissions.isPending?"Enregistrement…":"Enregistrer les permissions"}</Button></div>
+    {validation.length>0&&<div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">{validation.map(message=><p key={message}>{message}</p>)}</div>}
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><p aria-live="polite" className="text-xs text-muted-foreground">{dirty?"Modifications non enregistrées":"Permissions synchronisées"}{api.savePermissions.isError?" · Le dernier enregistrement a échoué":""}</p><div className="flex gap-2"><Button type="button" size="sm" variant="outline" disabled={!dirty||api.savePermissions.isPending||!saved} onClick={()=>setDraft(saved!)}>Annuler les changements</Button><Button onClick={()=>api.savePermissions.mutate(draft)} disabled={!dirty||validation.length>0||api.savePermissions.isPending}>{api.savePermissions.isPending?"Enregistrement…":"Enregistrer les permissions"}</Button></div></div>
    </Card>
   </section>}
   {agentId&&<section className="space-y-3">
