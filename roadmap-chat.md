@@ -2,7 +2,7 @@
 
 > **Statut :** route dédiée `/chat` implémentée ; les autres évolutions de la roadmap restent à réaliser  
 > **Périmètre :** espace de discussion autonome sur une route dédiée, séparée du dashboard, avec chat OpenRouter et lancement de missions d'agents  
-> **Branche de référence :** `feature/home-chat-agent-workspace`  
+> **Branche de référence :** `feature/chat-phase-0-reliability` (travaux Phase 0)  
 > **Objectif :** faire évoluer le chat actuel en un véritable espace de travail fiable, lisible, configurable et extensible, sans fragiliser le runtime des agents.
 
 ## Suivi d'implémentation
