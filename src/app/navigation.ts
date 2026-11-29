@@ -52,6 +52,13 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    path: "/skills",
+    label: "Skills",
+    description: "Importer et gérer les compétences spécialisées",
+    icon: BookOpen,
+    phase: 4,
+  },
+  {
     path: "/tools",
     label: "Outils",
     description: "Registre centralisé des outils d'agents",
