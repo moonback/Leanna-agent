@@ -154,7 +154,7 @@ export function ChatWorkspace() {
         messages,
         onDelta: (delta) => {
           if (activeRequestRef.current !== requestId) return;
-          setRequestState((current) => transitionChatRequest(current, "active"));
+          setRequestState((current) => current === "cancellation_requested" ? current : transitionChatRequest(current, "active"));
           setHistory((current) => current.map((item) => item.id === responseId ? appendChatDelta(item as ChatEntry, requestId, delta) : item));
         },
       });
