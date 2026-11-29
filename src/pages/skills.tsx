@@ -7,10 +7,11 @@ import {Card} from "@/components/ui/card";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import {skills as skillsService} from "@/services/skills";
-import type {Skill} from "@/types/skills";
+import type {Skill,SkillUsage} from "@/types/skills";
 
 export function SkillsPage(){
  const [items,setItems]=useState<Skill[]>([]);
+ const [history,setHistory]=useState<SkillUsage[]>([]);
  const [source,setSource]=useState("");
  const [githubUrl,setGithubUrl]=useState("");
  const [query,setQuery]=useState("");
@@ -18,7 +19,7 @@ export function SkillsPage(){
  const [loading,setLoading]=useState(false);
  const [busy,setBusy]=useState(false);
  const [changing,setChanging]=useState<string|null>(null);
- const refresh=async()=>{setLoading(true);try{setItems(await skillsService.list())}catch(e){toast.error("Chargement des Skills impossible",{description:String(e)})}finally{setLoading(false)}};
+ const refresh=async()=>{setLoading(true);try{const [skills,usage]=await Promise.all([skillsService.list(),skillsService.history()]);setItems(skills);setHistory(usage)}catch(e){toast.error("Chargement des Skills impossible",{description:String(e)})}finally{setLoading(false)}};
  useEffect(()=>{void refresh()},[]);
  const categories=useMemo(()=>Array.from(new Set(items.map(s=>s.category||"general"))).sort(),[items]);
  const filtered=useMemo(()=>items.filter(s=>(category==="all"||s.category===category)&&(!query.trim()||[s.name,s.description,s.category].join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))),[items,category,query]);
@@ -48,5 +49,9 @@ export function SkillsPage(){
     <div className="flex shrink-0 gap-2">{<Button size="sm" variant="outline" onClick={()=>void toggle(skill)} disabled={changing===skill.name}>{skill.enabled?<><PowerOff/> Désactiver</>:<><Power/> Activer</>}</Button>}{skill.managed&&<Button size="sm" variant="destructive" onClick={()=>void remove(skill.name)}><Trash2/> Supprimer</Button>}</div>
    </Card>)}
   </section>
+  <details className="rounded-lg border p-4">
+   <summary className="cursor-pointer font-semibold">Historique d’utilisation ({history.length})</summary>
+   {history.length===0?<p className="mt-3 text-sm text-muted-foreground">Aucune activation automatique enregistrée.</p>:<ul className="mt-3 space-y-2">{history.map((event,index)=><li key={index} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{event.name} <span className="text-muted-foreground">v{event.version}</span></span><time className="text-xs text-muted-foreground">{new Date(event.usedAt).toLocaleString()}</time></li>)}</ul>}
+  </details>
  </div>;
 }
