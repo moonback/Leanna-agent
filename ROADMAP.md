@@ -4,7 +4,7 @@ Dernière mise à jour : 2026-11-29
 
 ## État d'avancement
 
-**Phases 1 à 6 intégrées dans master.**
+**Phases 1 à 6 intégrées dans master ; la gestion des dossiers locaux par agent (Phase 7) est également livrée.**
 
 | Phase | Domaine | État |
 |---|---|---|
@@ -65,6 +65,13 @@ Dernière mise à jour : 2026-11-29
 - Correction des déclencheurs CI : validation sur `master`, pull requests vers `master` et branche Phase 7.
 - Ajout d'un workflow de packaging Windows NSIS et de publication GitHub Release sur les tags `v*`.
 - Ajout d'un test d'interface pour vérifier la langue anglaise dans les paramètres.
+
+### Fonctionnalité livrée — accès aux dossiers locaux par agent
+- Sélecteur natif Windows depuis la page Outils pour choisir un dossier existant.
+- Liste d'autorisation distincte pour chaque agent, avec possibilité de retirer un dossier.
+- Les permissions de lecture et d'écriture restent indépendantes et doivent être activées explicitement.
+- Contrôles Rust existants réutilisés pour vérifier les chemins, les canonicaliser et refuser les liens symboliques/jonctions hors périmètre.
+- La sélection d'un dossier ne suffit pas à autoriser la lecture ou l'écriture : configurer aussi les cases de permissions correspondantes et enregistrer les changements.
 
 ### Reste à faire
 1. Terminer la traduction de tous les libellés, formulaires, notifications et états des écrans secondaires.
