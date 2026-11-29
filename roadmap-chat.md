@@ -9,10 +9,12 @@
 
 | Phase | État | Branche |
 |---|---|---|
-| Phase 0 — Fiabiliser le socle | En cours — validations locales complètes ; intégration, annulation et reprise à compléter | `feature/chat-phase-0-reliability` |
+| Phase 0 — Fiabiliser le socle | En cours — lot 2 : machine à états des requêtes et couverture unitaire ; intégration UI/runtime et validations à compléter | `feature/chat-phase-0-cancellation` |
 | Phases 1 à 5 | À commencer | — |
 
 ### Journal de livraison
+
+- **Phase 0 / lot 2 (en cours) :** ajout d’une machine à états pure pour le cycle de vie d’une requête (`idle`, `starting`, `active`, `cancellation_requested`, `completed`, `cancelled`, `failed`) et de tests couvrant les transitions valides, le refus des transitions invalides, la demande d’annulation avant réception du `runId` et le retour à l’état actif si l’annulation est refusée. L’intégration de cette machine dans `ChatWorkspace`, les tests d’intégration OpenRouter/agents et les validations complètes restent à faire.
 
 - **Phase 0 / lot 1 :** états explicites des réponses, identifiants de requête/exécution, filtrage des événements tardifs, distinction des erreurs et des réponses vides, conservation du résultat final et de `finishReason`.
 - **Annulation :** la demande d'arrêt reste en attente de confirmation du runtime ; l'interface ne repasse plus prématurément à l'état inactif. Pour les agents, une demande faite avant la réception du `runId` est mise en attente.
