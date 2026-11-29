@@ -143,14 +143,30 @@ pub fn apply_event(data: &str, out: &mut ChatOutcome, on_delta: &mut impl FnMut(
         return Err(status_error(status, err.message.as_deref().unwrap_or(""), None));
     }
     for choice in chunk.choices {
-        if let Some(text) = choice.delta.and_then(|d| d.content).filter(|t| !t.is_empty()) {
-            out.content.push_str(&text);
-            on_delta(&text);
+        if let Some(delta) = choice.delta {
+            if let Some(text) = delta.content.filter(|t| !t.is_empty()) {
+                out.content.push_str(&text);
+                on_delta(&text);
+            }
+            for part in delta.tool_calls.unwrap_or_default() {
+                if out.tool_calls.len() <= part.index {
+                    out.tool_calls.resize_with(part.index + 1, || super::types::ToolCall {
+                        id: String::new(), kind: "function".into(),
+                        function: super::types::ToolCallFunction { name: String::new(), arguments: String::new() },
+                    });
+                }
+                let call = &mut out.tool_calls[part.index];
+                if let Some(id) = part.id { call.id.push_str(&id); }
+                if let Some(kind) = part.kind { call.kind = kind; }
+                if let Some(function) = part.function {
+                    if let Some(name) = function.name { call.function.name.push_str(&name); }
+                    if let Some(arguments) = function.arguments { call.function.arguments.push_str(&arguments); }
+                }
+            }
         }
-        if choice.finish_reason.is_some() {
-            out.finish_reason = choice.finish_reason;
-        }
+        if choice.finish_reason.is_some() { out.finish_reason = choice.finish_reason; }
     }
+    out.tool_calls.retain(|call| !call.id.is_empty() || !call.function.name.is_empty());
     if chunk.usage.is_some() {
         out.usage = chunk.usage;
     }
@@ -228,11 +244,11 @@ mod tests {
     }
 
     fn msgs() -> Vec<ChatMessage> {
-        vec![ChatMessage { role: "user".into(), content: "hi".into() }]
+        vec![ChatMessage { role: "user".into(), content: "hi".into(), tool_calls: None, tool_call_id: None, name: None }]
     }
 
     fn req(m: &[ChatMessage]) -> ChatRequest<'_> {
-        ChatRequest { model: "acme/m", messages: m, temperature: Some(0.2), max_tokens: None, stream: true }
+        ChatRequest { model: "acme/m", messages: m, temperature: Some(0.2), max_tokens: None, stream: true, tools: None, tool_choice: None }
     }
 
     fn sse(body: &str) -> ResponseTemplate {
