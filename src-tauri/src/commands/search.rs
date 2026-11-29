@@ -48,10 +48,11 @@ async fn search_in_pool(pool: &SqlitePool, needle: &str) -> AppResult<Vec<Global
         let agent_name: String = row.get("agent_name");
         let mission: String = row.get("mission");
         let id: String = row.get("id");
+        let run_id = id.clone();
         results.push(GlobalSearchResult {
             id, category: "mission".into(), title: mission.clone(),
             subtitle: format!("Mission · {agent_name}"), snippet: mission,
-            route: "/agents".into(), agent_id: Some(agent_id), run_id: Some(id.clone()),
+            route: "/agents".into(), agent_id: Some(agent_id), run_id: Some(run_id),
         });
     }
 
@@ -111,7 +112,7 @@ async fn search_in_pool(pool: &SqlitePool, needle: &str) -> AppResult<Vec<Global
                 title: descriptor.name.into(),
                 subtitle: if enabled.unwrap_or(0) != 0 { "Outil activé".into() } else { "Outil désactivé".into() },
                 snippet: descriptor.description.into(), route: "/tools".into(),
-                agent_id: None,
+                agent_id: None, run_id: None,
             });
         }
     }
