@@ -428,7 +428,9 @@ pub fn openrouter_cancel_chat(request_id: String, state: State<'_, OpenRouterSta
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
+    use crate::database::{self, Database, DB_FILE_NAME};
+    use tauri::ipc::{Channel, InvokeResponseBody};
+    use std::{sync::Arc, time::Duration};
     use wiremock::{matchers::{method, path}, Mock, MockServer, ResponseTemplate};
 
     async fn mock_client(body: &'static str, delay: Duration) -> (MockServer, OpenRouterClient) {
@@ -447,6 +449,109 @@ mod tests {
 
     fn msg(role: &str, content: &str) -> ChatMessage {
         ChatMessage { role: role.into(), content: content.into(), tool_calls: None, tool_call_id: None, name: None }
+    }
+
+    async fn command_fixture(
+        body: &'static str,
+        delay: Duration,
+    ) -> (tempfile::TempDir, Database, MockServer, OpenRouterState) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = database::init(dir.path().join(DB_FILE_NAME)).await.unwrap();
+        let (server, client) = mock_client(body, delay).await;
+        (dir, db, server, OpenRouterState::new(client))
+    }
+
+    fn recording_channel() -> (Channel<ChatStreamEvent>, Arc<Mutex<Vec<serde_json::Value>>>) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = events.clone();
+        let channel = Channel::<ChatStreamEvent>::new(move |body| {
+            if let InvokeResponseBody::Json(json) = body {
+                sink.lock().unwrap().push(serde_json::from_str(&json).unwrap());
+            }
+            Ok(())
+        });
+        (channel, events)
+    }
+
+
+    #[tokio::test]
+    async fn openrouter_chat_runtime_persists_audited_success_and_streams_channel_deltas() {
+        let body = concat!(
+            r#"data: {"choices":[{"delta":{"content":"hello"},"finish_reason":"stop"}]}"#, "\n\n",
+            "data: [DONE]\n\n"
+        );
+        let (_dir, db, _server, state) = command_fixture(body, Duration::ZERO).await;
+        let (channel, events) = recording_channel();
+        let result = openrouter_chat_runtime(
+            "command-success".into(),
+            "test/model".into(),
+            vec![msg("user", "hello")],
+            None,
+            None,
+            channel,
+            &state,
+            &db,
+            "test-key".into(),
+        ).await.unwrap();
+
+        assert_eq!(result.content, "hello");
+        assert!(!result.cancelled);
+        let events = events.lock().unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["type"], "delta");
+        assert_eq!(events[0]["text"], "hello");
+    }
+
+    #[tokio::test]
+    async fn openrouter_chat_runtime_consumes_cancellation_requested_before_start() {
+        let (_dir, db, _server, state) =
+            command_fixture("data: [DONE]\n\n", Duration::ZERO).await;
+        assert!(state.streams.lock().unwrap().cancel("command-pre-cancel".into()));
+        let (channel, events) = recording_channel();
+        let result = openrouter_chat_runtime(
+            "command-pre-cancel".into(),
+            "test/model".into(),
+            vec![msg("user", "hello")],
+            None,
+            None,
+            channel,
+            &state,
+            &db,
+            "test-key".into(),
+        ).await.unwrap();
+
+        assert!(result.cancelled);
+        assert!(result.content.is_empty());
+        assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn openrouter_chat_runtime_cancels_an_active_command_stream() {
+        let (_dir, db, _server, state) =
+            command_fixture("data: [DONE]\n\n", Duration::from_secs(10)).await;
+        let state = Arc::new(state);
+        let state_for_task = state.clone();
+        let (channel, events) = recording_channel();
+        let task = tokio::spawn(async move {
+            openrouter_chat_runtime(
+                "command-active-cancel".into(),
+                "test/model".into(),
+                vec![msg("user", "hello")],
+                None,
+                None,
+                channel,
+                &state_for_task,
+                &db,
+                "test-key".into(),
+            ).await
+        });
+
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(state.streams.lock().unwrap().cancel("command-active-cancel".into()));
+        let result = task.await.unwrap().unwrap();
+        assert!(result.cancelled);
+        assert!(state.streams.lock().unwrap().active.is_empty());
+        assert!(events.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
