@@ -68,6 +68,87 @@ pub fn skills_history(app: AppHandle) -> AppResult<Vec<SkillUsageRecord>> {
     Ok(history)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillReview {
+    pub name: String,
+    pub rating: u8,
+    pub comment: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillReviewSummary {
+    pub name: String,
+    pub average_rating: f64,
+    pub review_count: usize,
+    pub my_review: Option<SkillReview>,
+}
+
+fn reviews_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|p| p.join("skills-reviews.json"))
+}
+
+fn read_reviews(app: &AppHandle) -> Vec<SkillReview> {
+    reviews_path(app).and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default()
+}
+
+fn save_reviews(app: &AppHandle, reviews: &[SkillReview]) -> AppResult<()> {
+    let path = reviews_path(app).ok_or_else(|| AppError::Validation("Dossier de configuration indisponible.".into()))?;
+    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+    let raw = serde_json::to_string_pretty(reviews).map_err(|e| AppError::Validation(e.to_string()))?;
+    fs::write(path, raw).map_err(|e| AppError::Validation(format!("Enregistrement des évaluations Skills: {e}")))
+}
+
+#[tauri::command]
+pub fn skills_reviews(app: AppHandle) -> AppResult<Vec<SkillReviewSummary>> {
+    let reviews = read_reviews(&app);
+    let skills = discover(&app)?;
+    Ok(skills.into_iter().map(|skill| {
+        let matching: Vec<&SkillReview> = reviews.iter().filter(|review| review.name.eq_ignore_ascii_case(&skill.name)).collect();
+        let average_rating = if matching.is_empty() { 0.0 } else {
+            matching.iter().map(|review| review.rating as f64).sum::<f64>() / matching.len() as f64
+        };
+        SkillReviewSummary {
+            name: skill.name,
+            average_rating,
+            review_count: matching.len(),
+            my_review: matching.first().map(|review| (*review).clone()),
+        }
+    }).collect())
+}
+
+#[tauri::command]
+pub fn skills_save_review(name: String, rating: u8, comment: String, app: AppHandle) -> AppResult<SkillReviewSummary> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    if !(1..=5).contains(&rating) { return Err(AppError::Validation("La note doit être comprise entre 1 et 5.".into())); }
+    let comment = comment.trim().to_string();
+    if comment.chars().count() > 2000 {
+        return Err(AppError::Validation("Le commentaire ne peut pas dépasser 2 000 caractères.".into()));
+    }
+    let skill = skills_get(name.clone(), app.clone())?;
+    let mut reviews = read_reviews(&app);
+    let now = chrono::Utc::now().to_rfc3339();
+    if let Some(existing) = reviews.iter_mut().find(|review| review.name.eq_ignore_ascii_case(&skill.name)) {
+        existing.rating = rating;
+        existing.comment = comment;
+        existing.updated_at = now;
+    } else {
+        reviews.push(SkillReview { name: skill.name.clone(), rating, comment, created_at: now.clone(), updated_at: now });
+    }
+    save_reviews(&app, &reviews)?;
+    let mine = reviews.iter().find(|review| review.name.eq_ignore_ascii_case(&skill.name)).cloned();
+    Ok(SkillReviewSummary {
+        name: skill.name,
+        average_rating: rating as f64,
+        review_count: usize::from(mine.is_some()),
+        my_review: mine,
+    })
+}
+
 fn skill_roots(app: &AppHandle) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Ok(cwd) = std::env::current_dir() {
@@ -638,6 +719,9 @@ pub fn skills_delete(name: String, app: AppHandle) -> AppResult<()> {
         return Err(AppError::Validation("Suppression refusée pour ce chemin.".into()));
     }
     fs::remove_dir_all(canonical_target).map_err(|e| AppError::Validation(format!("Suppression du Skill: {e}")))?;
+    let mut reviews = read_reviews(&app);
+    reviews.retain(|review| !review.name.eq_ignore_ascii_case(&name));
+    save_reviews(&app, &reviews)?;
     let mut sources = read_skill_sources(&app);
     if sources.remove(&name).is_some() { save_skill_sources(&app, &sources)?; }
     Ok(())
