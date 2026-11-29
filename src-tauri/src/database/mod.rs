@@ -87,7 +87,7 @@ mod tests {
             .unwrap();
             assert_eq!(n, 1, "missing table {t}");
         }
-        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(1));
+        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(2));
     }
 
     #[tokio::test]
@@ -147,6 +147,6 @@ mod tests {
         let db = init(path.clone()).await.unwrap();
         db.pool.close().await;
         let db = init(path).await.unwrap();
-        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(1));
+        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(2));
     }
 }
