@@ -35,11 +35,6 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Créer, configurer et exécuter des agents IA",
     icon: Bot,
     phase: 3,
-    planned: [
-      "Création, modification, duplication et suppression d'agents",
-      "Instructions système, modèle, température, limites et timeout",
-      "Lancement de missions, arrêt, pause et historique d'exécution",
-    ],
   },
   {
     path: "/models",

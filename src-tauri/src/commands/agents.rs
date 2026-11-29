@@ -1,0 +1,138 @@
+use std::{collections::HashMap, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Instant};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tauri::{ipc::Channel, State};
+use tokio_util::sync::CancellationToken;
+use crate::{audit::{self, Outcome}, core::error::{AppError, AppResult}, database::Database, openrouter::types::{ChatMessage, ChatRequest}, security::secrets::{self, OPENROUTER_API_KEY}};
+
+#[derive(Clone)]
+struct Control { cancel: CancellationToken, paused: Arc<AtomicBool> }
+#[derive(Default)]
+pub struct AgentsState { runs: Mutex<HashMap<String, Control>> }
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct Agent {
+ pub id:String, pub name:String, pub description:String, pub system_prompt:String, pub model_id:String,
+ pub temperature:f32, pub max_tokens:u32, pub timeout_secs:u32, pub max_iterations:u32, pub budget_usd:f64, pub status:String,
+}
+#[derive(Debug, Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct AgentInput {
+ pub name:String, #[serde(default)] pub description:String, #[serde(default)] pub system_prompt:String,
+ pub model_id:String, pub temperature:f32, pub max_tokens:u32, pub timeout_secs:u32,
+ pub max_iterations:u32, pub budget_usd:f64,
+}
+#[derive(Clone, Serialize)]
+#[serde(tag="type", rename_all="camelCase", rename_all_fields="camelCase")]
+pub enum RunEvent { Step { run_id:String, step:u32, status:String, message:String }, Delta { run_id:String, text:String }, Usage { run_id:String, prompt_tokens:u64, completion_tokens:u64, cost_usd:f64 }, Finished { run_id:String, status:String, cost_usd:f64, error:Option<String> } }
+fn validate(i:&AgentInput)->AppResult<()> {
+ if i.name.trim().is_empty() || i.name.len()>120 { return Err(AppError::Validation("Le nom doit contenir 1 à 120 caractères.".into())); }
+ if i.model_id.is_empty() || i.model_id.len()>200 || !i.model_id.chars().all(|c| c.is_ascii_alphanumeric() || "/-_.:@".contains(c)) { return Err(AppError::Validation("Identifiant de modèle invalide.".into())); }
+ if !(0.0..=2.0).contains(&i.temperature) || !(1..=1_000_000).contains(&i.max_tokens) || !(1..=86400).contains(&i.timeout_secs) || !(1..=50).contains(&i.max_iterations) || !i.budget_usd.is_finite() || i.budget_usd<0.0 { return Err(AppError::Validation("Paramètres agent hors limites.".into())); }
+ Ok(())
+}
+async fn load(pool:&sqlx::SqlitePool,id:&str)->AppResult<Agent>{
+ sqlx::query_as::<_,(String,String,String,String,String,f64,i64,i64,i64,f64,String)>("SELECT id,name,description,system_prompt,model_id,temperature,max_tokens,timeout_secs,max_iterations,budget_usd,status FROM agents WHERE id=?")
+ .bind(id).fetch_optional(pool).await?.map(|r|Agent{id:r.0,name:r.1,description:r.2,system_prompt:r.3,model_id:r.4,temperature:r.5 as f32,max_tokens:r.6 as u32,timeout_secs:r.7 as u32,max_iterations:r.8 as u32,budget_usd:r.9,status:r.10}).ok_or_else(||AppError::NotFound(format!("Agent {id}")))
+}
+#[tauri::command]
+pub async fn agents_list(db:State<'_,Database>)->AppResult<Vec<Agent>>{
+ let ids:Vec<String>=sqlx::query_scalar("SELECT id FROM agents ORDER BY updated_at DESC").fetch_all(&db.pool).await?;
+ let mut out=Vec::new(); for id in ids { out.push(load(&db.pool,&id).await?); } Ok(out)
+}
+#[tauri::command]
+pub async fn agents_create(input:AgentInput,db:State<'_,Database>)->AppResult<Agent>{
+ validate(&input)?; let id=uuid::Uuid::new_v4().to_string();
+ sqlx::query("INSERT INTO agents(id,name,description,system_prompt,model_id,temperature,max_tokens,timeout_secs,max_iterations,budget_usd) VALUES(?,?,?,?,?,?,?,?,?,?)")
+ .bind(&id).bind(input.name.trim()).bind(&input.description).bind(&input.system_prompt).bind(&input.model_id).bind(input.temperature).bind(input.max_tokens as i64).bind(input.timeout_secs as i64).bind(input.max_iterations as i64).bind(input.budget_usd).execute(&db.pool).await?;
+ sqlx::query("INSERT INTO agent_permissions(agent_id, max_iterations, timeout_secs, budget_usd) VALUES(?,?,?,?)").bind(&id).bind(input.max_iterations as i64).bind(input.timeout_secs as i64).bind(input.budget_usd).execute(&db.pool).await?;
+ audit::record(&db.pool,"agent.created",Outcome::Success,Some(&id),json!({})).await?; load(&db.pool,&id).await
+}
+#[tauri::command]
+pub async fn agents_update(agent_id:String,input:AgentInput,db:State<'_,Database>)->AppResult<Agent>{
+ validate(&input)?;
+ let result=sqlx::query("UPDATE agents SET name=?,description=?,system_prompt=?,model_id=?,temperature=?,max_tokens=?,timeout_secs=?,max_iterations=?,budget_usd=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+ .bind(input.name.trim()).bind(input.description).bind(input.system_prompt).bind(input.model_id).bind(input.temperature).bind(input.max_tokens as i64).bind(input.timeout_secs as i64).bind(input.max_iterations as i64).bind(input.budget_usd).bind(&agent_id).execute(&db.pool).await?;
+ if result.rows_affected()==0{return Err(AppError::NotFound(format!("Agent {agent_id}")))}
+ sqlx::query("UPDATE agent_permissions SET max_iterations=?,timeout_secs=?,budget_usd=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE agent_id=?").bind(input.max_iterations as i64).bind(input.timeout_secs as i64).bind(input.budget_usd).bind(&agent_id).execute(&db.pool).await?;
+ audit::record(&db.pool,"agent.updated",Outcome::Success,Some(&agent_id),json!({})).await?; load(&db.pool,&agent_id).await
+}
+#[tauri::command]
+pub async fn agents_duplicate(agent_id:String,db:State<'_,Database>)->AppResult<Agent>{
+ let a=load(&db.pool,&agent_id).await?;
+ agents_create(AgentInput{name:format!("{} (copie)",a.name),description:a.description,system_prompt:a.system_prompt,model_id:a.model_id,temperature:a.temperature,max_tokens:a.max_tokens,timeout_secs:a.timeout_secs,max_iterations:a.max_iterations,budget_usd:a.budget_usd},db).await
+}
+#[tauri::command]
+pub async fn agents_delete(agent_id:String,db:State<'_,Database>)->AppResult<()>{
+ let r=sqlx::query("DELETE FROM agents WHERE id=?").bind(&agent_id).execute(&db.pool).await?;
+ if r.rows_affected()==0{return Err(AppError::NotFound(format!("Agent {agent_id}")))}
+ audit::record(&db.pool,"agent.deleted",Outcome::Success,Some(&agent_id),json!({})).await
+}
+#[tauri::command]
+pub async fn agents_pause(run_id:String,state:State<'_,AgentsState>,db:State<'_,Database>)->AppResult<()>{
+ let c=state.runs.lock().map_err(|_|AppError::Validation("État runtime indisponible".into()))?.get(&run_id).cloned().ok_or_else(||AppError::NotFound("Exécution introuvable".into()))?;
+ c.paused.store(true,Ordering::SeqCst); sqlx::query("UPDATE agent_runs SET status='paused' WHERE id=?").bind(&run_id).execute(&db.pool).await?; Ok(())
+}
+#[tauri::command]
+pub async fn agents_resume(run_id:String,state:State<'_,AgentsState>,db:State<'_,Database>)->AppResult<()>{
+ let c=state.runs.lock().map_err(|_|AppError::Validation("État runtime indisponible".into()))?.get(&run_id).cloned().ok_or_else(||AppError::NotFound("Exécution introuvable".into()))?;
+ c.paused.store(false,Ordering::SeqCst); sqlx::query("UPDATE agent_runs SET status='running' WHERE id=?").bind(&run_id).execute(&db.pool).await?; Ok(())
+}
+#[tauri::command]
+pub async fn agents_stop(run_id:String,state:State<'_,AgentsState>)->AppResult<()>{
+ let c=state.runs.lock().map_err(|_|AppError::Validation("État runtime indisponible".into()))?.get(&run_id).cloned().ok_or_else(||AppError::NotFound("Exécution introuvable".into()))?; c.cancel.cancel(); Ok(())
+}
+#[tauri::command]
+pub async fn agents_history(agent_id:String,db:State<'_,Database>)->AppResult<Vec<serde_json::Value>>{
+ let rows=sqlx::query("SELECT id,mission,model_id,status,iterations,prompt_tokens,completion_tokens,cost_usd,error,started_at,finished_at FROM agent_runs WHERE agent_id=? ORDER BY started_at DESC LIMIT 100").bind(agent_id).fetch_all(&db.pool).await?;
+ use sqlx::Row; Ok(rows.into_iter().map(|r|json!({"id":r.get::<String,_>("id"),"mission":r.get::<String,_>("mission"),"modelId":r.get::<String,_>("model_id"),"status":r.get::<String,_>("status"),"iterations":r.get::<i64,_>("iterations"),"promptTokens":r.get::<i64,_>("prompt_tokens"),"completionTokens":r.get::<i64,_>("completion_tokens"),"costUsd":r.get::<f64,_>("cost_usd"),"error":r.get::<Option<String>,_>("error"),"startedAt":r.get::<String,_>("started_at"),"finishedAt":r.get::<Option<String>,_>("finished_at")})).collect())
+}
+#[tauri::command]
+pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent>,db:State<'_,Database>,or:State<'_,crate::commands::openrouter::OpenRouterState>,state:State<'_,AgentsState>)->AppResult<String>{
+ if mission.trim().is_empty()||mission.len()>100_000{return Err(AppError::Validation("Mission vide ou trop longue (100 000 caractères max).".into()))}
+ let a=load(&db.pool,&agent_id).await?; let key=secrets::get(OPENROUTER_API_KEY)?.ok_or_else(||AppError::NotConfigured("Configurez la clé OpenRouter.".into()))?;
+ let run=uuid::Uuid::new_v4().to_string();
+ sqlx::query("INSERT INTO agent_runs(id,agent_id,mission,model_id,status) VALUES(?,?,?,?,'running')").bind(&run).bind(&agent_id).bind(&mission).bind(&a.model_id).execute(&db.pool).await?;
+ sqlx::query("UPDATE agents SET status='running',last_run_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&agent_id).execute(&db.pool).await?;
+ let control=Control{cancel:CancellationToken::new(),paused:Arc::new(AtomicBool::new(false))};
+ state.runs.lock().map_err(|_|AppError::Validation("État runtime indisponible".into()))?.insert(run.clone(),control.clone());
+ let _=sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content) VALUES(?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind(0i64).bind("user").bind(&mission).execute(&db.pool).await?;
+ let started=Instant::now(); let mut messages=vec![ChatMessage{role:"system".into(),content:format!("{}\nTu exécutes une mission en plusieurs étapes si nécessaire. Quand le travail est terminé, commence ta réponse par [FINAL]. Si tu dois poursuivre, explique brièvement l'étape accomplie et termine par [CONTINUE]. N'utilise aucun outil.",if a.system_prompt.trim().is_empty(){"Tu es un agent utile, précis et prudent.".into()}else{a.system_prompt.clone()})},ChatMessage{role:"user".into(),content:mission.clone()}];
+ let mut total_cost=0.0f64; let mut prompt_total=0u64; let mut completion_total=0u64; let mut final_status="completed".to_string(); let mut failure=None;
+ 'runtime: for step in 1..=a.max_iterations {
+  while control.paused.load(Ordering::SeqCst) { if control.cancel.is_cancelled(){final_status="cancelled".into();break 'runtime} if started.elapsed().as_secs()>=a.timeout_secs as u64{final_status="failed".into();failure=Some("Timeout de l'agent.".into());break 'runtime} tokio::time::sleep(std::time::Duration::from_millis(150)).await; }
+  if control.cancel.is_cancelled(){final_status="cancelled".into();break}
+  if started.elapsed().as_secs()>=a.timeout_secs as u64{final_status="failed".into();failure=Some("Timeout de l'agent.".into());break}
+  let _=on_event.send(RunEvent::Step{run_id:run.clone(),step,status:"reasoning".into(),message:format!("Itération {step}/{}",a.max_iterations)});
+  sqlx::query("UPDATE agent_runs SET iterations=? WHERE id=?").bind(step as i64).bind(&run).execute(&db.pool).await?;
+  let req=ChatRequest{model:&a.model_id,messages:&messages,temperature:Some(a.temperature),max_tokens:Some(a.max_tokens),stream:true};
+  let mut attempt=0u32;
+  let outcome=loop {
+   let result=tokio::time::timeout(std::time::Duration::from_secs(a.timeout_secs as u64).saturating_sub(started.elapsed()),or.client.chat_stream(&key,&req,&control.cancel,|delta|{let _=on_event.send(RunEvent::Delta{run_id:run.clone(),text:delta.into()});})).await;
+   match result {
+    Ok(Ok(out))=>break Ok(out),
+    Ok(Err(e)) if (e.code()=="provider_rate_limited"||e.code()=="provider_upstream")&&attempt<3=>{let delay=1u64<<attempt;attempt+=1;let _=on_event.send(RunEvent::Step{run_id:run.clone(),step,status:"retry".into(),message:format!("Nouvelle tentative dans {delay}s")});tokio::select!{_ = control.cancel.cancelled()=>break Err(AppError::Validation("Exécution arrêtée.".into())),_ = tokio::time::sleep(std::time::Duration::from_secs(delay))=>{}} },
+    Ok(Err(e))=>break Err(e),
+    Err(_)=>break Err(AppError::Validation("Timeout de l'agent.".into())),
+   }
+  };
+  let out=match outcome{Ok(v)=>v,Err(e)=>{if control.cancel.is_cancelled(){final_status="cancelled".into()}else{final_status="failed".into();failure=Some(e.to_string())}break}};
+  if out.cancelled{final_status="cancelled".into();break}
+  let usage=out.usage.unwrap_or_default(); prompt_total+=usage.prompt_tokens; completion_total+=usage.completion_tokens; let cost=usage.cost.unwrap_or(0.0); total_cost+=cost;
+  let _=on_event.send(RunEvent::Usage{run_id:run.clone(),prompt_tokens:prompt_total,completion_tokens:completion_total,cost_usd:total_cost});
+  sqlx::query("INSERT INTO usage_records(id,run_id,agent_id,model_id,prompt_tokens,completion_tokens,cost_usd) VALUES(?,?,?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind(&agent_id).bind(&a.model_id).bind(usage.prompt_tokens as i64).bind(usage.completion_tokens as i64).bind(cost).execute(&db.pool).await?;
+  sqlx::query("UPDATE agent_runs SET prompt_tokens=?,completion_tokens=?,cost_usd=? WHERE id=?").bind(prompt_total as i64).bind(completion_total as i64).bind(total_cost).bind(&run).execute(&db.pool).await?;
+  sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content) VALUES(?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind((messages.len()) as i64).bind("assistant").bind(&out.content).execute(&db.pool).await?;
+  if total_cost>=a.budget_usd && a.budget_usd>0.0 {final_status="failed".into();failure=Some("Budget de l'agent atteint.".into());break}
+  if out.content.trim_start().starts_with("[FINAL]"){break}
+  if step==a.max_iterations{final_status="completed".into();break}
+  messages.push(ChatMessage{role:"assistant".into(),content:out.content});
+  messages.push(ChatMessage{role:"user".into(),content:"Poursuis la mission si un travail reste à faire. Si elle est terminée, commence impérativement par [FINAL].".into()});
+ }
+ let _=sqlx::query("UPDATE agent_runs SET status=?,error=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&final_status).bind(&failure).bind(&run).execute(&db.pool).await;
+ let _=sqlx::query("UPDATE agents SET status='idle',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&agent_id).execute(&db.pool).await;
+ let _=audit::record(&db.pool,"agent.run_finished",if final_status=="failed"{Outcome::Failure}else{Outcome::Success},Some(&agent_id),json!({"runId":run,"status":final_status,"costUsd":total_cost})).await;
+ state.runs.lock().ok().map(|mut r|r.remove(&run));
+ let _=on_event.send(RunEvent::Finished{run_id:run.clone(),status:final_status,cost_usd:total_cost,error:failure});
+ Ok(run)
+}
