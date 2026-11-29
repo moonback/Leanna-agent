@@ -1,4 +1,5 @@
 import {useEffect,useState} from "react";
+import {useTranslation} from "@/lib/i18n";
 import {Shield,RefreshCw} from "lucide-react";
 import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
@@ -14,6 +15,7 @@ const METHODS=["GET","POST","PUT","PATCH","DELETE"];
 const empty:AgentToolPermissions={fsRead:false,fsWrite:false,fsDelete:false,networkEnabled:false,allowedDirs:[],allowedDomains:[],allowedMethods:["GET"],maxActions:50,maxIterations:10,timeoutSecs:300,budgetUsd:1,approvalMode:"manual"};
 const riskLabel:Record<string,string>={low:"Faible",medium:"Modéré",high:"Élevé",critical:"Critique"};
 export function ToolsPage(){
+ const {t}=useTranslation();
  const agents=useAgents();
  const [agentId,setAgentId]=useState<string|null>(null);
  const api=useTools(agentId);
@@ -23,7 +25,7 @@ export function ToolsPage(){
  const patch=(p:Partial<AgentToolPermissions>)=>setDraft(v=>({...v,...p}));
  const toggleMethod=(method:string)=>patch({allowedMethods:draft.allowedMethods.includes(method)?draft.allowedMethods.filter(x=>x!==method):[...draft.allowedMethods,method]});
  return <div className="space-y-6">
-  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">Tools</h2><p className="text-sm text-muted-foreground">Registre central et permissions par agent. Toute permission est refusée par défaut.</p></div><Button variant="outline" size="sm" onClick={()=>{void api.list.refetch();void api.permissions.refetch()}}><RefreshCw/> Actualiser</Button></div>
+  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{t("Tools")}</h2><p className="text-sm text-muted-foreground">Registre central et permissions par agent. Toute permission est refusée par défaut.</p></div><Button variant="outline" size="sm" onClick={()=>{void api.list.refetch();void api.permissions.refetch()}}><RefreshCw/> {t("Actualiser")}</Button></div>
   <Card className="space-y-3 p-4">
    <div><Label>Agent à configurer</Label><select className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm" value={agentId??""} onChange={e=>setAgentId(e.target.value||null)}><option value="">Sélectionner un agent</option>{(agents.data??[]).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
    {!agents.data?.length&&<p className="text-sm text-muted-foreground">Créez un agent dans Agents pour configurer ses outils.</p>}
