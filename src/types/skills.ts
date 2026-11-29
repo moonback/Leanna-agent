@@ -13,6 +13,8 @@ export type Skill = {
   permissions: string[];
   approvedPermissions: string[];
   enabled: boolean;
+  sourceFormat: "openai" | "agent-skills" | "leanna";
+  compatibilityWarnings: string[];
 };
 
 export type SkillUsage = { name: string; version: string; usedAt: string };
