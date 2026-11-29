@@ -5,6 +5,7 @@ import { NAV_ITEMS } from "@/app/navigation";
 import { AppLayout } from "@/layouts/app-layout";
 import { PlannedPage } from "@/pages/planned";
 import { RouteErrorPage } from "@/pages/route-error";
+import { useTranslation } from "@/lib/i18n";
 
 const DashboardPage = lazy(() => import("@/pages/dashboard").then((m) => ({ default: m.DashboardPage })));
 const AgentsPage = lazy(() => import("@/pages/agents").then((m) => ({ default: m.AgentsPage })));
@@ -17,9 +18,10 @@ const MonitorPage = lazy(() => import("@/pages/monitor").then((m) => ({ default:
 const SettingsPage = lazy(() => import("@/pages/settings").then((m) => ({ default: m.SettingsPage })));
 
 function PageLoading() {
+  const { t } = useTranslation();
   return (
     <div role="status" aria-live="polite" className="flex min-h-48 items-center justify-center">
-      <span className="text-sm text-muted-foreground">Chargement du module…</span>
+      <span className="text-sm text-muted-foreground">{t("Chargement du module…")}</span>
     </div>
   );
 }
