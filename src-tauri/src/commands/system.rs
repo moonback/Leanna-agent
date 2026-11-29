@@ -67,10 +67,10 @@ pub async fn get_dashboard_summary(db: State<'_, Database>) -> AppResult<Dashboa
                 (SELECT COUNT(*) FROM agent_runs WHERE status = 'failed'),
                 (SELECT COUNT(*) FROM agent_runs WHERE status = 'running'),
                 COALESCE((
-                    SELECT SUM(
-                        MAX(0, CAST((julianday(COALESCE(finished_at, strftime('%Y-%m-%dT%H:%M:%fZ','now'))) - julianday(started_at)) * 86400000 AS INTEGER))
-                    FROM agent_runs
-                ), 0)",
+    SELECT SUM(
+        MAX(0, CAST((julianday(COALESCE(finished_at, strftime('%Y-%m-%dT%H:%M:%fZ','now'))) - julianday(started_at)) * 86400000 AS INTEGER)))
+    FROM agent_runs
+), 0)",
         )
         .fetch_one(&db.pool)
         .await?;
