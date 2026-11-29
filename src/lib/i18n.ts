@@ -256,6 +256,21 @@ const EN: Record<string, string> = {
   "Chaque appel passe par le registre, le schéma JSON, les permissions et le quota de l'agent.": "Every call passes through the registry, JSON schema, permissions and agent quota.",
   "Les exécutions et leurs résultats sont persistés dans SQLite.": "Executions and their results are persisted in SQLite.",
   "Les requêtes HTTP utilisent une liste de domaines, un contrôle DNS/IP et aucun suivi de redirection.": "HTTP requests use a domain allowlist, DNS/IP checks and no redirect following.",
+  "Modèles spécialisés": "Specialized templates",
+  "Démarrer avec un modèle": "Start from a template",
+  "Choisissez un profil préconfiguré. Vous pourrez modifier ses instructions et ses paramètres avant de créer l’agent.": "Choose a preconfigured profile. You can edit its instructions and settings before creating the agent.",
+  "Utiliser ce modèle": "Use this template",
+  "Développement": "Development",
+  "Conception, implémentation et débogage de code.": "Software design, implementation and debugging.",
+  "Recherche": "Research",
+  "Recherche structurée, comparaison de sources et synthèse.": "Structured research, source comparison and synthesis.",
+  "QA / Tests": "QA / Testing",
+  "Plans de test, détection de régressions et analyse de bugs.": "Test plans, regression detection and bug analysis.",
+  "Documentation": "Documentation",
+  "Documentation technique, guides et procédures maintenables.": "Technical documentation, guides and maintainable procedures.",
+  "Analyse": "Analysis",
+  "Analyse de données, diagnostic et aide à la décision.": "Data analysis, diagnostics and decision support.",
+  "itérations": "iterations",
 };
 export function useTranslation() {
   const preferences = useQuery({ queryKey: ["settings"], queryFn: settings.get });
