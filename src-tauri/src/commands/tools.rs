@@ -2,7 +2,7 @@ use std::{net::IpAddr, path::Path};
 use serde::{Deserialize,Serialize};
 use serde_json::{json,Value};
 use tauri::State;
-use crate::{core::error::{AppError,AppResult},database::Database,tools::{execute_tool,registry::{descriptor,registry,ToolDescriptor},ToolContext}};
+use crate::{core::error::{AppError,AppResult},database::Database,tools::{registry::{descriptor,registry,ToolDescriptor},ToolContext}};
 
 #[derive(Debug,Clone,Serialize)]
 #[serde(rename_all="camelCase")]
