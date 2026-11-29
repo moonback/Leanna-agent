@@ -1,7 +1,7 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use sqlx::{Row, SqlitePool};
+use sqlx::Row
 use tauri::State;
 use crate::{audit::{self, Outcome}, core::error::{AppError,AppResult}, database::Database, commands::agents::AgentsState, tools::{registry::descriptor,ToolContext}};
 
@@ -59,7 +59,7 @@ pub async fn security_revoke_permissions(approval_id:String,db:State<'_,Database
 }
 #[tauri::command]
 pub async fn security_activity(agent_id:Option<String>,from_date:Option<String>,to_date:Option<String>,event_type:Option<String>,risk_level:Option<String>,outcome:Option<String>,limit:Option<i64>,db:State<'_,Database>)->AppResult<Vec<Value>> {
- let rows=sqlx::query("SELECT id,ts,agent_id,run_id,event_type,outcome,risk_level,metadata FROM audit_logs WHERE (? IS NULL OR agent_id=?) AND (? IS NULL OR ts>=?) AND (? IS NULL OR ts<=?) AND (? IS NULL OR event_type=?) AND (? IS NULL OR risk_level=?) AND (? IS NULL OR outcome=?) ORDER BY ts DESC LIMIT ?")
+ let rows=sqlx::query("SELECT id,ts,agent_id,COALESCE(run_id,json_extract(metadata,'$.runId')) AS run_id,event_type,outcome,risk_level,metadata FROM audit_logs WHERE (? IS NULL OR agent_id=?) AND (? IS NULL OR ts>=?) AND (? IS NULL OR ts<=?) AND (? IS NULL OR event_type=?) AND (? IS NULL OR risk_level=?) AND (? IS NULL OR outcome=?) ORDER BY ts DESC LIMIT ?")
  .bind(&agent_id).bind(&agent_id).bind(&from_date).bind(&from_date).bind(&to_date).bind(&to_date).bind(&event_type).bind(&event_type).bind(&risk_level).bind(&risk_level).bind(&outcome).bind(&outcome).bind(limit.unwrap_or(200).clamp(1,1000)).fetch_all(&db.pool).await?;
  Ok(rows.into_iter().map(|r|json!({"id":r.get::<String,_>("id"),"timestamp":r.get::<String,_>("ts"),"agentId":r.get::<Option<String>,_>("agent_id"),"runId":r.get::<Option<String>,_>("run_id"),"eventType":r.get::<String,_>("event_type"),"outcome":r.get::<String,_>("outcome"),"riskLevel":r.get::<Option<String>,_>("risk_level"),"metadata":serde_json::from_str::<Value>(r.get::<String,_>("metadata").as_str()).unwrap_or(Value::Null)})).collect())
 }
