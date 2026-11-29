@@ -31,13 +31,25 @@ pub async fn record(
     agent_id: Option<&str>,
     metadata: Value,
 ) -> AppResult<()> {
+    record_with_risk(pool,event_type,outcome,agent_id,None,metadata).await
+}
+
+pub async fn record_with_risk(
+    pool: &SqlitePool,
+    event_type: &str,
+    outcome: Outcome,
+    agent_id: Option<&str>,
+    risk_level: Option<&str>,
+    metadata: Value,
+) -> AppResult<()> {
     sqlx::query(
-        "INSERT INTO audit_logs (id, agent_id, event_type, outcome, metadata) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO audit_logs (id, agent_id, event_type, outcome, risk_level, metadata) VALUES (?, ?, ?, ?, ?, ?)",
     )
     .bind(uuid::Uuid::new_v4().to_string())
     .bind(agent_id)
     .bind(event_type)
     .bind(outcome.as_str())
+    .bind(risk_level)
     .bind(metadata.to_string())
     .execute(pool)
     .await?;
