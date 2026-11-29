@@ -17,16 +17,19 @@ function ScheduledMissionRunner() {
   useEffect(() => {
     let active = true;
     let checking = false;
+    let recovered = false;
     const check = async () => {
       if (!active || checking) return;
       checking = true;
       try {
+        if (!recovered) { await agents.recoverSchedules(); recovered = true; }
         const due = await agents.claimDue();
         for (const item of due) {
           if (!active) break;
           try {
-            const runId = await agents.run(item.agentId, item.mission, () => undefined);
-            await agents.finishSchedule(item.id, runId, true);
+            let finalStatus = "completed";
+            const runId = await agents.run(item.agentId, item.mission, (event) => { if (event.type === "finished") finalStatus = event.status; });
+            await agents.finishSchedule(item.id, runId, finalStatus === "completed");
           } catch {
             await agents.finishSchedule(item.id, null, false).catch(() => undefined);
           }
