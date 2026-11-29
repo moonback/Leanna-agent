@@ -13,3 +13,5 @@ export type Skill = {
   approvedPermissions: string[];
   enabled: boolean;
 };
+
+export type SkillUsage = { name: string; version: string; usedAt: string };
