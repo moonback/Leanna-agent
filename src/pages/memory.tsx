@@ -1,4 +1,5 @@
-import {useMemo,useState} from "react";
+import {useEffect,useMemo,useState} from "react";
+import {useLocation} from "react-router";
 import {useTranslation} from "@/lib/i18n";
 import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
 import {Pencil,Plus,Search,Trash2} from "lucide-react";
@@ -20,10 +21,14 @@ const blank=():MemoryInput=>({kind:"persistent",key:"",content:"",runId:null});
 
 export function MemoryPage(){
  const {t}=useTranslation();
+ const location=useLocation();
+ const searchResult=(location.state as {globalSearchResult?:{id:string;agentId:string|null;category:string}}|null)?.globalSearchResult;
+ const selectedMemoryId=searchResult?.category==="memory"?searchResult.id:null;
  const qc=useQueryClient();
  const agentList=useQuery({queryKey:["agents"],queryFn:agents.list});
  const [agentId,setAgentId]=useState("");
- const activeAgent=agentId||agentList.data?.[0]?.id||"";
+ const activeAgent=agentId||searchResult?.agentId||agentList.data?.[0]?.id||"";
+ useEffect(()=>{if(searchResult?.category==="memory"&&searchResult.agentId)setAgentId(searchResult.agentId);},[searchResult?.agentId,searchResult?.category]);
  const [query,setQuery]=useState("");
  const [kind,setKind]=useState<MemoryKind|"all">("all");
  const [draft,setDraft]=useState<MemoryInput|null>(null);
@@ -55,7 +60,7 @@ export function MemoryPage(){
    <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>{setDraft(null);setEditing(null);}}>Annuler</Button><Button onClick={save} disabled={!draft.content.trim()||create.isPending||update.isPending}>Enregistrer</Button></div>
   </Card>}
   {memories.isError&&<p className="text-sm text-destructive">Impossible de charger la mémoire : {String(memories.error)}</p>}
-  <div className="space-y-3">{(memories.data??[]).map(entry=><Card key={entry.id} className="gap-3 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Badge variant="secondary">{kinds.find(k=>k.value===entry.kind)?.label??entry.kind}</Badge>{entry.key&&<span className="font-mono text-xs text-muted-foreground">{entry.key}</span>}</div><div className="flex gap-1"><Button size="icon-sm" variant="ghost" aria-label="Modifier" onClick={()=>startEdit(entry)}><Pencil/></Button><Button size="icon-sm" variant="ghost" aria-label="Supprimer" onClick={()=>{if(confirm(t("Supprimer définitivement cette mémoire ?")))remove.mutate(entry.id);}}><Trash2/></Button></div></div><p className="whitespace-pre-wrap break-words text-sm">{entry.content}</p><p className="text-[11px] text-muted-foreground">Modifiée le {new Date(entry.updatedAt).toLocaleString()}</p></Card>)}</div>
+  <div className="space-y-3">{(memories.data??[]).map(entry=><Card key={entry.id} id={selectedMemoryId===entry.id?"global-search-selected":undefined} className={`gap-3 p-4 ${selectedMemoryId===entry.id?"ring-2 ring-primary":""}`}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Badge variant="secondary">{kinds.find(k=>k.value===entry.kind)?.label??entry.kind}</Badge>{entry.key&&<span className="font-mono text-xs text-muted-foreground">{entry.key}</span>}</div><div className="flex gap-1"><Button size="icon-sm" variant="ghost" aria-label="Modifier" onClick={()=>startEdit(entry)}><Pencil/></Button><Button size="icon-sm" variant="ghost" aria-label="Supprimer" onClick={()=>{if(confirm(t("Supprimer définitivement cette mémoire ?")))remove.mutate(entry.id);}}><Trash2/></Button></div></div><p className="whitespace-pre-wrap break-words text-sm">{entry.content}</p><p className="text-[11px] text-muted-foreground">Modifiée le {new Date(entry.updatedAt).toLocaleString()}</p></Card>)}</div>
   {activeAgent&&memories.data?.length===0&&<Card className="p-8 text-center text-sm text-muted-foreground">{t("Aucune mémoire pour cet agent.")}</Card>}
   {!activeAgent&&<Card className="p-8 text-center text-sm text-muted-foreground">Créez un agent pour commencer à stocker des mémoires.</Card>}
  </div>;
