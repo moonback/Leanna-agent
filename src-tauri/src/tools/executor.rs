@@ -217,3 +217,34 @@ mod tests {
   assert_eq!(super::super::registry::registry().len(),7);
  }
 }
+
+#[cfg(test)]
+mod explorer_tests {
+ use super::*;
+ #[test]
+ fn explorer_lists_only_the_allowed_root(){
+  let dir=tempfile::tempdir().unwrap();
+  std::fs::write(dir.path().join("notes.md"),"hello").unwrap();
+  let roots=vec![dir.path().to_string_lossy().to_string()];
+  let listing=explorer_list(roots[0].as_str(),&roots).unwrap();
+  assert_eq!(listing["entries"].as_array().unwrap().len(),1);
+  assert_eq!(listing["entries"][0]["name"],"notes.md");
+ }
+ #[test]
+ fn explorer_rejects_paths_outside_the_allowlist(){
+  let allowed=tempfile::tempdir().unwrap();
+  let outside=tempfile::tempdir().unwrap();
+  std::fs::write(outside.path().join("secret.txt"),"secret").unwrap();
+  let roots=vec![allowed.path().to_string_lossy().to_string()];
+  assert!(explorer_preview(outside.path().join("secret.txt").to_str().unwrap(),&roots).is_err());
+ }
+ #[test]
+ fn explorer_preview_rejects_unsupported_and_oversized_files(){
+  let dir=tempfile::tempdir().unwrap();
+  let roots=vec![dir.path().to_string_lossy().to_string()];
+  std::fs::write(dir.path().join("image.exe"),"not a preview").unwrap();
+  assert!(explorer_preview(dir.path().join("image.exe").to_str().unwrap(),&roots).is_err());
+  std::fs::write(dir.path().join("large.txt"),vec![b'a';262_145]).unwrap();
+  assert!(explorer_preview(dir.path().join("large.txt").to_str().unwrap(),&roots).is_err());
+ }
+}
