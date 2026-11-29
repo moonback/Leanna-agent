@@ -32,6 +32,6 @@ pub fn run() {
   mem::memory_list,mem::memory_search,mem::memory_create,mem::memory_update,mem::memory_delete,
   sr::global_search,
   mon::monitor_snapshot,mon::monitor_usage,
-  set::settings_get,set::settings_set,set::database_backup_create,set::database_backup_list
+  set::settings_get,set::settings_set,set::gemini_live_status,set::gemini_live_save_api_key,set::gemini_live_create_token,set::database_backup_create,set::database_backup_list
  ]).run(tauri::generate_context!()).expect("error while running Leanna");
 }
