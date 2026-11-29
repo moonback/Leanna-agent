@@ -32,6 +32,7 @@ describe("Leanna shell", () => {
   beforeEach(() => {
     mockIPC((cmd) => {
       if (cmd === "get_system_status") return STATUS;
+      if (cmd === "get_dashboard_summary") return { activeAgents: 1, completedRuns: 2, failedRuns: 0, runningRuns: 0, totalExecutionMs: 1200, recentRuns: [] };
       if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
       if (cmd === "get_usage_summary") return { requests: 2, promptTokens: 1000, completionTokens: 500, costUsd: 0.25 };
       throw new Error(`unexpected command ${cmd}`);
