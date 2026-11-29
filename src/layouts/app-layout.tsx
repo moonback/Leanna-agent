@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation } from "react-router";
 
 import { findNavItem, NAV_ITEMS } from "@/app/navigation";
 import { GlobalSearch } from "@/components/global-search";
+import { VoiceAssistant } from "@/components/voice-assistant";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpenRouterStatus } from "@/hooks/use-openrouter";
@@ -113,6 +114,7 @@ function Header() {
         <div className="flex min-w-0 items-center gap-2"><span className="truncate text-xs text-muted-foreground">Leanna</span><ChevronRight className="size-3 text-muted-foreground/60" /><h1 className="truncate text-sm font-semibold">{item ? t(item.label) : "Leanna"}</h1></div>
       </div>
       <GlobalSearch />
+      <VoiceAssistant />
       {notificationsEnabled && <NavLink to="/security" aria-label={`${t("Approbations en attente")} : ${pendingApprovals.data?.length ?? 0}`} className="relative inline-flex size-8 items-center justify-center rounded-md hover:bg-accent">
         <Bell className="size-4" aria-hidden />
         {!!pendingApprovals.data?.length && <span className="absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-4 text-destructive-foreground">{pendingApprovals.data.length > 99 ? "99+" : pendingApprovals.data.length}</span>}
