@@ -9,6 +9,7 @@ export interface GlobalSearchResult {
   snippet: string;
   route: string;
   agentId: string | null;
+  runId?: string | null;
 }
 
 export const globalSearch = {
