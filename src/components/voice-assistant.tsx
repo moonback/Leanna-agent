@@ -154,7 +154,12 @@ export function VoiceAssistant() {
   const handleServerMessage = useCallback(async (event: MessageEvent) => {
     let message: Record<string, any>;
     try { message = JSON.parse(String(event.data)); } catch { return; }
+    if (message.error) {
+      console.error("[Gemini Live] Erreur de protocole Gemini :", message.error);
+      addLine("system", "Erreur Gemini : " + JSON.stringify(message.error));
+    }
     if (message.setupComplete) {
+      console.info("[Gemini Live] setupComplete reçu : session prête.");
       readyForAudio.current = true;
       setConnected(true);
       setConnecting(false);
@@ -191,9 +196,10 @@ export function VoiceAssistant() {
       const media = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
       audioContext.current = audio;
       stream.current = media;
-      const ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(token.token));
+      const ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(token.token));
       socket.current = ws;
       ws.onopen = () => {
+        console.info("[Gemini Live] WebSocket ouvert; envoi du message setup (jeton masqué).");
         ws.send(JSON.stringify({
           setup: {
             model: MODEL,
@@ -205,11 +211,25 @@ export function VoiceAssistant() {
           }
         }));
       };
-      ws.onmessage = event => { void handleServerMessage(event); };
-      ws.onerror = () => { toast.error("Erreur de connexion Gemini Live."); stop(); };
+      ws.onmessage = event => {
+        try {
+          const message = JSON.parse(String(event.data)) as Record<string, unknown>;
+          console.info("[Gemini Live] Message serveur reçu :", Object.keys(message).join(", "));
+          if (message.error) console.error("[Gemini Live] Erreur renvoyée par Google :", message.error);
+        } catch {
+          console.warn("[Gemini Live] Message serveur non JSON reçu.");
+        }
+        void handleServerMessage(event);
+      };
+      ws.onerror = event => {
+        console.error("[Gemini Live] Erreur WebSocket (détails disponibles dans l'onglet Réseau du panneau développeur).", event);
+        toast.error("Erreur de connexion Gemini Live. Consultez la console développeur.");
+        stop();
+      };
       ws.onclose = event => {
         readyForAudio.current = false;
-        if (event.code !== 1000 && socket.current) toast.error("Session Gemini interrompue (" + event.code + ").");
+        console.warn("[Gemini Live] WebSocket fermé :", { code: event.code, reason: event.reason, wasClean: event.wasClean });
+        if (event.code !== 1000 && socket.current) toast.error("Session Gemini interrompue (" + event.code + ") : " + (event.reason || "sans détail") + ".");
         setConnected(false);
         setConnecting(false);
       };
