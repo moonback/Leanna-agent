@@ -231,3 +231,9 @@ pub async fn agents_schedule_cancel(schedule_id:String,db:State<'_,Database>)->A
  if r.rows_affected()==0{return Err(AppError::NotFound("Mission programmée introuvable ou déjà démarrée.".into()))}
  Ok(())
 }
+
+#[tauri::command]
+pub async fn agents_schedule_recover(db:State<'_,Database>)->AppResult<()>{
+ sqlx::query("UPDATE scheduled_missions SET status='scheduled',started_at=NULL WHERE status='running'").execute(&db.pool).await?;
+ Ok(())
+}
