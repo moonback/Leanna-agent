@@ -537,7 +537,7 @@ fn import_skill_zip(
     fs::create_dir_all(root).map_err(|e| AppError::Validation(format!("Création de la bibliothèque Skills: {e}")))?;
     let mut archive = ZipArchive::new(Cursor::new(archive_bytes))
         .map_err(|e| AppError::Validation(format!("Archive ZIP invalide: {e}")))?;
-    if archive.is_empty() || archive.len() > MAX_SKILL_ZIP_FILES {
+    if archive.len() == 0 || archive.len() > MAX_SKILL_ZIP_FILES {
         return Err(AppError::Validation("L'archive ZIP doit contenir entre 1 et 100 entrées.".into()));
     }
 
