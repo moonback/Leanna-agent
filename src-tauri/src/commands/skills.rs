@@ -238,24 +238,52 @@ fn valid_npm_package(value: &str) -> bool {
     valid_name && valid_version
 }
 
+fn package_process(manager: &str, args: &[String]) -> Option<Command> {
+    match manager {
+        "npm" => {
+            #[cfg(windows)]
+            {
+                // npm is distributed as npm.cmd on Windows. The package spec is validated
+                // before reaching this helper and excludes cmd.exe metacharacters.
+                let command = format!("npm {}", args.join(" "));
+                let mut process = Command::new("cmd.exe");
+                process.args(["/D", "/S", "/C", &command]);
+                Some(process)
+            }
+            #[cfg(not(windows))]
+            {
+                let mut process = Command::new("npm");
+                process.args(args);
+                Some(process)
+            }
+        }
+        "pip" => {
+            let mut process = Command::new("py");
+            process.args(["-3", "-m", "pip"]).args(args);
+            Some(process)
+        }
+        _ => None,
+    }
+}
+
 async fn package_manager_available(manager: &str) -> bool {
-    let (command, args): (&str, &[&str]) = match manager {
-        "npm" => ("npm", &["--version"]),
-        "pip" => ("py", &["-3", "-m", "pip", "--version"]),
-        _ => return false,
-    };
-    Command::new(command).args(args).stdout(Stdio::null()).stderr(Stdio::null())
-        .kill_on_drop(true).status().await.is_ok_and(|status| status.success())
+    let args = if manager == "npm" { vec!["--version".to_string()] }
+        else if manager == "pip" { vec!["--version".to_string()] }
+        else { return false; };
+    let Some(mut process) = package_process(manager, &args) else { return false; };
+    process.stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true)
+        .status().await.is_ok_and(|status| status.success())
 }
 
 async fn package_installed(dependency: &PackageDependency) -> bool {
-    let (program, args): (&str, Vec<&str>) = match dependency.manager.as_str() {
-        "npm" => ("npm", vec!["list", "--global", "--depth=0", "--json"]),
-        "pip" => ("py", vec!["-3", "-m", "pip", "show", dependency.package.split(['=', '<', '>', '!']).next().unwrap_or(&dependency.package)]),
-        _ => return false,
-    };
-    let output = Command::new(program).args(args).stdout(Stdio::piped()).stderr(Stdio::null())
-        .kill_on_drop(true).output().await;
+    let args = if dependency.manager == "npm" {
+        vec!["list".into(), "--global".into(), "--depth=0".into(), "--json".into()]
+    } else if dependency.manager == "pip" {
+        let package_name = dependency.package.split("==").next().unwrap_or(&dependency.package);
+        vec!["show".into(), package_name.to_string()]
+    } else { return false; };
+    let Some(mut process) = package_process(&dependency.manager, &args) else { return false; };
+    let output = process.stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).output().await;
     let Ok(output) = output else { return false; };
     if !output.status.success() { return false; }
     if dependency.manager == "pip" { return true; }
@@ -375,16 +403,17 @@ pub async fn skills_install_package_dependencies(name: String, app: AppHandle) -
             results.push(PackageDependencyStatus { manager: dependency.manager, package: dependency.package, manager_available: true, installed: true });
             continue;
         }
-        let (program, args): (&str, Vec<String>) = match dependency.manager.as_str() {
-            "npm" => ("npm", vec!["install".into(), "--global".into(), "--ignore-scripts".into(), "--no-audit".into(), "--no-fund".into(), dependency.package.clone()]),
-            "pip" => ("py", vec!["-3".into(), "-m".into(), "pip".into(), "install".into(), "--only-binary=:all:".into(), "--no-deps".into(), dependency.package.clone()]),
+        let args = match dependency.manager.as_str() {
+            "npm" => vec!["install".into(), "--global".into(), "--ignore-scripts".into(), "--no-audit".into(), "--no-fund".into(), dependency.package.clone()],
+            "pip" => vec!["install".into(), "--only-binary=:all:".into(), "--no-deps".into(), dependency.package.clone()],
             _ => return Err(AppError::Validation("Gestionnaire de paquets non autorisé.".into())),
         };
-        let result = timeout(Duration::from_secs(300), Command::new(program).args(&args)
-            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        let mut process = package_process(&dependency.manager, &args)
+            .ok_or_else(|| AppError::Validation("Gestionnaire de paquets non autorisé.".into()))?;
+        let result = timeout(Duration::from_secs(300), process.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
             .kill_on_drop(true).output()).await
             .map_err(|_| AppError::Validation(format!("Installation de {} interrompue après 5 minutes.", dependency.package)))?
-            .map_err(|e| AppError::Validation(format!("Lancement de {program} impossible: {e}")))?;
+            .map_err(|e| AppError::Validation(format!("Lancement du gestionnaire {} impossible: {e}", dependency.manager)))?;
         if !result.status.success() {
             let stderr = String::from_utf8_lossy(&result.stderr);
             let detail: String = stderr.chars().take(1200).collect();
