@@ -101,8 +101,18 @@ export function createAgentInputFromTemplate(template: AgentTemplate, modelId: s
 
 /** Builds a new editable draft from an existing agent without copying runtime state or permissions. */
 export function createAgentCloneInput(agent: Agent): AgentInput {
+  const suffix = " (copie)";
+  let prefix = "";
+  let bytes = 0;
+  for (const character of agent.name) {
+    const point = character.codePointAt(0)!;
+    const size = point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+    if (bytes + size > 112) break;
+    prefix += character;
+    bytes += size;
+  }
   return {
-    name: agent.name.slice(0, 112) + " (copie)",
+    name: prefix + suffix,
     description: agent.description,
     systemPrompt: agent.systemPrompt,
     modelId: agent.modelId,
