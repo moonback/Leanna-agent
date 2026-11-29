@@ -24,6 +24,15 @@ Exemple :
 
 Le nom du dossier doit contenir uniquement des lettres ASCII, chiffres, tirets ou underscores. Le fichier `SKILL.md` doit être en UTF-8 et peut commencer par un frontmatter YAML avec les champs `name` et `description`.
 
+## Import et gestion
+
+La page **Skills** permet de parcourir la bibliothèque, consulter les instructions et les ressources, importer un Skill depuis un dossier local (copie dans le dossier de configuration de Leanna) et supprimer les Skills importés. L'import exige un `SKILL.md` valide, refuse les liens symboliques et limite la taille totale copiée à 5 Mo. La suppression depuis l'interface est limitée à la bibliothèque gérée par Leanna ; les Skills présents dans le dépôt du projet ne sont pas supprimés.
+
+Commandes IPC supplémentaires :
+
+- `skills_import({ sourcePath })` → `Skill`
+- `skills_delete({ name })` → `void`
+
 ## Cycle de vie
 
 1. **Découverte** — `skills_list` indexe les dossiers valides et expose leur nom, description et liste de ressources.
