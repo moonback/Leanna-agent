@@ -9,15 +9,16 @@
 
 | Phase | État | Branche |
 |---|---|---|
-| Phase 0 — Fiabiliser le socle | En cours — lot 1 engagé | `feature/chat-phase-0-reliability` |
+| Phase 0 — Fiabiliser le socle | En cours — lot 1 validé, lot 2 à compléter | `feature/chat-phase-0-reliability` |
 | Phases 1 à 5 | À commencer | — |
 
 ### Journal de livraison
 
 - **Phase 0 / lot 1 :** états explicites des réponses, identifiants de requête/exécution, filtrage des événements tardifs, distinction des erreurs et des réponses vides, conservation du résultat final et de `finishReason`.
 - **Annulation :** la demande d'arrêt reste en attente de confirmation du runtime ; l'interface ne repasse plus prématurément à l'état inactif. Pour les agents, une demande faite avant la réception du `runId` est mise en attente.
-- **Tests ajoutés :** transitions du cycle de vie, deltas tardifs, événements terminaux tardifs, réponse vide et classification/masquage des erreurs.
-- **Validation :** `pnpm typecheck`, `pnpm test` et `pnpm build` ne sont pas validés localement. Le run CI initial (#280) s'est terminé en échec avant le démarrage des étapes du job (`steps: []`) ; le run CI précédent sur `master` (#279) présente le même symptôme. La compilation et les tests restent donc à confirmer.
+- **Tests ajoutés :** transitions du cycle de vie, plusieurs deltas ordonnés, isolation de requêtes concurrentes, erreurs avant/après le premier delta, préservation du contenu partiel, événements terminaux tardifs, réponse vide et classification/masquage des erreurs.
+- **Validation locale (Windows) :** `pnpm typecheck`, `pnpm test` (4 fichiers, 28 tests) et `pnpm build` passent. Vite signale uniquement que le bundle principal dépasse le seuil d'avertissement de 500 kB.
+- **CI GitHub :** le run #283 échoue avant l'exécution des étapes du job (`steps: null`), comme les runs précédents #280 et #279. Aucun échec TypeScript/test/build n'est donc remonté par ces runs ; la validation locale reste verte.
 
 ---
 
@@ -148,10 +149,10 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 ### 4.4 Tests de non-régression
 
 - [x] Tests unitaires du cycle de vie d'un message.
-- [ ] Tests de streaming avec plusieurs deltas.
-- [ ] Tests d'erreur avant le premier delta et après un delta.
-- [ ] Tests d'annulation OpenRouter et agent.
-- [ ] Tests d'événements tardifs et de requêtes concurrentes.
+- [x] Tests unitaires de plusieurs deltas dans l'ordre.
+- [x] Tests d'erreur avant le premier delta et après un delta, avec conservation du contenu partiel.
+- [ ] Tests d'intégration d'annulation OpenRouter et agent.
+- [x] Tests unitaires d'événements tardifs et de requêtes concurrentes.
 - [ ] Tests de persistance et de données locales invalides.
 - [ ] Tests UI du dashboard avec API indisponible.
 - [ ] Conserver les commandes de validation : `pnpm typecheck`, `pnpm test`, `pnpm build`.
