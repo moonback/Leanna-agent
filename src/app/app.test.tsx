@@ -39,6 +39,7 @@ describe("Leanna shell", () => {
       if (cmd === "global_search") return [];
       if (cmd === "security_pending_approvals") return [];
       if (cmd === "database_backup_list") return [];
+      if (cmd === "database_backup_list") return [];
       throw new Error(`unexpected command ${cmd}`);
     });
   });
