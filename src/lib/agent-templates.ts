@@ -1,4 +1,4 @@
-import type {AgentInput} from "@/types/agents";
+import type {Agent,AgentInput} from "@/types/agents";
 
 export interface AgentTemplate {
   id: "development" | "research" | "qa" | "documentation" | "analysis";
@@ -96,5 +96,20 @@ export function createAgentInputFromTemplate(template: AgentTemplate, modelId: s
     timeoutSecs: template.timeoutSecs,
     maxIterations: template.maxIterations,
     budgetUsd: template.budgetUsd,
+  };
+}
+
+/** Builds a new editable draft from an existing agent without copying runtime state or permissions. */
+export function createAgentCloneInput(agent: Agent): AgentInput {
+  return {
+    name: agent.name.slice(0, 112) + " (copie)",
+    description: agent.description,
+    systemPrompt: agent.systemPrompt,
+    modelId: agent.modelId,
+    temperature: agent.temperature,
+    maxTokens: agent.maxTokens,
+    timeoutSecs: agent.timeoutSecs,
+    maxIterations: agent.maxIterations,
+    budgetUsd: agent.budgetUsd,
   };
 }
