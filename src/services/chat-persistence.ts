@@ -12,6 +12,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isChatRequestError(value: unknown): value is NonNullable<ChatHistoryEntry["error"]> {
+  if (!isRecord(value)) return false;
+  return ["authentication", "quota", "model", "network", "timeout", "runtime", "unknown"].includes(String(value.category))
+    && typeof value.message === "string"
+    && typeof value.technicalMessage === "string";
+}
+
 /** Parse and validate the legacy local history without allowing malformed data into the UI. */
 export function parseChatHistory(raw: string | null): ChatHistoryEntry[] {
   if (!raw) return [];
@@ -51,8 +58,8 @@ export function parseChatHistory(raw: string | null): ChatHistoryEntry[] {
           message: "L'application s'est fermée avant la fin de cette réponse.",
           technicalMessage: "Exécution interrompue lors de la fermeture ou du rechargement de l'application.",
         },
-      } : isRecord(item.error) && typeof item.error.message === "string" && typeof item.error.technicalMessage === "string" && typeof item.error.category === "string"
-        ? { error: item.error as ChatHistoryEntry["error"] }
+      } : isChatRequestError(item.error)
+        ? { error: item.error }
         : {}),
     };
   });
