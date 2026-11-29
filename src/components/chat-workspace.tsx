@@ -12,7 +12,8 @@ import { agents as agentsApi } from "@/services/agents";
 import { openrouter } from "@/services/openrouter";
 import type { ChatMessage } from "@/types/openrouter";
 import type { RunEvent } from "@/types/agents";
-import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRequest, type ChatMessageStatus, type ChatRequestError, type ChatRequestState } from "@/services/chat-lifecycle";
+import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRequest, type ChatRequestState } from "@/services/chat-lifecycle";
+import { parseChatHistory, serializeChatHistory, type ChatHistoryEntry } from "@/services/chat-persistence";
 
 type ChatEntry = ChatHistoryEntry;
 const STORAGE_KEY = "leanna.home-chat.v1";
