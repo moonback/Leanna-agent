@@ -1,0 +1,139 @@
+import { CircleDot, Database } from "lucide-react";
+import { NavLink, Outlet, useLocation } from "react-router";
+
+import { findNavItem, NAV_ITEMS } from "@/app/navigation";
+import { GlobalSearch } from "@/components/global-search";
+import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useSystemStatus } from "@/hooks/use-system-status";
+import { cn } from "@/lib/utils";
+
+function Logo() {
+  return (
+    <div className="flex items-center gap-2.5 px-2">
+      <div className="flex size-7 items-center justify-center rounded-md bg-gradient-to-br from-[#7c6cff] to-[#3b82f6] text-sm font-bold text-white">
+        L
+      </div>
+      <span className="text-[15px] font-semibold tracking-tight">Leanna</span>
+    </div>
+  );
+}
+
+function StatusRow({ label, ok, value }: { label: string; ok: boolean | null; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2 text-xs">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="flex items-center gap-1.5">
+        <span
+          className={cn(
+            "size-1.5 rounded-full",
+            ok === null ? "bg-muted-foreground/50" : ok ? "bg-success" : "bg-destructive",
+          )}
+          aria-hidden
+        />
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function Sidebar() {
+  const status = useSystemStatus();
+  const systemOk = status.isSuccess ? true : status.isError ? false : null;
+  return (
+    <aside className="flex w-56 shrink-0 flex-col border-r bg-sidebar">
+      <div className="flex h-14 items-center border-b px-3">
+        <Logo />
+      </div>
+      <nav className="flex-1 space-y-0.5 p-2" aria-label="Navigation principale">
+        {NAV_ITEMS.map((item) => (
+          <NavLink
+            key={item.path}
+            to={item.path}
+            end={item.path === "/"}
+            className={({ isActive }) =>
+              cn(
+                "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground",
+                isActive && "bg-accent text-foreground",
+              )
+            }
+          >
+            <item.icon className="size-4" aria-hidden />
+            {item.label}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="space-y-2 border-t p-3">
+        <StatusRow
+          label="Système"
+          ok={systemOk}
+          value={systemOk === null ? "…" : systemOk ? "Opérationnel" : "Erreur"}
+        />
+        {/* Phase 2 wires the real OpenRouter connection check. */}
+        <StatusRow label="OpenRouter" ok={null} value="Non configuré" />
+        <div className="flex items-center justify-between pt-1 text-xs text-muted-foreground">
+          <span className="truncate" title={status.data?.username ?? undefined}>
+            {status.data?.username ?? "Utilisateur local"}
+          </span>
+          <span className="font-mono">v{status.data?.appVersion ?? "—"}</span>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function Header() {
+  const { pathname } = useLocation();
+  const item = findNavItem(pathname);
+  const status = useSystemStatus();
+  const initial = (status.data?.username ?? "?").charAt(0).toUpperCase();
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-4 border-b px-6">
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-sm font-semibold">{item?.label ?? "Leanna"}</h1>
+      </div>
+      <GlobalSearch />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge variant="outline" className="gap-1.5 font-normal text-muted-foreground">
+            <CircleDot className="size-3" aria-hidden />
+            IA hors ligne
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent>Aucune clé OpenRouter configurée (Phase 2)</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge variant="outline" className="gap-1.5 font-normal text-muted-foreground">
+            <Database className="size-3" aria-hidden />
+            {status.data?.schemaVersion != null ? `Schéma v${status.data.schemaVersion}` : "Base…"}
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent>Base SQLite locale</TooltipContent>
+      </Tooltip>
+      <div
+        className="flex size-7 items-center justify-center rounded-full border bg-muted text-xs font-medium"
+        title={`Profil local : ${status.data?.username ?? "inconnu"}`}
+        aria-label="Profil local"
+      >
+        {initial}
+      </div>
+    </header>
+  );
+}
+
+export function AppLayout() {
+  return (
+    <div className="flex h-full">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Header />
+        <main className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-6xl p-6">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

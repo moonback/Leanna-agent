@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal capability set for the main window. No fs/shell/http plugin: every sensitive operation goes through Leanna's own Rust commands.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
