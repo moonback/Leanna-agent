@@ -25,6 +25,12 @@ pub struct AgentInput {
 #[derive(Clone, Serialize)]
 #[serde(tag="type", rename_all="camelCase", rename_all_fields="camelCase")]
 pub enum RunEvent { Step { run_id:String, step:u32, status:String, message:String }, Delta { run_id:String, text:String }, Usage { run_id:String, prompt_tokens:u64, completion_tokens:u64, cost_usd:f64 }, Finished { run_id:String, status:String, cost_usd:f64, error:Option<String> } }
+fn honor_late_cancellation(status: &mut String, cancelled: bool) {
+ if cancelled && status == "completed" {
+  *status = "cancelled".into();
+ }
+}
+
 fn validate(i:&AgentInput)->AppResult<()> {
  if i.name.trim().is_empty() || i.name.len()>120 { return Err(AppError::Validation("Le nom doit contenir 1 à 120 caractères.".into())); }
  if i.model_id.is_empty() || i.model_id.len()>200 || !i.model_id.chars().all(|c| c.is_ascii_alphanumeric() || "/-_.:@".contains(c)) { return Err(AppError::Validation("Identifiant de modèle invalide.".into())); }
@@ -177,6 +183,7 @@ pub async fn agents_run(app:tauri::AppHandle,agent_id:String,mission:String,on_e
   if step==a.max_iterations{final_status="completed".into();break}
   messages.push(ChatMessage{role:"user".into(),content:"Poursuis la mission si un travail reste à faire. Si elle est terminée, commence impérativement par [FINAL].".into(),tool_calls:None,tool_call_id:None,name:None});
  }
+ honor_late_cancellation(&mut final_status, control.cancel.is_cancelled());
  let _=sqlx::query("UPDATE agent_runs SET status=?,error=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&final_status).bind(&failure).bind(&run).execute(&db.pool).await;
  let _=sqlx::query("UPDATE agents SET status='idle',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&agent_id).execute(&db.pool).await;
  let _=audit::record(&db.pool,"agent.run_finished",if final_status=="failed"{Outcome::Failure}else{Outcome::Success},Some(&agent_id),json!({"runId":run,"status":final_status,"costUsd":total_cost})).await;
@@ -236,4 +243,27 @@ pub async fn agents_schedule_cancel(schedule_id:String,db:State<'_,Database>)->A
 pub async fn agents_schedule_recover(db:State<'_,Database>)->AppResult<()>{
  sqlx::query("UPDATE scheduled_missions SET status='scheduled',started_at=NULL WHERE status='running'").execute(&db.pool).await?;
  Ok(())
+}
+
+#[cfg(test)]
+mod cancellation_finalization_tests {
+ use super::honor_late_cancellation;
+ #[test]
+ fn cancellation_requested_after_provider_completion_wins_before_finished_event() {
+  let mut status = "completed".to_string();
+  honor_late_cancellation(&mut status, true);
+  assert_eq!(status, "cancelled");
+ }
+ #[test]
+ fn late_cancellation_does_not_hide_an_existing_failure() {
+  let mut status = "failed".to_string();
+  honor_late_cancellation(&mut status, true);
+  assert_eq!(status, "failed");
+ }
+ #[test]
+ fn completed_run_stays_completed_without_cancellation() {
+  let mut status = "completed".to_string();
+  honor_late_cancellation(&mut status, false);
+  assert_eq!(status, "completed");
+ }
 }
