@@ -5,6 +5,20 @@
 > **Branche de référence :** `feature/home-chat-agent-workspace`  
 > **Objectif :** faire évoluer le chat actuel en un véritable espace de travail fiable, lisible, configurable et extensible, sans fragiliser le runtime des agents.
 
+## Suivi d'implémentation
+
+| Phase | État | Branche |
+|---|---|---|
+| Phase 0 — Fiabiliser le socle | En cours — lot 1 engagé | `feature/chat-phase-0-reliability` |
+| Phases 1 à 5 | À commencer | — |
+
+### Journal de livraison
+
+- **Phase 0 / lot 1 :** états explicites des réponses, identifiants de requête/exécution, filtrage des événements tardifs, distinction des erreurs et des réponses vides, conservation du résultat final et de `finishReason`.
+- **Annulation :** la demande d'arrêt reste en attente de confirmation du runtime ; l'interface ne repasse plus prématurément à l'état inactif. Pour les agents, une demande faite avant la réception du `runId` est mise en attente.
+- **Tests ajoutés :** transitions du cycle de vie, deltas tardifs, événements terminaux tardifs, réponse vide et classification/masquage des erreurs.
+- **Validation :** les commandes `pnpm typecheck`, `pnpm test` et `pnpm build` restent à exécuter dans un environnement de développement ; elles ne sont pas déclarées validées par cette livraison.
+
 ---
 
 ## 1. Vision produit
@@ -85,13 +99,13 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 
 ### 4.1 Cycle de vie des messages
 
-- [ ] Introduire un type de message explicite : `pending`, `streaming`, `completed`, `cancelled`, `failed`.
-- [ ] Distinguer le contenu de la réponse, les erreurs techniques et les métadonnées.
-- [ ] Associer chaque réponse à un `requestId` ou `runId`.
-- [ ] Empêcher qu'un événement tardif modifie une conversation ou une réponse qui n'est plus active.
-- [ ] Afficher un état de chargement dédié, sans utiliser le contenu vide comme seul indicateur.
-- [ ] Gérer le cas où le serveur termine sans envoyer de delta.
-- [ ] Afficher clairement les raisons de fin disponibles (`finishReason`, annulation, erreur).
+- [x] Introduire un type de message explicite : `pending`, `streaming`, `completed`, `cancelled`, `failed`.
+- [x] Distinguer le contenu de la réponse, les erreurs techniques et les métadonnées.
+- [x] Associer chaque réponse à un `requestId` ou `runId`.
+- [x] Empêcher qu'un événement tardif modifie une conversation ou une réponse qui n'est plus active.
+- [x] Afficher un état de chargement dédié, sans utiliser le contenu vide comme seul indicateur.
+- [x] Gérer le cas où le serveur termine sans envoyer de delta.
+- [x] Afficher clairement les raisons de fin disponibles (`finishReason`, annulation, erreur).
 
 **Critères d'acceptation**
 
@@ -103,10 +117,10 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 ### 4.2 Annulation fiable
 
 - [ ] Formaliser les états d'une requête : démarrage, active, annulation demandée, terminée.
-- [ ] Conserver l'identifiant d'exécution dès qu'il est disponible et traiter explicitement la fenêtre précédant sa réception.
-- [ ] Désactiver les actions incompatibles pendant une annulation.
-- [ ] Attendre la confirmation de l'arrêt ou afficher que l'arrêt est encore en cours.
-- [ ] Ne pas remettre artificiellement l'interface à l'état inactif si le runtime exécute toujours la mission.
+- [x] Conserver l'identifiant d'exécution dès qu'il est disponible et traiter explicitement la fenêtre précédant sa réception.
+- [x] Désactiver les actions incompatibles pendant une annulation.
+- [x] Attendre la confirmation de l'arrêt ou afficher que l'arrêt est encore en cours.
+- [x] Ne pas remettre artificiellement l'interface à l'état inactif si le runtime exécute toujours la mission.
 - [ ] Tester l'arrêt pendant le démarrage, pendant le streaming et juste avant la fin.
 - [ ] Définir le comportement si l'application se ferme pendant une exécution.
 
@@ -118,8 +132,8 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 
 ### 4.3 Gestion des erreurs et reprise
 
-- [ ] Centraliser la conversion des erreurs IPC/OpenRouter en erreurs compréhensibles.
-- [ ] Distinguer erreurs réseau, authentification, quota, modèle indisponible, timeout et erreur runtime.
+- [x] Centraliser la conversion des erreurs IPC/OpenRouter en erreurs compréhensibles.
+- [x] Distinguer erreurs réseau, authentification, quota, modèle indisponible, timeout et erreur runtime.
 - [ ] Ajouter une action « Réessayer » sans dupliquer le message utilisateur.
 - [ ] Permettre de copier les détails techniques utiles, sans inclure de secret.
 - [ ] Prévoir un état de dégradation si le chargement des agents ou de la configuration échoue.
@@ -133,7 +147,7 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 
 ### 4.4 Tests de non-régression
 
-- [ ] Tests unitaires du cycle de vie d'un message.
+- [x] Tests unitaires du cycle de vie d'un message.
 - [ ] Tests de streaming avec plusieurs deltas.
 - [ ] Tests d'erreur avant le premier delta et après un delta.
 - [ ] Tests d'annulation OpenRouter et agent.
