@@ -45,7 +45,7 @@ Commandes IPC supplémentaires :
 - `skills_get({ name })` → `Skill`
 - `skills_read_resource({ name, relativePath })` → `string`
 
-Un Skill expose `name`, `description`, `path`, `skillMd` et `resources`.
+Un Skill expose `name`, `description`, `path`, `skillMd`, `resources` et `managed` (indique si le Skill est importé dans la bibliothèque locale).
 
 ## Sécurité et limites
 
