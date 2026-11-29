@@ -165,7 +165,7 @@ pub async fn tools_explorer_list(agent_id:String,path:String,db:State<'_,Databas
  let row:Option<(i64,String)>=sqlx::query_as("SELECT fs_read,allowed_dirs FROM agent_permissions WHERE agent_id=?").bind(agent_id).fetch_optional(&db.pool).await?;
  let Some((read,dirs))=row else{return Err(AppError::NotFound("Permissions de l'agent introuvables.".into()))};
  if read==0{return Err(AppError::Validation("Permission de lecture de fichiers refusée.".into()))}
- crate::tools::executor::explorer_list(&path,&serde_json::from_str(&dirs).unwrap_or_default())
+ crate::tools::executor::explorer_list(&path,&serde_json::from_str::<Vec<String>>(&dirs).unwrap_or_default())
 }
 #[tauri::command]
 pub async fn tools_explorer_preview(agent_id:String,path:String,db:State<'_,Database>)->AppResult<Value>{
