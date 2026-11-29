@@ -5,4 +5,13 @@ export type Skill = {
   skillMd: string;
   resources: string[];
   managed: boolean;
+  version: string;
+  category: string;
+  dependencies: string[];
+  missingDependencies: string[];
+  permissions: string[];
+  approvedPermissions: string[];
+  enabled: boolean;
 };
+
+export type SkillUsage = { name: string; version: string; usedAt: string };

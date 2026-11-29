@@ -1,5 +1,5 @@
-use std::{fs, path::{Path, PathBuf}};
-use serde::Serialize;
+use std::{collections::HashMap, fs, path::{Path, PathBuf}};
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use crate::core::error::{AppError, AppResult};
 
@@ -17,6 +17,51 @@ pub struct Skill {
     pub skill_md: String,
     pub resources: Vec<String>,
     pub managed: bool,
+    pub version: String,
+    pub category: String,
+    pub dependencies: Vec<String>,
+    pub missing_dependencies: Vec<String>,
+    pub permissions: Vec<String>,
+    pub approved_permissions: Vec<String>,
+    pub enabled: bool,
+}
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillUsageRecord {
+    pub name: String,
+    pub version: String,
+    pub used_at: String,
+}
+
+fn history_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|p| p.join("skills-history.json"))
+}
+
+fn read_history(app: &AppHandle) -> Vec<SkillUsageRecord> {
+    history_path(app).and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default()
+}
+
+fn record_usage(app: &AppHandle, skills: &[Skill]) {
+    let Some(path) = history_path(app) else { return; };
+    let mut history = read_history(app);
+    let used_at = chrono::Utc::now().to_rfc3339();
+    for skill in skills {
+        history.push(SkillUsageRecord { name: skill.name.clone(), version: skill.version.clone(), used_at: used_at.clone() });
+    }
+    if history.len() > 500 { let excess = history.len() - 500; history.drain(0..excess); }
+    if let Some(parent) = path.parent() { let _ = fs::create_dir_all(parent); }
+    if let Ok(raw) = serde_json::to_string_pretty(&history) { let _ = fs::write(path, raw); }
+}
+
+#[tauri::command]
+pub fn skills_history(app: AppHandle) -> AppResult<Vec<SkillUsageRecord>> {
+    let mut history = read_history(&app);
+    history.reverse();
+    history.truncate(100);
+    Ok(history)
 }
 
 fn skill_roots(app: &AppHandle) -> Vec<PathBuf> {
@@ -44,7 +89,93 @@ fn frontmatter_value<'a>(frontmatter: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-fn read_skill_dir(root: &Path, dir: &Path) -> AppResult<Option<Skill>> {
+fn skill_state_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|p| p.join("skills-state.json"))
+}
+
+fn enabled_state(app: &AppHandle) -> HashMap<String, bool> {
+    skill_state_path(app).and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default()
+}
+
+fn save_enabled_state(app: &AppHandle, state: &HashMap<String, bool>) -> AppResult<()> {
+    let path = skill_state_path(app).ok_or_else(|| AppError::Validation("Dossier de configuration indisponible.".into()))?;
+    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+    let raw = serde_json::to_string_pretty(state).map_err(|e| AppError::Validation(e.to_string()))?;
+    fs::write(path, raw).map_err(|e| AppError::Validation(format!("Enregistrement des préférences Skills: {e}")))
+}
+
+fn parse_manifest_list(frontmatter: &str, field: &str) -> Vec<String> {
+    let mut values = Vec::new();
+    let mut in_list = false;
+    for line in frontmatter.lines() {
+        let trimmed = line.trim();
+        if let Some((key, value)) = trimmed.split_once(':') {
+            if key.trim() == field {
+                let value = value.trim();
+                if value.is_empty() { in_list = true; continue; }
+                values.extend(value.trim_matches(|c| c == '[' || c == ']')
+                    .split(',').map(|v| v.trim().trim_matches('"').trim_matches('\''))
+                    .filter(|v| !v.is_empty()).map(str::to_string));
+                in_list = false;
+                continue;
+            }
+        }
+        if in_list && trimmed.starts_with("- ") {
+            let value = trimmed[2..].trim().trim_matches('"').trim_matches('\'');
+            if !value.is_empty() { values.push(value.to_string()); }
+        } else if in_list && !trimmed.is_empty() && !trimmed.starts_with('#') {
+            in_list = false;
+        }
+    }
+    values
+}
+
+fn permission_state_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|p| p.join("skills-permissions.json"))
+}
+
+fn permission_state(app: &AppHandle) -> HashMap<String, Vec<String>> {
+    permission_state_path(app).and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default()
+}
+
+fn save_permission_state(app: &AppHandle, state: &HashMap<String, Vec<String>>) -> AppResult<()> {
+    let path = permission_state_path(app).ok_or_else(|| AppError::Validation("Dossier de configuration indisponible.".into()))?;
+    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+    let raw = serde_json::to_string_pretty(state).map_err(|e| AppError::Validation(e.to_string()))?;
+    fs::write(path, raw).map_err(|e| AppError::Validation(format!("Enregistrement des permissions Skills: {e}")))
+}
+
+const ALLOWED_SKILL_PERMISSIONS: [&str; 5] = ["filesystem.read", "filesystem.write", "network", "shell", "tools"];
+
+fn parse_dependencies(frontmatter: &str) -> Vec<String> {
+    let mut values = Vec::new();
+    let mut in_list = false;
+    for line in frontmatter.lines() {
+        let trimmed = line.trim();
+        if let Some((key, value)) = trimmed.split_once(':') {
+            if key.trim() == "dependencies" {
+                let value = value.trim();
+                if value.is_empty() { in_list = true; continue; }
+                values.extend(value.trim_matches(|c| c == '[' || c == ']')
+                    .split(',').map(|v| v.trim().trim_matches('"').trim_matches('\''))
+                    .filter(|v| !v.is_empty()).map(str::to_string));
+                in_list = false;
+                continue;
+            }
+        }
+        if in_list && trimmed.starts_with("- ") {
+            let value = trimmed[2..].trim().trim_matches('"').trim_matches('\'');
+            if !value.is_empty() { values.push(value.to_string()); }
+        } else if in_list && !trimmed.is_empty() && !trimmed.starts_with('#') {
+            in_list = false;
+        }
+    }
+    values
+}
+
+fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approvals: &HashMap<String, Vec<String>>) -> AppResult<Option<Skill>> {
     let name = dir.file_name().and_then(|v| v.to_str()).unwrap_or_default();
     if !valid_name(name) { return Ok(None); }
     let canonical_root = match fs::canonicalize(root) { Ok(v) => v, Err(_) => return Ok(None) };
@@ -64,13 +195,22 @@ fn read_skill_dir(root: &Path, dir: &Path) -> AppResult<Option<Skill>> {
     } else { ("", raw.clone()) };
     let declared_name = frontmatter_value(frontmatter, "name").unwrap_or(name);
     let description = frontmatter_value(frontmatter, "description").unwrap_or("Aucune description").to_string();
+    let version = frontmatter_value(frontmatter, "version").unwrap_or("1.0.0").to_string();
+    let category = frontmatter_value(frontmatter, "category").unwrap_or("general").to_string();
+    let dependencies = parse_dependencies(frontmatter);
+    let permissions = parse_manifest_list(frontmatter, "permissions");
+    if permissions.iter().any(|p| !ALLOWED_SKILL_PERMISSIONS.contains(&p.as_str())) {
+        return Err(AppError::Validation(format!("Permission non reconnue dans le Skill {name}.")));
+    }
+    let approved_permissions = approvals.get(declared_name).cloned().unwrap_or_default().into_iter().filter(|p| permissions.contains(p)).collect();
     if !valid_name(declared_name) || description.len() > 1000 {
         return Err(AppError::Validation(format!("Métadonnées invalides pour le Skill {name}.")));
     }
     let mut resources = Vec::new();
     collect_resources(&canonical_dir, &canonical_dir, &mut resources, 0)?;
     resources.sort();
-    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false }))
+    let enabled = state.get(declared_name).copied().unwrap_or(true);
+    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false, version, category, dependencies, missing_dependencies: Vec::new(), permissions, approved_permissions, enabled }))
 }
 
 fn collect_resources(root: &Path, current: &Path, out: &mut Vec<String>, depth: usize) -> AppResult<()> {
@@ -92,6 +232,8 @@ fn collect_resources(root: &Path, current: &Path, out: &mut Vec<String>, depth: 
 
 fn discover(app: &AppHandle) -> AppResult<Vec<Skill>> {
     let mut found = Vec::new();
+    let state = enabled_state(app);
+    let approvals = permission_state(app);
     let managed_root = app.path().app_config_dir().ok().map(|p| p.join("skills"));
     for root in skill_roots(app) {
         if !root.is_dir() { continue; }
@@ -99,11 +241,15 @@ fn discover(app: &AppHandle) -> AppResult<Vec<Skill>> {
         for entry in entries {
             let entry = entry.map_err(|e| AppError::Validation(format!("Découverte des Skills: {e}")))?;
             if !entry.file_type().map_err(|e| AppError::Validation(e.to_string()))?.is_dir() { continue; }
-            if let Some(mut skill) = read_skill_dir(&root, &entry.path())? {
+            if let Some(mut skill) = read_skill_dir(&root, &entry.path(), &state, &approvals)? {
                 skill.managed = managed_root.as_deref() == Some(root.as_path());
                 if !found.iter().any(|s: &Skill| s.name.eq_ignore_ascii_case(&skill.name)) { found.push(skill); }
             }
         }
+    }
+    let installed: HashMap<String, bool> = found.iter().map(|s| (s.name.to_lowercase(), s.enabled)).collect();
+    for skill in &mut found {
+        skill.missing_dependencies = skill.dependencies.iter().filter(|dependency| !installed.get(&dependency.to_lowercase()).copied().unwrap_or(false)).cloned().collect();
     }
     found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok(found)
@@ -111,6 +257,29 @@ fn discover(app: &AppHandle) -> AppResult<Vec<Skill>> {
 
 #[tauri::command]
 pub fn skills_list(app: AppHandle) -> AppResult<Vec<Skill>> { discover(&app) }
+
+#[tauri::command]
+pub fn skills_set_enabled(name: String, enabled: bool, app: AppHandle) -> AppResult<Skill> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let skill = skills_get(name.clone(), app.clone())?;
+    let mut state = enabled_state(&app);
+    state.insert(skill.name.clone(), enabled);
+    save_enabled_state(&app, &state)?;
+    skills_get(skill.name, app)
+}
+
+#[tauri::command]
+pub fn skills_set_permissions(name: String, permissions: Vec<String>, app: AppHandle) -> AppResult<Skill> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let skill = skills_get(name.clone(), app.clone())?;
+    if permissions.iter().any(|p| !skill.permissions.contains(p) || !ALLOWED_SKILL_PERMISSIONS.contains(&p.as_str())) {
+        return Err(AppError::Validation("Une permission demandée n'est pas déclarée par ce Skill.".into()));
+    }
+    let mut state = permission_state(&app);
+    state.insert(skill.name.clone(), permissions);
+    save_permission_state(&app, &state)?;
+    skills_get(skill.name, app)
+}
 
 #[tauri::command]
 pub fn skills_get(name: String, app: AppHandle) -> AppResult<Skill> {
@@ -138,7 +307,7 @@ pub fn skills_read_resource(name: String, relative_path: String, app: AppHandle)
 }
 
 pub(crate) fn activation_context(app: &AppHandle, mission: &str) -> String {
-    let skills = match discover(app) { Ok(v) => v, Err(_) => return String::new() };
+    let skills = match discover(app) { Ok(v) => v.into_iter().filter(|s| s.enabled && s.missing_dependencies.is_empty() && s.permissions.iter().all(|p| s.approved_permissions.contains(p))).collect::<Vec<_>>(), Err(_) => return String::new() };
     let mission_words: Vec<String> = mission.to_lowercase().split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.len() > 2).map(str::to_string).collect();
     let mut ranked: Vec<(usize, Skill)> = skills.into_iter().filter_map(|skill| {
@@ -147,8 +316,10 @@ pub(crate) fn activation_context(app: &AppHandle, mission: &str) -> String {
         if score >= 2 { Some((score, skill)) } else { None }
     }).collect();
     ranked.sort_by(|a, b| b.0.cmp(&a.0));
+    let selected: Vec<Skill> = ranked.into_iter().take(MAX_ACTIVE_SKILLS).map(|(_, skill)| skill).collect();
+    let mut used = Vec::new();
     let mut output = String::new();
-    for (_, skill) in ranked.into_iter().take(MAX_ACTIVE_SKILLS) {
+    for skill in selected {
         let section = format!("
 
 <skill name=\"{}\" description=\"{}\">
@@ -157,7 +328,9 @@ pub(crate) fn activation_context(app: &AppHandle, mission: &str) -> String {
             skill.name, skill.description.replace('<', "").replace('>', ""), skill.skill_md);
         if output.len() + section.len() > MAX_ACTIVE_CONTEXT_BYTES { break; }
         output.push_str(&section);
+        used.push(skill);
     }
+    record_usage(app, &used);
     if output.is_empty() { output } else {
         format!("
 
@@ -191,7 +364,7 @@ pub fn skills_import(source_path: String, app: AppHandle) -> AppResult<Skill> {
     let source = fs::canonicalize(&source_path).map_err(|e| AppError::Validation(format!("Dossier source inaccessible: {e}")))?;
     if !source.is_dir() { return Err(AppError::Validation("La source doit être un dossier.".into())); }
     let source_parent = source.parent().ok_or_else(|| AppError::Validation("Dossier source invalide.".into()))?;
-    let skill = read_skill_dir(source_parent, &source)?.ok_or_else(|| AppError::Validation("Le dossier doit contenir un SKILL.md valide.".into()))?;
+    let skill = read_skill_dir(source_parent, &source, &enabled_state(&app), &permission_state(&app))?.ok_or_else(|| AppError::Validation("Le dossier doit contenir un SKILL.md valide.".into()))?;
     let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
     fs::create_dir_all(&root).map_err(|e| AppError::Validation(e.to_string()))?;
     let destination = root.join(&skill.name);
@@ -201,9 +374,42 @@ pub fn skills_import(source_path: String, app: AppHandle) -> AppResult<Skill> {
         let _ = fs::remove_dir_all(&destination);
         return Err(error);
     }
-    let mut imported = read_skill_dir(&root, &destination)?.ok_or_else(|| AppError::Validation("Le Skill importé est invalide.".into()))?;
+    let mut imported = read_skill_dir(&root, &destination, &enabled_state(&app), &permission_state(&app))?.ok_or_else(|| AppError::Validation("Le Skill importé est invalide.".into()))?;
     imported.managed = true;
     Ok(imported)
+}
+
+
+#[tauri::command]
+pub fn skills_create(name: String, description: String, version: String, category: String, skill_md: String, app: AppHandle) -> AppResult<Skill> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    if description.trim().is_empty() || description.len() > 1000 || description.contains('\n') {
+        return Err(AppError::Validation("La description doit tenir sur une ligne et faire au plus 1 000 caractères.".into()));
+    }
+    if version.is_empty() || version.len() > 32 || !version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+')) {
+        return Err(AppError::Validation("Version invalide.".into()));
+    }
+    if category.is_empty() || category.len() > 40 || !category.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')) {
+        return Err(AppError::Validation("Catégorie invalide.".into()));
+    }
+    if skill_md.len() > MAX_SKILL_MD_BYTES as usize {
+        return Err(AppError::Validation("Le contenu du Skill dépasse 256 Ko.".into()));
+    }
+    let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
+    fs::create_dir_all(&root).map_err(|e| AppError::Validation(e.to_string()))?;
+    let destination = root.join(&name);
+    if destination.exists() { return Err(AppError::Validation(format!("Le Skill {name} existe déjà."))); }
+    let escaped_description = description.trim().replace('\\', "\\\\").replace('"', "\\\"");
+    fs::create_dir(&destination).map_err(|e| AppError::Validation(format!("Création du Skill: {e}")))?;
+    let manifest = format!("---\nname: {name}\ndescription: \"{escaped_description}\"\nversion: {version}\ncategory: {category}\ndependencies: []\npermissions: []\n---\n\n{}", skill_md.trim());
+    if let Err(error) = fs::write(destination.join("SKILL.md"), manifest) {
+        let _ = fs::remove_dir_all(&destination);
+        return Err(AppError::Validation(format!("Écriture du Skill: {error}")));
+    }
+    let mut created = read_skill_dir(&root, &destination, &enabled_state(&app), &permission_state(&app))?
+        .ok_or_else(|| AppError::Validation("Le Skill créé est invalide.".into()))?;
+    created.managed = true;
+    Ok(created)
 }
 
 #[tauri::command]
@@ -217,4 +423,124 @@ pub fn skills_delete(name: String, app: AppHandle) -> AppResult<()> {
         return Err(AppError::Validation("Suppression refusée pour ce chemin.".into()));
     }
     fs::remove_dir_all(canonical_target).map_err(|e| AppError::Validation(format!("Suppression du Skill: {e}")))
+}
+
+fn valid_remote_segment(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 100
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && value != "." && value != ".."
+}
+
+#[tauri::command]
+pub async fn skills_import_github(repository_url: String, app: AppHandle) -> AppResult<Skill> {
+    let clean = repository_url.trim().trim_end_matches('/');
+    let parts: Vec<&str> = clean.strip_prefix("https://github.com/")
+        .ok_or_else(|| AppError::Validation("URL GitHub HTTPS requise.".into()))?
+        .split('/').collect();
+    if parts.len() < 2 || !valid_remote_segment(parts[0]) || !valid_remote_segment(parts[1]) {
+        return Err(AppError::Validation("URL de dépôt GitHub invalide.".into()));
+    }
+    let owner = parts[0];
+    let repo = parts[1].strip_suffix(".git").unwrap_or(parts[1]);
+    if !valid_remote_segment(repo) { return Err(AppError::Validation("Nom de dépôt invalide.".into())); }
+    let (reference, prefix) = if parts.len() >= 4 && parts[2] == "tree" {
+        if !valid_remote_segment(parts[3]) { return Err(AppError::Validation("Branche invalide (slash non pris en charge).".into())); }
+        let prefix = parts.get(4..).unwrap_or(&[]).join("/");
+        if prefix.split('/').any(|p| !valid_remote_segment(p)) { return Err(AppError::Validation("Chemin de Skill invalide.".into())); }
+        (parts[3].to_string(), prefix)
+    } else if parts.len() == 2 { (String::new(), String::new()) }
+    else { return Err(AppError::Validation("Utilisez une URL de dépôt ou /tree/branche/dossier.".into())); };
+
+    let client = reqwest::Client::builder().user_agent("Leanna-Skills/1.0").build()
+        .map_err(|e| AppError::Validation(format!("Client HTTP indisponible: {e}")))?;
+    let base = format!("https://api.github.com/repos/{owner}/{repo}");
+    let reference = if reference.is_empty() {
+        let response = client.get(&base).send().await.map_err(|e| AppError::Validation(format!("Dépôt GitHub inaccessible: {e}")))?;
+        if !response.status().is_success() { return Err(AppError::Validation(format!("GitHub a répondu {}.", response.status()))); }
+        let metadata: serde_json::Value = response.json().await.map_err(|e| AppError::Validation(format!("Réponse GitHub invalide: {e}")))?;
+        metadata.get("default_branch").and_then(|v| v.as_str()).filter(|v| valid_remote_segment(v))
+            .ok_or_else(|| AppError::Validation("Branche par défaut introuvable.".into()))?.to_string()
+    } else { reference };
+    let tree_url = format!("{base}/git/trees/{reference}?recursive=1");
+    let response = client.get(&tree_url).send().await.map_err(|e| AppError::Validation(format!("Lecture GitHub impossible: {e}")))?;
+    if !response.status().is_success() { return Err(AppError::Validation(format!("GitHub a répondu {}.", response.status()))); }
+    let tree: serde_json::Value = response.json().await.map_err(|e| AppError::Validation(format!("Arborescence GitHub invalide: {e}")))?;
+    if tree.get("truncated").and_then(|v| v.as_bool()).unwrap_or(false) {
+        return Err(AppError::Validation("Arborescence GitHub trop volumineuse pour être importée de façon sûre.".into()));
+    }
+    let entries = tree.get("tree").and_then(|v| v.as_array()).ok_or_else(|| AppError::Validation("Arborescence Git invalide.".into()))?;
+    if entries.len() > 10_000 { return Err(AppError::Validation("Dépôt GitHub trop volumineux.".into())); }
+    let prefix = prefix.trim_matches('/');
+    let skill_prefix = if prefix.is_empty() { String::new() } else { format!("{prefix}/") };
+    let skill_md_path = format!("{skill_prefix}SKILL.md");
+    if !entries.iter().any(|entry| entry.get("path").and_then(|v| v.as_str()) == Some(skill_md_path.as_str())) {
+        return Err(AppError::Validation("Aucun SKILL.md trouvé à la racine ou dans le dossier indiqué.".into()));
+    }
+    let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
+    fs::create_dir_all(&root).map_err(|e| AppError::Validation(e.to_string()))?;
+    let staging_root = root.join(format!("github-import-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&staging_root).map_err(|e| AppError::Validation(e.to_string()))?;
+    let mut total: u64 = 0;
+    let mut count = 0usize;
+    let result: AppResult<Skill> = async {
+        for entry in entries {
+            let path = match entry.get("path").and_then(|v| v.as_str()) { Some(v) => v, None => continue };
+            if !path.starts_with(&skill_prefix) { continue; }
+            let relative = path.strip_prefix(&skill_prefix).unwrap_or(path);
+            if relative.is_empty() || relative.split('/').any(|p| !valid_remote_segment(p)) { continue; }
+            let kind = entry.get("type").and_then(|v| v.as_str()).unwrap_or("");
+            if kind == "tree" { continue; }
+            if kind != "blob" { continue; }
+            let mode = entry.get("mode").and_then(|v| v.as_str()).unwrap_or("");
+            if mode != "100644" && mode != "100755" { return Err(AppError::Validation("Lien ou fichier spécial non autorisé.".into())); }
+            count += 1;
+            if count > 100 { return Err(AppError::Validation("Un Skill GitHub est limité à 100 fichiers.".into())); }
+            let raw_url = format!("https://raw.githubusercontent.com/{owner}/{repo}/{reference}/{path}");
+            let response = client.get(raw_url).send().await.map_err(|e| AppError::Validation(format!("Téléchargement de {relative}: {e}")))?;
+            if !response.status().is_success() { return Err(AppError::Validation(format!("Téléchargement de {relative}: HTTP {}.", response.status()))); }
+            if response.content_length().unwrap_or(0) > 5 * 1024 * 1024 { return Err(AppError::Validation("Un fichier du Skill dépasse la limite de 5 Mo.".into())); }
+            let bytes = response.bytes().await.map_err(|e| AppError::Validation(format!("Lecture de {relative}: {e}")))?;
+            total = total.saturating_add(bytes.len() as u64);
+            if total > 5 * 1024 * 1024 { return Err(AppError::Validation("Un Skill importé ne peut pas dépasser 5 Mo.".into())); }
+            let target = staging_root.join(relative);
+            if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|e| AppError::Validation(e.to_string()))?; }
+            fs::write(target, &bytes).map_err(|e| AppError::Validation(format!("Écriture de {relative}: {e}")))?;
+        }
+        let staged = read_skill_dir(&root, &staging_root, &enabled_state(&app), &permission_state(&app))?.ok_or_else(|| AppError::Validation("Skill GitHub invalide.".into()))?;
+        let destination = root.join(&staged.name);
+        if destination.exists() { return Err(AppError::Validation(format!("Le Skill {} existe déjà.", staged.name))); }
+        fs::rename(&staging_root, &destination).map_err(|e| AppError::Validation(format!("Installation du Skill: {e}")))?;
+        let mut installed = read_skill_dir(&root, &destination, &enabled_state(&app), &permission_state(&app))?.ok_or_else(|| AppError::Validation("Skill installé invalide.".into()))?;
+        installed.managed = true;
+        Ok(installed)
+    }.await;
+    if result.is_err() { let _ = fs::remove_dir_all(&staging_root); }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_inline_and_block_dependencies() {
+        let block = "name: demo\ndependencies:\n  - alpha\n  - beta\n";
+        assert_eq!(parse_dependencies(block), vec!["alpha", "beta"]);
+        let inline = "name: demo\ndependencies: [alpha, \"beta\"]\n";
+        assert_eq!(parse_dependencies(inline), vec!["alpha", "beta"]);
+    }
+
+    #[test]
+    fn parses_declared_permissions() {
+        let manifest = "permissions:\n  - filesystem.read\n  - network\n";
+        assert_eq!(parse_manifest_list(manifest, "permissions"), vec!["filesystem.read", "network"]);
+    }
+
+    #[test]
+    fn rejects_unsafe_remote_path_segments() {
+        assert!(valid_remote_segment("react-expert"));
+        assert!(!valid_remote_segment(".."));
+        assert!(!valid_remote_segment("../outside"));
+        assert!(!valid_remote_segment("folder/name"));
+    }
 }

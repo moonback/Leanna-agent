@@ -1,5 +1,5 @@
 import { call } from "@/services/ipc";
-import type { Skill } from "@/types/skills";
+import type { Skill, SkillUsage } from "@/types/skills";
 export const skills = {
  list: () => call<Skill[]>("skills_list"),
  get: (name: string) => call<Skill>("skills_get", { name }),
@@ -7,4 +7,9 @@ export const skills = {
  readResource: (name: string, relativePath: string) => call<string>("skills_read_resource", { name, relativePath }),
  import: (sourcePath: string) => call<Skill>("skills_import", { sourcePath }),
  remove: (name: string) => call<void>("skills_delete", { name }),
+ setEnabled: (name: string, enabled: boolean) => call<Skill>("skills_set_enabled", { name, enabled }),
+ importGithub: (repositoryUrl: string) => call<Skill>("skills_import_github", { repositoryUrl }),
+ setPermissions: (name: string, permissions: string[]) => call<Skill>("skills_set_permissions", { name, permissions }),
+ history: () => call<SkillUsage[]>("skills_history"),
+ create: (name: string, description: string, version: string, category: string, skillMd: string) => call<Skill>("skills_create", { name, description, version, category, skillMd }),
 };
