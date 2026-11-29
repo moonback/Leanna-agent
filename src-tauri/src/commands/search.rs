@@ -14,6 +14,7 @@ pub struct GlobalSearchResult {
     pub snippet: String,
     pub route: String,
     pub agent_id: Option<String>,
+    pub run_id: Option<String>,
 }
 
 async fn search_in_pool(pool: &SqlitePool, needle: &str) -> AppResult<Vec<GlobalSearchResult>> {
@@ -32,7 +33,7 @@ async fn search_in_pool(pool: &SqlitePool, needle: &str) -> AppResult<Vec<Global
         results.push(GlobalSearchResult {
             id, category: "agent".into(), title: name,
             subtitle: "Agent".into(), snippet: description,
-            route: "/agents".into(), agent_id: None,
+            route: "/agents".into(), agent_id: None, run_id: None,
         });
     }
 
@@ -50,12 +51,12 @@ async fn search_in_pool(pool: &SqlitePool, needle: &str) -> AppResult<Vec<Global
         results.push(GlobalSearchResult {
             id, category: "mission".into(), title: mission.clone(),
             subtitle: format!("Mission · {agent_name}"), snippet: mission,
-            route: "/agents".into(), agent_id: Some(agent_id),
+            route: "/agents".into(), agent_id: Some(agent_id), run_id: Some(id.clone()),
         });
     }
 
     let rows = sqlx::query(
-        "SELECT m.id,m.content,m.role,r.agent_id,a.name AS agent_name
+        "SELECT m.id,m.run_id,m.content,m.role,r.agent_id,a.name AS agent_name
          FROM agent_messages m
          JOIN agent_runs r ON r.id=m.run_id
          JOIN agents a ON a.id=r.agent_id
@@ -68,10 +69,11 @@ async fn search_in_pool(pool: &SqlitePool, needle: &str) -> AppResult<Vec<Global
         let role: String = row.get("role");
         let content: String = row.get("content");
         let id: String = row.get("id");
+        let run_id: String = row.get("run_id");
         results.push(GlobalSearchResult {
             id, category: "conversation".into(), title: agent_name.clone(),
             subtitle: format!("Conversation · {agent_name} · {role}"), snippet: content,
-            route: "/agents".into(), agent_id: Some(agent_id),
+            route: "/agents".into(), agent_id: Some(agent_id), run_id: Some(run_id),
         });
     }
 
@@ -92,7 +94,7 @@ async fn search_in_pool(pool: &SqlitePool, needle: &str) -> AppResult<Vec<Global
             id, category: "memory".into(),
             title: key.unwrap_or_else(|| agent_name.clone()),
             subtitle: format!("Mémoire · {kind} · {agent_name}"), snippet: content,
-            route: "/memory".into(), agent_id: Some(agent_id),
+            route: "/memory".into(), agent_id: Some(agent_id), run_id: None,
         });
     }
 
