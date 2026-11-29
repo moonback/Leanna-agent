@@ -379,6 +379,39 @@ pub fn skills_import(source_path: String, app: AppHandle) -> AppResult<Skill> {
     Ok(imported)
 }
 
+
+#[tauri::command]
+pub fn skills_create(name: String, description: String, version: String, category: String, skill_md: String, app: AppHandle) -> AppResult<Skill> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    if description.trim().is_empty() || description.len() > 1000 || description.contains('\n') {
+        return Err(AppError::Validation("La description doit tenir sur une ligne et faire au plus 1 000 caractères.".into()));
+    }
+    if version.is_empty() || version.len() > 32 || !version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+')) {
+        return Err(AppError::Validation("Version invalide.".into()));
+    }
+    if category.is_empty() || category.len() > 40 || !category.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')) {
+        return Err(AppError::Validation("Catégorie invalide.".into()));
+    }
+    if skill_md.len() > MAX_SKILL_MD_BYTES as usize {
+        return Err(AppError::Validation("Le contenu du Skill dépasse 256 Ko.".into()));
+    }
+    let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
+    fs::create_dir_all(&root).map_err(|e| AppError::Validation(e.to_string()))?;
+    let destination = root.join(&name);
+    if destination.exists() { return Err(AppError::Validation(format!("Le Skill {name} existe déjà."))); }
+    let escaped_description = description.trim().replace('\\', "\\\\").replace('"', "\\\"");
+    fs::create_dir(&destination).map_err(|e| AppError::Validation(format!("Création du Skill: {e}")))?;
+    let manifest = format!("---\nname: {name}\ndescription: \"{escaped_description}\"\nversion: {version}\ncategory: {category}\ndependencies: []\npermissions: []\n---\n\n{}", skill_md.trim());
+    if let Err(error) = fs::write(destination.join("SKILL.md"), manifest) {
+        let _ = fs::remove_dir_all(&destination);
+        return Err(AppError::Validation(format!("Écriture du Skill: {error}")));
+    }
+    let mut created = read_skill_dir(&root, &destination, &enabled_state(&app), &permission_state(&app))?
+        .ok_or_else(|| AppError::Validation("Le Skill créé est invalide.".into()))?;
+    created.managed = true;
+    Ok(created)
+}
+
 #[tauri::command]
 pub fn skills_delete(name: String, app: AppHandle) -> AppResult<()> {
     if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
