@@ -136,8 +136,8 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
   if !calls.is_empty() {
    let _=on_event.send(RunEvent::Step{run_id:run.clone(),step,status:"tools".into(),message:format!("Exécution de {} appel(s) d'outil",calls.len())});
    for call in calls {
-    let args:serde_json::Value=match serde_json::from_str(&call.function.arguments){Ok(v)=>v,Err(_)=>json!({"error":"Arguments JSON invalides."})};
-    let result=if args.get("error").is_some(){args}else{match crate::commands::tools::execute_agent_tool(&db.pool,&agent_id,&run,&call.function.name,&args).await{Ok(v)=>v,Err(e)=>json!({"error":e.to_string()})}};
+    let args:serde_json::Value=match serde_json::from_str(&call.function.arguments){Ok(v)=>v,Err(_)=>json!({"_invalid_arguments":call.function.arguments})};
+    let result=match crate::commands::tools::execute_agent_tool(&db.pool,&agent_id,&run,&call.function.name,&args).await{Ok(v)=>v,Err(e)=>json!({"error":e.to_string()})};
     let result_text=serde_json::to_string(&result).unwrap_or_else(|_|"{\"error\":\"Résultat indisponible\"}".into());
     let tool_message=ChatMessage{role:"tool".into(),content:result_text.clone(),tool_calls:None,tool_call_id:Some(call.id.clone()),name:Some(call.function.name.clone())};
     sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content,tool_call_id) VALUES(?,?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind((messages.len()) as i64).bind("tool").bind(&result_text).bind(&call.id).execute(&db.pool).await?;
