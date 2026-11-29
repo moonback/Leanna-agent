@@ -4,6 +4,7 @@ import {
   Brain,
   Cpu,
   LayoutDashboard,
+  MessageSquare,
   Gauge,
   GitBranch,
   Settings,
@@ -30,6 +31,13 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Tableau de bord",
     description: "Vue d'ensemble du runtime et des exécutions",
     icon: LayoutDashboard,
+    phase: 1,
+  },
+  {
+    path: "/chat",
+    label: "Chat",
+    description: "Discussion avec Leanna et lancement de missions d’agents",
+    icon: MessageSquare,
     phase: 1,
   },
   {

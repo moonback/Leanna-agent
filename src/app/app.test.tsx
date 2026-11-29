@@ -34,6 +34,7 @@ describe("Leanna shell", () => {
       if (cmd === "get_system_status") return STATUS;
       if (cmd === "get_dashboard_summary") return { activeAgents: 1, completedRuns: 2, failedRuns: 0, runningRuns: 0, totalExecutionMs: 1200, recentRuns: [] };
       if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
+      if (cmd === "agents_list") return [];
       if (cmd === "gemini_live_status") return { configured: false };
       if (cmd === "get_usage_summary") return { requests: 2, promptTokens: 1000, completionTokens: 500, costUsd: 0.25 };
       if (cmd === "settings_get") return {};
@@ -48,9 +49,20 @@ describe("Leanna shell", () => {
   it("renders the sidebar with every module", () => {
     renderAt("/");
     const nav = screen.getByRole("navigation", { name: "Navigation principale" });
-    for (const label of ["Tableau de bord", "Agents", "Modèles", "Skills", "Outils", "Sécurité", "Activité", "Mémoire", "Paramètres"]) {
+    for (const label of ["Tableau de bord", "Chat", "Agents", "Modèles", "Skills", "Outils", "Sécurité", "Activité", "Mémoire", "Paramètres"]) {
       expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
     }
+  });
+
+  it("opens the dedicated chat page from its route", async () => {
+    renderAt("/chat");
+    expect(await screen.findByRole("heading", { name: "Discussion IA", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Que souhaitez-vous faire ?" })).toBeInTheDocument();
+  });
+
+  it("keeps the chat workspace out of the dashboard", async () => {
+    renderAt("/");
+    expect(screen.queryByRole("heading", { name: "Que souhaitez-vous faire ?" })).not.toBeInTheDocument();
   });
 
   it("shows the real agent count from the backend", async () => {
