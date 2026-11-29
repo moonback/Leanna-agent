@@ -5,6 +5,7 @@ import {
   Cpu,
   LayoutDashboard,
   Gauge,
+  GitBranch,
   Settings,
   ShieldCheck,
   Wrench,
@@ -69,6 +70,13 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Journal d'audit et suivi des exécutions",
     icon: Activity,
     phase: 5,
+  },
+  {
+    path: "/planning",
+    label: "Planification",
+    description: "Graphe des étapes, dépendances et blocages des missions",
+    icon: GitBranch,
+    phase: 6,
   },
   {
     path: "/monitor",
