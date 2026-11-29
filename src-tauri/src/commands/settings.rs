@@ -122,7 +122,7 @@ pub async fn gemini_live_create_token() -> AppResult<GeminiLiveToken> {
         }
     });
     let response = reqwest::Client::new()
-        .post("https://generativelanguage.googleapis.com/v1alpha/authTokens")
+        .post("https://generativelanguage.googleapis.com/v1alpha/auth_tokens")
         .header("x-goog-api-key", api_key.as_str())
         .json(&payload)
         .send().await
