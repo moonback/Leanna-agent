@@ -219,8 +219,8 @@ mod tests {
   assert!(safe_target("target.txt",&[root],false).is_ok());
   let _=fs::remove_dir_all(dir);
  }
- #[test] fn registry_exposes_exactly_seven_tools(){
-  assert_eq!(super::super::registry::registry().len(),7);
+ #[test] fn registry_exposes_eight_tools(){
+  assert_eq!(super::super::registry::registry().len(),8);
  }
 }
 
