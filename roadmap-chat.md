@@ -1,6 +1,6 @@
 # Roadmap — Chat Workspace Leanna
 
-> **Statut :** proposition  
+> **Statut :** route dédiée `/chat` implémentée ; les autres évolutions de la roadmap restent à réaliser  
 > **Périmètre :** espace de discussion autonome sur une route dédiée, séparée du dashboard, avec chat OpenRouter et lancement de missions d'agents  
 > **Branche de référence :** `feature/home-chat-agent-workspace`  
 > **Objectif :** faire évoluer le chat actuel en un véritable espace de travail fiable, lisible, configurable et extensible, sans fragiliser le runtime des agents.
@@ -33,10 +33,12 @@ L'utilisateur doit pouvoir :
 
 ## 2. État initial observé
 
-L'implémentation actuelle fournit déjà une base fonctionnelle, mais le chat est actuellement intégré directement au dashboard. La cible produit impose une route dédiée, indépendante de la page dashboard.\n\n
+L'implémentation actuelle fournit une base fonctionnelle. Le chat a été déplacé du dashboard vers une page autonome `src/pages/chat.tsx`, accessible via la route `/chat` (URL Tauri : `/#/chat`).\n\n
 
 - composant principal : `src/components/chat-workspace.tsx` ;
-- intégration actuelle au dashboard : `src/pages/dashboard.tsx` (à retirer au profit d'une route dédiée) ;
+- page dédiée : `src/pages/chat.tsx`, montée sur `/chat` ;
+- navigation principale : entrée « Chat » avec état actif ;
+- dashboard : réservé aux statistiques et à l'activité, sans `ChatWorkspace` ;
 - client OpenRouter : `src/services/openrouter.ts` ;
 - client agents : `src/services/agents.ts` ;
 - types : `src/types/openrouter.ts` et `src/types/agents.ts` ;
@@ -62,7 +64,7 @@ L'implémentation actuelle fournit déjà une base fonctionnelle, mais le chat e
 | Rendu | Le contenu est rendu comme texte brut | Code, Markdown et longues réponses moins lisibles |
 | Tests | Les tests existants valident les principaux parcours dashboard | Les scénarios de streaming, concurrence et interruption doivent être renforcés |
 
-Cette section décrit le point de départ constaté dans le code de la branche, pas une liste de fonctionnalités déjà livrées. Le déplacement du chat vers sa propre route est une exigence de la cible, pas un comportement déjà implémenté.
+Cette section décrit le point de départ et les limites encore présentes ; la route dédiée et le retrait du chat du dashboard sont désormais implémentés.
 
 ---
 
@@ -148,18 +150,18 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 
 ### 5.1 Route autonome (exigence produit)
 
-- [ ] Créer une page dédiée, par exemple `src/pages/chat.tsx`, qui héberge le Chat Workspace.
-- [ ] Ajouter une route dédiée dans le routeur, avec un chemin stable, recommandé : `/chat`.
-- [ ] Retirer `<ChatWorkspace />` de `src/pages/dashboard.tsx` : le dashboard ne doit plus afficher le chat.
-- [ ] Conserver le dashboard focalisé sur les statistiques, l'état du système et l'activité récente.
-- [ ] Ajouter un lien « Chat » dans la navigation principale de l'application.
-- [ ] Ajouter un état actif au lien de navigation lorsque l'utilisateur se trouve sur `/chat`.
+- [x] Créer la page dédiée `src/pages/chat.tsx` qui héberge le Chat Workspace.
+- [x] Ajouter la route dédiée `/chat` dans le routeur.
+- [x] Retirer `<ChatWorkspace />` de `src/pages/dashboard.tsx` : le dashboard ne monte plus le chat.
+- [x] Conserver le dashboard focalisé sur les statistiques, l'état du système et l'activité récente.
+- [x] Ajouter un lien « Chat » dans la navigation principale de l'application.
+- [x] Ajouter un état actif au lien de navigation lorsque l'utilisateur se trouve sur `/chat`.
 - [ ] Vérifier que l'accès direct à `/chat` fonctionne après lancement et après rechargement de l'application.
-- [ ] Définir le comportement de la route si OpenRouter n'est pas configuré : afficher le chat et un état de configuration avec un lien vers `/models`, sans rediriger obligatoirement l'utilisateur.
-- [ ] Définir un titre de page et des métadonnées cohérents avec les conventions du projet.
+- [x] Afficher le chat et l'état de configuration OpenRouter avec un lien vers `/models` lorsque le fournisseur n'est pas configuré.
+- [x] Définir un titre de page cohérent avec les conventions du projet.
 - [ ] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
 - [ ] Vérifier les liens entrants vers les agents et les modèles depuis le chat.
-- [ ] Ajouter des tests de routage : accès direct, navigation depuis le menu, route active, rechargement et absence du chat sur le dashboard.
+- [ ] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
 
 **Critères d'acceptation**
 
