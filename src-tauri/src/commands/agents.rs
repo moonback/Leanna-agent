@@ -184,3 +184,56 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
  let _=on_event.send(RunEvent::Finished{run_id:run.clone(),status:final_status,cost_usd:total_cost,error:failure});
  Ok(run)
 }
+
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct ScheduledMissionInput { pub agent_id:String, pub mission:String, pub scheduled_at:String }
+
+#[tauri::command]
+pub async fn agents_schedule_create(input:ScheduledMissionInput,db:State<'_,Database>)->AppResult<serde_json::Value>{
+ if input.mission.trim().is_empty()||input.mission.len()>100_000{return Err(AppError::Validation("Mission vide ou trop longue.".into()))}
+ let at=chrono::DateTime::parse_from_rfc3339(&input.scheduled_at).map_err(|_|AppError::Validation("Date de planification invalide.".into()))?.with_timezone(&chrono::Utc);
+ if at<=chrono::Utc::now(){return Err(AppError::Validation("La date doit être dans le futur.".into()))}
+ load(&db.pool,&input.agent_id).await?;
+ let id=uuid::Uuid::new_v4().to_string();
+ let scheduled_at=at.to_rfc3339_opts(chrono::SecondsFormat::Millis,true);
+ sqlx::query("INSERT INTO scheduled_missions(id,agent_id,mission,scheduled_at) VALUES(?,?,?,?)").bind(&id).bind(&input.agent_id).bind(input.mission.trim()).bind(&scheduled_at).execute(&db.pool).await?;
+ Ok(json!({"id":id,"agentId":input.agent_id,"mission":input.mission.trim(),"scheduledAt":scheduled_at,"status":"scheduled","runId":null}))
+}
+
+#[tauri::command]
+pub async fn agents_schedule_list(db:State<'_,Database>)->AppResult<Vec<serde_json::Value>>{
+ let rows=sqlx::query("SELECT id,agent_id,mission,scheduled_at,status,run_id FROM scheduled_missions WHERE status IN ('scheduled','running') ORDER BY scheduled_at ASC").fetch_all(&db.pool).await?;
+ use sqlx::Row;
+ Ok(rows.into_iter().map(|r|json!({"id":r.get::<String,_>("id"),"agentId":r.get::<String,_>("agent_id"),"mission":r.get::<String,_>("mission"),"scheduledAt":r.get::<String,_>("scheduled_at"),"status":r.get::<String,_>("status"),"runId":r.get::<Option<String>,_>("run_id")})).collect())
+}
+
+#[tauri::command]
+pub async fn agents_schedule_claim_due(db:State<'_,Database>)->AppResult<Vec<serde_json::Value>>{
+ let now=chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis,true);
+ let rows=sqlx::query("UPDATE scheduled_missions SET status='running',started_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id IN (SELECT id FROM scheduled_missions WHERE status='scheduled' AND scheduled_at<=? ORDER BY scheduled_at LIMIT 10) RETURNING id,agent_id,mission")
+ .bind(now).fetch_all(&db.pool).await?;
+ use sqlx::Row;
+ Ok(rows.into_iter().map(|r|json!({"id":r.get::<String,_>("id"),"agentId":r.get::<String,_>("agent_id"),"mission":r.get::<String,_>("mission")})).collect())
+}
+
+#[tauri::command]
+pub async fn agents_schedule_finish(schedule_id:String,run_id:Option<String>,success:bool,db:State<'_,Database>)->AppResult<()>{
+ sqlx::query("UPDATE scheduled_missions SET status=?,run_id=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='running'")
+ .bind(if success{"completed"}else{"failed"}).bind(run_id).bind(schedule_id).execute(&db.pool).await?;
+ Ok(())
+}
+
+#[tauri::command]
+pub async fn agents_schedule_cancel(schedule_id:String,db:State<'_,Database>)->AppResult<()>{
+ let r=sqlx::query("UPDATE scheduled_missions SET status='cancelled',finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='scheduled'").bind(schedule_id).execute(&db.pool).await?;
+ if r.rows_affected()==0{return Err(AppError::NotFound("Mission programmée introuvable ou déjà démarrée.".into()))}
+ Ok(())
+}
+
+#[tauri::command]
+pub async fn agents_schedule_recover(db:State<'_,Database>)->AppResult<()>{
+ sqlx::query("UPDATE scheduled_missions SET status='scheduled',started_at=NULL WHERE status='running'").execute(&db.pool).await?;
+ Ok(())
+}

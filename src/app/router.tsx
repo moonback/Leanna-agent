@@ -15,6 +15,7 @@ const SecurityPage = lazy(() => import("@/pages/security").then((m) => ({ defaul
 const ActivityPage = lazy(() => import("@/pages/activity").then((m) => ({ default: m.ActivityPage })));
 const MemoryPage = lazy(() => import("@/pages/memory").then((m) => ({ default: m.MemoryPage })));
 const MonitorPage = lazy(() => import("@/pages/monitor").then((m) => ({ default: m.MonitorPage })));
+const PlanningPage = lazy(() => import("@/pages/planning").then((m) => ({ default: m.PlanningPage })));
 const SettingsPage = lazy(() => import("@/pages/settings").then((m) => ({ default: m.SettingsPage })));
 
 function PageLoading() {
@@ -39,6 +40,7 @@ const IMPLEMENTED: Record<string, ReactNode> = {
   "/activity": loadPage(<ActivityPage />),
   "/memory": loadPage(<MemoryPage />),
   "/monitor": loadPage(<MonitorPage />),
+  "/planning": loadPage(<PlanningPage />),
   "/settings": loadPage(<SettingsPage />),
 };
 

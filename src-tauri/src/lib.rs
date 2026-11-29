@@ -12,6 +12,7 @@ pub fn run() {
  tauri::Builder::default().setup(|app| {
   let path=app.path().app_local_data_dir()?.join(database::DB_FILE_NAME);
   let db=tauri::async_runtime::block_on(database::init(path))?;
+  tauri::async_runtime::block_on(sqlx::query("UPDATE scheduled_missions SET status='scheduled',started_at=NULL WHERE status='running'").execute(&db.pool))?;
   app.manage(db);
   let client=openrouter::OpenRouterClient::new(openrouter::client::DEFAULT_BASE_URL)?;
   app.manage(or::OpenRouterState::new(client));
@@ -24,6 +25,7 @@ pub fn run() {
   or::models_set_default,or::openrouter_chat,or::openrouter_cancel_chat,
   ag::agents_list,ag::agents_create,ag::agents_update,ag::agents_duplicate,ag::agents_delete,
   ag::agents_run,ag::agents_pause,ag::agents_resume,ag::agents_stop,ag::agents_history,
+  ag::agents_schedule_create,ag::agents_schedule_list,ag::agents_schedule_claim_due,ag::agents_schedule_finish,ag::agents_schedule_cancel,ag::agents_schedule_recover,
   tm::teams_list,tm::teams_create,tm::teams_delete,
   tl::tools_list,tl::tools_set_registry_enabled,tl::tools_set_agent_enabled,tl::tools_get_permissions,tl::tools_set_permissions,tl::tools_select_folder,tl::tools_explorer_list,tl::tools_explorer_preview,
   sec::security_pending_approvals,sec::security_approve_once,sec::security_reject,sec::security_revoke_permissions,sec::security_activity,sec::security_run_timeline,sec::security_stop_all,
