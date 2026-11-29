@@ -52,11 +52,11 @@ export function VoiceAssistant() {
   const [connected, setConnected] = useState(false);
   const [lines, setLines] = useState<VoiceLine[]>([]);
   const [missions, setMissions] = useState<VoiceMission[]>([]);
-  const [partial, setPartial] = useState("");
   const socket = useRef<WebSocket | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const audioContext = useRef<AudioContext | null>(null);
   const processor = useRef<ScriptProcessorNode | null>(null);
+  const silentGain = useRef<GainNode | null>(null);
   const source = useRef<MediaStreamAudioSourceNode | null>(null);
   const nextPlayback = useRef(0);
   const lineId = useRef(0);
@@ -69,18 +69,19 @@ export function VoiceAssistant() {
 
   const stop = useCallback(() => {
     processor.current?.disconnect();
+    silentGain.current?.disconnect();
     source.current?.disconnect();
     stream.current?.getTracks().forEach(track => track.stop());
     audioContext.current?.close().catch(() => undefined);
     socket.current?.close();
     processor.current = null;
+    silentGain.current = null;
     source.current = null;
     stream.current = null;
     audioContext.current = null;
     socket.current = null;
     setConnected(false);
     setConnecting(false);
-    setPartial("");
     nextPlayback.current = 0;
   }, []);
 
@@ -169,7 +170,6 @@ export function VoiceAssistant() {
       }
       socket.current.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
     }
-    if (serverContent?.turnComplete) setPartial("");
   }, [addLine, playAudio, runTool]);
 
   const start = useCallback(async () => {
@@ -216,7 +216,11 @@ export function VoiceAssistant() {
         ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: encodeBase64(pcm) } } }));
       };
       mic.connect(node);
-      node.connect(audio.destination);
+      const silent = audio.createGain();
+      silent.gain.value = 0;
+      node.connect(silent);
+      silent.connect(audio.destination);
+      silentGain.current = silent;
       addLine("system", "Ouverture du microphone et connexion à Gemini 3.8 Live…");
     } catch (error) {
       stop();
