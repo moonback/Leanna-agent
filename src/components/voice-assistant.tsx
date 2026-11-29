@@ -59,6 +59,7 @@ export function VoiceAssistant() {
   const silentGain = useRef<GainNode | null>(null);
   const source = useRef<MediaStreamAudioSourceNode | null>(null);
   const nextPlayback = useRef(0);
+  const readyForAudio = useRef(false);
   const lineId = useRef(0);
   const status = useQuery({ queryKey: ["gemini-live", "status"], queryFn: () => call<GeminiStatus>("gemini_live_status"), enabled: open });
 
@@ -83,6 +84,7 @@ export function VoiceAssistant() {
     setConnected(false);
     setConnecting(false);
     nextPlayback.current = 0;
+    readyForAudio.current = false;
   }, []);
 
   useEffect(() => () => stop(), [stop]);
