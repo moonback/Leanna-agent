@@ -225,11 +225,11 @@ fn valid_npm_package(value: &str) -> bool {
     if value.is_empty() || value.len() > 214 || value.starts_with('-') || value.contains("..") { return false; }
     let name = value.split('@').next().unwrap_or(value);
     let valid_chars = value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '@' | '/' | '-' | '_' | '.' | '+' | '^' | '~' | '=' | '>' | '<' | '|'));
-    valid_chars && !name.is_empty() && !value.contains("://")
+    valid_chars && !name.is_empty() && !value.contains("://") && !value.contains('/')
 }
 
 async fn package_manager_available(manager: &str) -> bool {
-    let command = match manager { "npm" => "npm", "pip" => "python", _ => return false };
+    let command = match manager { "npm" => "npm", "pip" => "py", _ => return false };
     Command::new(command).arg("--version").stdout(Stdio::null()).stderr(Stdio::null())
         .kill_on_drop(true).status().await.is_ok_and(|status| status.success())
 }
@@ -237,7 +237,7 @@ async fn package_manager_available(manager: &str) -> bool {
 async fn package_installed(dependency: &PackageDependency) -> bool {
     let (program, args): (&str, Vec<&str>) = match dependency.manager.as_str() {
         "npm" => ("npm", vec!["list", "--global", "--depth=0", "--json"]),
-        "pip" => ("python", vec!["-m", "pip", "show", dependency.package.split(['=', '<', '>', '!']).next().unwrap_or(&dependency.package)]),
+        "pip" => ("py", vec!["-3", "-m", "pip", "show", dependency.package.split(['=', '<', '>', '!']).next().unwrap_or(&dependency.package)]),
         _ => return false,
     };
     let output = Command::new(program).args(args).stdout(Stdio::piped()).stderr(Stdio::null())
@@ -1036,6 +1036,21 @@ mod tests {
         assert_eq!(parse_dependencies(block), vec!["alpha", "beta"]);
         let inline = "name: demo\ndependencies: [alpha, \"beta\"]\n";
         assert_eq!(parse_dependencies(inline), vec!["alpha", "beta"]);
+    }
+
+
+    #[test]
+    fn parses_package_dependencies_and_rejects_unsafe_specs() {
+        let manifest = "name: demo\npackages:\n  - npm:prettier@3.2.0\n  - pip:requests==2.31.0\n";
+        let parsed = parse_package_dependencies(manifest).unwrap();
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].manager, "npm");
+        assert_eq!(parsed[0].package, "prettier@3.2.0");
+        assert_eq!(parsed[1].manager, "pip");
+        assert_eq!(parsed[1].package, "requests==2.31.0");
+        assert!(parse_package_dependencies("packages:\n  - shell:curl\n").is_err());
+        assert!(parse_package_dependencies("packages:\n  - npm:--registry=evil\n").is_err());
+        assert!(parse_package_dependencies("packages:\n  - npm:@scope/pkg\n").is_err());
     }
 
     #[test]
