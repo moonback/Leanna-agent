@@ -4,7 +4,7 @@ ALTER TABLE agent_permissions ADD COLUMN fs_modify INTEGER NOT NULL DEFAULT 0 CH
 ALTER TABLE agent_permissions ADD COLUMN execute_enabled INTEGER NOT NULL DEFAULT 0 CHECK (execute_enabled IN (0, 1));
 
 -- Preserve access that was explicitly granted before this migration.
-UPDATE agent_permissions SET fs_create = fs_write, fs_modify = fs_write;
+UPDATE agent_permissions SET fs_create = fs_write, fs_modify = fs_write, fs_write = 0;
 UPDATE agent_permissions
 SET execute_enabled = 1
 WHERE EXISTS (
