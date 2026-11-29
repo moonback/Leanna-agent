@@ -61,6 +61,10 @@ const EN: Record<string, string> = {
   "Démarrer la mission": "Start mission",
   "Aucun modèle choisi": "No model selected",
   "Récapitulatif de l’agent": "Agent summary",
+  "Supprimer cet agent ?": "Delete this agent?",
+  "Cette action supprime l’agent et son historique d’exécution. Elle est irréversible.": "This permanently deletes the agent and its execution history.",
+  "Supprimer définitivement": "Delete permanently",
+
   "Agents": "Agents",
   "Models": "Models",
   "Tools": "Tools",
