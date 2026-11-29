@@ -52,6 +52,11 @@ describe("specialized agent templates",()=>{
 
   it("keeps a cloned name within the backend validation limit",()=>{
     const source={id:"a",name:"x".repeat(120),description:"",systemPrompt:"",modelId:"m",temperature:0.5,maxTokens:10,timeoutSecs:10,maxIterations:1,budgetUsd:0,status:"idle"};
-    expect(createAgentCloneInput(source).name.length).toBeLessThanOrEqual(120);
+    expect(new TextEncoder().encode(createAgentCloneInput(source).name).length).toBeLessThanOrEqual(120);
+  });
+
+  it("keeps Unicode clone names within the UTF-8 byte limit",()=>{
+    const source={id:"a",name:"😀".repeat(30),description:"",systemPrompt:"",modelId:"m",temperature:0.5,maxTokens:10,timeoutSecs:10,maxIterations:1,budgetUsd:0,status:"idle"};
+    expect(new TextEncoder().encode(createAgentCloneInput(source).name).length).toBeLessThanOrEqual(120);
   });
 });
