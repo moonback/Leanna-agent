@@ -317,8 +317,8 @@ fn skill_compatibility_warnings(root: &Path, source_format: &str) -> Vec<String>
         let regular_file = fs::symlink_metadata(&metadata_path).map(|metadata| metadata.file_type().is_file()).unwrap_or(false);
         if regular_file {
             if let Ok(metadata) = fs::read_to_string(metadata_path) {
-            let has_tool_dependencies = metadata.lines().any(|line| line.trim() == "dependencies:")
-                && metadata.lines().any(|line| line.trim() == "tools:");
+                let has_tool_dependencies = metadata.lines().any(|line| line.trim() == "dependencies:")
+                    && metadata.lines().any(|line| line.trim() == "tools:");
                 if has_tool_dependencies {
                     warnings.push("Le Skill déclare des dépendances d'outils OpenAI. Elles sont conservées dans agents/openai.yaml, mais ne sont pas installées ni connectées par cet import.".to_string());
                 }
@@ -350,7 +350,7 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
             !value.is_empty() && value.len() <= 64
                 && value.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         });
-        if !openai_name_valid || frontmatter_value(frontmatter, "description").map_or(true, |value| value.len() > 1024) {
+        if !openai_name_valid || frontmatter_value(frontmatter, "description").map_or(true, |value| value.chars().count() > 1024) {
             return Err(AppError::Validation(format!("Métadonnées OpenAI invalides pour le Skill {name}: name doit respecter le format Agent Skills (64 caractères max, minuscules, chiffres et tirets) et description 1 024 caractères max.")));
         }
     }
