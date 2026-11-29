@@ -8,6 +8,7 @@ import { RouteErrorPage } from "@/pages/route-error";
 import { useTranslation } from "@/lib/i18n";
 
 const DashboardPage = lazy(() => import("@/pages/dashboard").then((m) => ({ default: m.DashboardPage })));
+const ChatPage = lazy(() => import("@/pages/chat").then((m) => ({ default: m.ChatPage })));
 const AgentsPage = lazy(() => import("@/pages/agents").then((m) => ({ default: m.AgentsPage })));
 const ModelsPage = lazy(() => import("@/pages/models").then((m) => ({ default: m.ModelsPage })));
 const SkillsPage = lazy(() => import("@/pages/skills").then((m) => ({ default: m.SkillsPage })));
@@ -34,6 +35,7 @@ function loadPage(page: ReactNode) {
 
 const IMPLEMENTED: Record<string, ReactNode> = {
   "/": loadPage(<DashboardPage />),
+  "/chat": loadPage(<ChatPage />),
   "/models": loadPage(<ModelsPage />),
   "/agents": loadPage(<AgentsPage />),
   "/tools": loadPage(<ToolsPage />),
