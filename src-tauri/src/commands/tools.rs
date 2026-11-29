@@ -49,6 +49,7 @@ pub async fn tools_set_permissions(agent_id:String,permissions:AgentToolPermissi
  let mut dirs=Vec::new();
  for d in &permissions.allowed_dirs {
   let p=Path::new(d);if !p.is_absolute()||!p.is_dir(){return Err(AppError::Validation("Chaque dossier autorisé doit être un dossier absolu existant.".into()))}
+  crate::tools::executor::ensure_no_reparse(p)?;
   let canonical=std::fs::canonicalize(p)?;
   if canonical.components().any(|c|matches!(c,std::path::Component::ParentDir)){return Err(AppError::Validation("Dossier autorisé invalide.".into()))}
   dirs.push(canonical.to_string_lossy().to_string());
@@ -70,11 +71,11 @@ pub async fn tools_set_permissions(agent_id:String,permissions:AgentToolPermissi
 /// The only route from model tool_calls to execution. Every call is validated, authorized,
 /// quota-checked and persisted before the executor is entered.
 pub async fn execute_agent_tool(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,tool_id:&str,arguments:&Value)->AppResult<Value>{
- let d=descriptor(tool_id).ok_or_else(||AppError::NotFound("Outil inconnu.".into()))?;
+ let d=descriptor(tool_id);
  let now=uuid::Uuid::new_v4().to_string();
- let args_text=serde_json::to_string(arguments).map_err(|_|AppError::Validation("Arguments d'outil invalides.".into()))?;
- sqlx::query("INSERT INTO tool_executions(id,run_id,tool_id,arguments,risk_level,status) VALUES(?,?,?,?,?,'pending')").bind(&now).bind(run_id).bind(tool_id).bind(&args_text).bind(d.risk_level).execute(pool).await?;
- let result=authorize_execute(pool,agent_id,run_id,&now,&d,arguments).await;
+ let args_text=serde_json::to_string(arguments).map_err(|_|AppError::Validation("Arguments invalides.".into()))?;
+ sqlx::query("INSERT INTO tool_executions(id,run_id,tool_id,arguments,risk_level,status) VALUES(?,?,?,?,?,'pending')").bind(&now).bind(run_id).bind(tool_id).bind(&args_text).bind(d.as_ref().map(|x|x.risk_level).unwrap_or("high")).execute(pool).await?;
+ let result=match d {Some(d)=>authorize_execute(pool,agent_id,run_id,&now,&d,arguments).await,None=>Err(AppError::NotFound("Outil inconnu.".into()))};
  match &result{
   Ok((value,duration))=>{sqlx::query("UPDATE tool_executions SET status='succeeded',result=?,duration_ms=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(serde_json::to_string(value).unwrap_or_else(|_|"null".into())).bind(*duration as i64).bind(&now).execute(pool).await?;},
   Err(e)=>{sqlx::query("UPDATE tool_executions SET status='denied',error=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(e.to_string()).bind(&now).execute(pool).await?;}
