@@ -77,7 +77,7 @@ export function DashboardPage() {
       <div className="space-y-1">
         <h2 className="text-xl font-semibold tracking-tight">{t("Vue d'ensemble")}</h2>
         <p className="text-sm text-muted-foreground">
-          {t("État du runtime local, activité des agents et consommation OpenRouter.")}
+          {t("État du runtime local, activité des agents et consommation OpenRouter.")}{" "}
           {t("Actualisation automatique toutes les 5 secondes.")}
         </p>
       </div>
@@ -134,7 +134,7 @@ export function DashboardPage() {
           <EmptyState
             icon={Bot}
             title={t("Aucune exécution pour le moment")}
-            description={<>Créez un agent et lancez une mission pour afficher son activité ici. Configurez d'abord OpenRouter dans <Link to="/models" className="text-primary underline-offset-4 hover:underline">Models</Link>.</>}
+            description={<>{t("Créez un agent et lancez une mission pour afficher son activité ici. Configurez d'abord OpenRouter dans")} <Link to="/models" className="text-primary underline-offset-4 hover:underline">Models</Link>.</>}
           />
         )}
       </Card>
