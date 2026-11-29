@@ -28,17 +28,17 @@ fn schema_check(schema:&Value,value:&Value,path:&str)->AppResult<()> {
         if schema.get("minimum").and_then(Value::as_f64).is_some_and(|m|n<m)||schema.get("maximum").and_then(Value::as_f64).is_some_and(|m|n>m){return Err(AppError::Validation(format!("Paramètre {path}: valeur hors limites.")))}
     }
     if let Some(obj)=value.as_object(){
-        let props=schema.get("properties").and_then(Value::as_object).ok_or_else(||AppError::Validation("Schéma d'outil invalide.".into()))?;
-        if schema.get("additionalProperties")==Some(&Value::Bool(false)) && obj.keys().any(|k|!props.contains_key(k)){return Err(AppError::Validation("Paramètre inconnu.".into()))}
+        let props=schema.get("properties").and_then(Value::as_object);
+        if schema.get("additionalProperties")==Some(&Value::Bool(false)) && props.is_some_and(|p|obj.keys().any(|k|!p.contains_key(k))){return Err(AppError::Validation("Paramètre inconnu.".into()))}
         if let Some(required)=schema.get("required").and_then(Value::as_array){for k in required.iter().filter_map(Value::as_str){if !obj.contains_key(k){return Err(AppError::Validation(format!("Paramètre obligatoire manquant : {k}.")))}}}
-        for (k,v) in obj {if let Some(s)=props.get(k){schema_check(s,v,&format!("{path}.{k}"))?}}
+        for (k,v) in obj {if let Some(s)=props.and_then(|p|p.get(k)){schema_check(s,v,&format!("{path}.{k}"))?}}
         if schema.get("maxProperties").and_then(Value::as_u64).is_some_and(|n|obj.len()>n as usize){return Err(AppError::Validation(format!("Paramètre {path}: trop de propriétés.")))}
     }
     Ok(())
 }
 pub fn validate_arguments(tool:&ToolDescriptor,args:&Value)->AppResult<()> {schema_check(&tool.parameters,args,"arguments")}
 
-fn reject_reparse(path:&Path)->AppResult<()> {
+pub fn ensure_no_reparse(path:&Path)->AppResult<()> {
     let mut current=PathBuf::new();
     for component in path.components(){
         current.push(component);
@@ -57,8 +57,9 @@ fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
     if roots.is_empty(){return Err(AppError::Validation("Aucun dossier autorisé pour cet agent.".into()))}
     for root in roots {
         let root_path=fs::canonicalize(root).map_err(|_|AppError::Validation("Un dossier autorisé est introuvable.".into()))?;
-        reject_reparse(&root_path)?;
+        ensure_no_reparse(&root_path)?;
         let candidate=if input.is_absolute(){input.to_path_buf()}else{root_path.join(input)};
+        ensure_no_reparse(&candidate)?;
         let check=if for_write {
             let parent=candidate.parent().ok_or_else(||AppError::Validation("Chemin de destination invalide.".into()))?;
             fs::canonicalize(parent).map_err(|_|AppError::Validation("Le dossier parent n'existe pas.".into()))?
