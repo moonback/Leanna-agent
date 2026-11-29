@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 
-import {AGENT_TEMPLATES,createAgentInputFromTemplate} from "@/lib/agent-templates";
+import {AGENT_TEMPLATES,createAgentInputFromTemplate,createAgentCloneInput} from "@/lib/agent-templates";
 
 describe("specialized agent templates",()=>{
   it("provides the five expected ready-to-use profiles",()=>{
@@ -38,3 +38,20 @@ describe("specialized agent templates",()=>{
     });
   });
 });
+
+  it("clones the editable instructions and runtime settings without runtime identity",()=>{
+    const source={
+      id:"agent-original",name:"QA Agent",description:"Regression checks",systemPrompt:"Review every change.",
+      modelId:"provider/model",temperature:0.1,maxTokens:6144,timeoutSecs:600,maxIterations:7,budgetUsd:1.5,status:"running",
+    };
+    expect(createAgentCloneInput(source)).toEqual({
+      name:"QA Agent (copie)",description:source.description,systemPrompt:source.systemPrompt,
+      modelId:source.modelId,temperature:source.temperature,maxTokens:source.maxTokens,
+      timeoutSecs:source.timeoutSecs,maxIterations:source.maxIterations,budgetUsd:source.budgetUsd,
+    });
+  });
+
+  it("keeps a cloned name within the backend validation limit",()=>{
+    const source={id:"a",name:"x".repeat(120),description:"",systemPrompt:"",modelId:"m",temperature:0.5,maxTokens:10,timeoutSecs:10,maxIterations:1,budgetUsd:0,status:"idle"};
+    expect(createAgentCloneInput(source).name.length).toBeLessThanOrEqual(120);
+  });
