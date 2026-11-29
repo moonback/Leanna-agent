@@ -229,8 +229,12 @@ fn valid_npm_package(value: &str) -> bool {
 }
 
 async fn package_manager_available(manager: &str) -> bool {
-    let command = match manager { "npm" => "npm", "pip" => "py", _ => return false };
-    Command::new(command).arg("--version").stdout(Stdio::null()).stderr(Stdio::null())
+    let (command, args): (&str, &[&str]) = match manager {
+        "npm" => ("npm", &["--version"]),
+        "pip" => ("py", &["-3", "-m", "pip", "--version"]),
+        _ => return false,
+    };
+    Command::new(command).args(args).stdout(Stdio::null()).stderr(Stdio::null())
         .kill_on_drop(true).status().await.is_ok_and(|status| status.success())
 }
 
