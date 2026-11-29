@@ -41,7 +41,7 @@ export function MemoryPage(){
  const counts=useMemo(()=>({total:memories.data?.length??0,persistent:memories.data?.filter(x=>x.kind==="persistent").length??0}),[memories.data]);
  const save=()=>{if(!draft)return;const value={...draft,key:draft.key?.trim()||null,runId:draft.runId?.trim()||null};if(editing)update.mutate({id:editing.id,input:value});else create.mutate(value);};
  return <div className="space-y-5">
-  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{t("Mémoire locale")}</h2><p className="text-sm text-muted-foreground">Chaque mémoire est isolée par agent. Recherche textuelle locale, sans index vectoriel.</p></div><Button onClick={()=>{setEditing(null);setDraft(blank());}} disabled={!activeAgent}><Plus/> {t("Ajouter une mémoire")}</Button></div>
+  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{t("Mémoire locale")}</h2><p className="text-sm text-muted-foreground">{t("Chaque mémoire est isolée par agent. Recherche textuelle locale, sans index vectoriel.")}</p></div><Button onClick={()=>{setEditing(null);setDraft(blank());}} disabled={!activeAgent}><Plus/> {t("Ajouter une mémoire")}</Button></div>
   {agentList.isError&&<p className="text-sm text-destructive">Impossible de charger les agents : {String(agentList.error)}</p>}
   <Card className="flex flex-wrap items-end gap-3 p-4">
    <div className="min-w-52 flex-1 space-y-1"><Label>Agent</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={activeAgent} onChange={e=>{setAgentId(e.target.value);setDraft(null);setEditing(null);}}>{(agentList.data??[]).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
