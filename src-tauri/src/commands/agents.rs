@@ -97,7 +97,7 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
  let control=Control{cancel:CancellationToken::new(),paused:Arc::new(AtomicBool::new(false))};
  state.runs.lock().map_err(|_|AppError::Validation("État runtime indisponible".into()))?.insert(run.clone(),control.clone());
  let _=sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content) VALUES(?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind(0i64).bind("user").bind(&mission).execute(&db.pool).await?;
- let started=Instant::now(); let mut messages=vec![ChatMessage{role:"system".into(),content:format!("{}\nTu exécutes une mission en plusieurs étapes si nécessaire. Quand le travail est terminé, commence ta réponse par [FINAL]. Si tu dois poursuivre, explique brièvement l'étape accomplie et termine par [CONTINUE]. N'utilise aucun outil.",if a.system_prompt.trim().is_empty(){"Tu es un agent utile, précis et prudent.".into()}else{a.system_prompt.clone()})},ChatMessage{role:"user".into(),content:mission.clone()}];
+ let started=Instant::now(); let mut messages=vec![ChatMessage{role:"system".into(),content:format!("{}\nTu exécutes une mission en plusieurs étapes si nécessaire. Quand le travail est terminé, commence ta réponse par [FINAL]. Si tu dois poursuivre, explique brièvement l'étape accomplie et termine par [CONTINUE]. N'utilise aucun outil.",if a.system_prompt.trim().is_empty(){"Tu es un agent utile, précis et prudent.".into()}else{a.system_prompt.clone()})},ChatMessage{role:"user".into(),content:mission.clone(),tool_calls:None,tool_call_id:None,name:None}];
  let mut total_cost=0.0f64; let mut prompt_total=0u64; let mut completion_total=0u64; let mut final_status="completed".to_string(); let mut failure=None;
  'runtime: for step in 1..=a.max_iterations {
   while control.paused.load(Ordering::SeqCst) { if control.cancel.is_cancelled(){final_status="cancelled".into();break 'runtime} if started.elapsed().as_secs()>=a.timeout_secs as u64{final_status="failed".into();failure=Some("Timeout de l'agent.".into());break 'runtime} tokio::time::sleep(std::time::Duration::from_millis(150)).await; }
@@ -105,7 +105,7 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
   if started.elapsed().as_secs()>=a.timeout_secs as u64{final_status="failed".into();failure=Some("Timeout de l'agent.".into());break}
   let _=on_event.send(RunEvent::Step{run_id:run.clone(),step,status:"reasoning".into(),message:format!("Itération {step}/{}",a.max_iterations)});
   sqlx::query("UPDATE agent_runs SET iterations=? WHERE id=?").bind(step as i64).bind(&run).execute(&db.pool).await?;
-  let req=ChatRequest{model:&a.model_id,messages:&messages,temperature:Some(a.temperature),max_tokens:Some(a.max_tokens),stream:true};
+  let req=ChatRequest{model:&a.model_id,messages:&messages,temperature:Some(a.temperature),max_tokens:Some(a.max_tokens),stream:true,tools:None,tool_choice:None};
   let mut attempt=0u32;
   let outcome=loop {
    let result=tokio::time::timeout(std::time::Duration::from_secs(a.timeout_secs as u64).saturating_sub(started.elapsed()),or.client.chat_stream(&key,&req,&control.cancel,|delta|{let _=on_event.send(RunEvent::Delta{run_id:run.clone(),text:delta.into()});})).await;
@@ -126,8 +126,8 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
   if total_cost>=a.budget_usd && a.budget_usd>0.0 {final_status="failed".into();failure=Some("Budget de l'agent atteint.".into());break}
   if out.content.trim_start().starts_with("[FINAL]"){break}
   if step==a.max_iterations{final_status="completed".into();break}
-  messages.push(ChatMessage{role:"assistant".into(),content:out.content});
-  messages.push(ChatMessage{role:"user".into(),content:"Poursuis la mission si un travail reste à faire. Si elle est terminée, commence impérativement par [FINAL].".into()});
+  messages.push(ChatMessage{role:"assistant".into(),content:out.content,tool_calls:None,tool_call_id:None,name:None});
+  messages.push(ChatMessage{role:"user".into(),content:"Poursuis la mission si un travail reste à faire. Si elle est terminée, commence impérativement par [FINAL].".into(),tool_calls:None,tool_call_id:None,name:None});
  }
  let _=sqlx::query("UPDATE agent_runs SET status=?,error=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&final_status).bind(&failure).bind(&run).execute(&db.pool).await;
  let _=sqlx::query("UPDATE agents SET status='idle',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&agent_id).execute(&db.pool).await;
