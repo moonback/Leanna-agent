@@ -208,6 +208,9 @@ mod tests {
   assert!(validate_arguments(&tool,&json!({"expression":"1+2"})).is_ok());
   assert!(validate_arguments(&tool,&json!({"expression":"1+2","shell":"whoami"})).is_err());
   assert!(validate_arguments(&tool,&json!({})).is_err());
+  let writer=descriptor("file_writer").unwrap();
+  assert!(validate_arguments(&writer,&json!({"path":"note.txt","content":"x"})).is_err());
+  assert!(validate_arguments(&writer,&json!({"path":"note.txt","content":"x","operation":"create"})).is_ok());
  }
  #[test] fn rejects_parent_paths_and_symlinks(){
   let dir=std::env::temp_dir().join(format!("leanna-tool-test-{}",uuid::Uuid::new_v4()));
