@@ -47,8 +47,10 @@ pub async fn tools_get_permissions(agent_id:String,db:State<'_,Database>)->AppRe
 #[tauri::command]
 pub async fn tools_set_permissions(agent_id:String,permissions:AgentToolPermissions,db:State<'_,Database>)->AppResult<()>{
  if permissions.max_actions==0||permissions.max_actions>1000{return Err(AppError::Validation("La limite d'actions doit être comprise entre 1 et 1000.".into()))}
+ if permissions.allowed_dirs.len()>50||permissions.allowed_domains.len()>100||permissions.allowed_methods.len()>5{return Err(AppError::Validation("Trop de dossiers, domaines ou méthodes autorisés.".into()))}
  let mut dirs=Vec::new();
  for d in &permissions.allowed_dirs {
+  if d.len()>4096{return Err(AppError::Validation("Chemin autorisé trop long.".into()))}
   let p=Path::new(d);if !p.is_absolute()||!p.is_dir(){return Err(AppError::Validation("Chaque dossier autorisé doit être un dossier absolu existant.".into()))}
   crate::tools::executor::ensure_no_reparse(p)?;
   let canonical=std::fs::canonicalize(p)?;
@@ -59,8 +61,8 @@ pub async fn tools_set_permissions(agent_id:String,permissions:AgentToolPermissi
  for domain in &permissions.allowed_domains {
   let raw=domain.trim();
   let wildcard=raw.starts_with("*.");
-  let d=if wildcard {raw.trim_start_matches("*.")} else {raw}.to_ascii_lowercase();
-  if d.is_empty()||d.contains('*')||d.contains('/')||d.contains(':')||d.contains('@')||d=="localhost"||d.ends_with(".localhost")||d.parse::<IpAddr>().is_ok()||!d.split('.').all(|label|!label.is_empty()&&label.len()<=63&&label.chars().all(|c|c.is_ascii_alphanumeric()||c=='-')&&!label.starts_with('-')&&!label.ends_with('-')){return Err(AppError::Validation("Domaine autorisé invalide : indiquez un nom DNS, sans schéma ni adresse IP.".into()))}
+  let d=(if wildcard {raw.trim_start_matches("*.")} else {raw}).to_ascii_lowercase();
+  if d.is_empty()||d.len()>253||d.contains('*')||d.contains('/')||d.contains(':')||d.contains('@')||d=="localhost"||d.ends_with(".localhost")||d.parse::<IpAddr>().is_ok()||!d.split('.').all(|label|!label.is_empty()&&label.len()<=63&&label.chars().all(|c|c.is_ascii_alphanumeric()||c=='-')&&!label.starts_with('-')&&!label.ends_with('-')){return Err(AppError::Validation("Domaine autorisé invalide : indiquez un nom DNS, sans schéma ni adresse IP.".into()))}
   let normalized=if wildcard{format!("*.{d}")}else{d};
   if !domains.contains(&normalized){domains.push(normalized)}
  }
