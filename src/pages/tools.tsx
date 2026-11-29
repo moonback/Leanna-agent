@@ -93,7 +93,7 @@ export function ToolsPage(){
     </>}
    </Card>
   </section>}
-  <p className="text-xs text-muted-foreground">La permission « Exécution des outils » autorise uniquement les outils déclarés et activés. Elle n’ajoute aucun shell ni exécution de code arbitraire.</p>
+  <p className="text-xs text-muted-foreground">{t("La permission « Exécution des outils » autorise uniquement les outils déclarés et activés. Elle n’ajoute aucun shell ni exécution de code arbitraire.")}</p>
   <Card className="space-y-2 p-4"><div className="flex items-center gap-2 font-medium"><Shield className="size-4"/> Garanties d'exécution</div><ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground"><li>Aucun shell, exécutable, eval ou chargement de code arbitraire.</li><li>Chaque appel passe par le registre, le schéma JSON, les permissions et le quota de l'agent.</li><li>Les exécutions et leurs résultats sont persistés dans SQLite.</li><li>Les requêtes HTTP utilisent une liste de domaines, un contrôle DNS/IP et aucun suivi de redirection.</li></ul></Card>
  </div>;
 }
