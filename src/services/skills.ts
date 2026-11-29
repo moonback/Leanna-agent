@@ -9,4 +9,5 @@ export const skills = {
  remove: (name: string) => call<void>("skills_delete", { name }),
  setEnabled: (name: string, enabled: boolean) => call<Skill>("skills_set_enabled", { name, enabled }),
  importGithub: (repositoryUrl: string) => call<Skill>("skills_import_github", { repositoryUrl }),
+ setPermissions: (name: string, permissions: string[]) => call<Skill>("skills_set_permissions", { name, permissions }),
 };
