@@ -75,3 +75,17 @@ pub async fn security_stop_all(state:State<'_,AgentsState>,db:State<'_,Database>
  audit::record(&db.pool,"security.stop_all",Outcome::Denied,None,json!({"runsCancelled":runs.len()})).await?;
  Ok(runs.len() as u32)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::action_hash;
+
+    #[test]
+    fn approval_hash_is_stable_and_bound_to_tool_and_parameters() {
+        let first = action_hash("file_reader", r#"{"path":"C:\\safe\\file.txt"}"#);
+        assert_eq!(first, action_hash("file_reader", r#"{"path":"C:\\safe\\file.txt"}"#));
+        assert_ne!(first, action_hash("file_writer", r#"{"path":"C:\\safe\\file.txt"}"#));
+        assert_ne!(first, action_hash("file_reader", r#"{"path":"C:\\safe\\other.txt"}"#));
+        assert_eq!(first.len(), 64);
+    }
+}
