@@ -13,6 +13,9 @@ pub struct ActiveExecution {
     pub mission: String,
     pub model_id: String,
     pub status: String,
+    pub current_step: String,
+    pub elapsed_ms: i64,
+    pub ai_calls: i64,
     pub iterations: i64,
     pub prompt_tokens: i64,
     pub completion_tokens: i64,
@@ -47,6 +50,9 @@ pub async fn monitor_snapshot(db: State<'_, Database>) -> AppResult<MonitorSnaps
     let rows = sqlx::query(
         "SELECT r.id AS run_id,r.agent_id,a.name AS agent_name,r.mission,r.model_id,r.status,
                 r.iterations,r.prompt_tokens,r.completion_tokens,r.cost_usd,r.started_at,
+                CASE WHEN r.status='awaiting_approval' THEN 'Approbation en attente' WHEN r.status='paused' THEN 'En pause' ELSE 'Itération ' || r.iterations END AS current_step,
+                MAX(0,CAST((julianday(strftime('%Y-%m-%dT%H:%M:%fZ','now'))-julianday(r.started_at))*86400000 AS INTEGER)) AS elapsed_ms,
+                (SELECT COUNT(*) FROM usage_records u WHERE u.run_id=r.id) AS ai_calls,
                 (SELECT COUNT(*) FROM approval_requests p WHERE p.run_id=r.id AND p.status='pending') AS pending_approvals,
                 (SELECT COUNT(*) FROM tool_executions t WHERE t.run_id=r.id) AS tool_calls,
                 (SELECT t.tool_id FROM tool_executions t WHERE t.run_id=r.id ORDER BY t.created_at DESC LIMIT 1) AS latest_tool,
@@ -58,6 +64,7 @@ pub async fn monitor_snapshot(db: State<'_, Database>) -> AppResult<MonitorSnaps
     let active = rows.into_iter().map(|r| ActiveExecution {
         run_id:r.get("run_id"),agent_id:r.get("agent_id"),agent_name:r.get("agent_name"),
         mission:r.get("mission"),model_id:r.get("model_id"),status:r.get("status"),
+        current_step:r.get("current_step"),elapsed_ms:r.get("elapsed_ms"),ai_calls:r.get("ai_calls"),
         iterations:r.get("iterations"),prompt_tokens:r.get("prompt_tokens"),
         completion_tokens:r.get("completion_tokens"),cost_usd:r.get("cost_usd"),
         started_at:r.get("started_at"),pending_approvals:r.get("pending_approvals"),
