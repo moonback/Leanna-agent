@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,11 +17,51 @@ use crate::security::secrets::{self, OPENROUTER_API_KEY};
 
 const CATALOG_TTL: Duration = Duration::from_secs(600);
 
+/// Tracks active streams and cancellation requests that arrive just before registration.
+#[derive(Default)]
+struct StreamRegistry {
+    active: HashMap<String, CancellationToken>,
+    pending: HashMap<String, Instant>,
+}
+
+impl StreamRegistry {
+    fn prune_pending(&mut self) {
+        self.pending.retain(|_, requested_at| requested_at.elapsed() < Duration::from_secs(60));
+    }
+
+    fn start(&mut self, request_id: String, token: CancellationToken) -> AppResult<bool> {
+        self.prune_pending();
+        if self.active.contains_key(&request_id) {
+            return Err(AppError::Validation("une requête avec cet identifiant est déjà en cours".into()));
+        }
+        if self.pending.remove(&request_id).is_some() {
+            token.cancel();
+            return Ok(false);
+        }
+        self.active.insert(request_id, token);
+        Ok(true)
+    }
+
+    fn cancel(&mut self, request_id: String) -> bool {
+        self.prune_pending();
+        if let Some(token) = self.active.get(&request_id) {
+            token.cancel();
+        } else {
+            self.pending.insert(request_id, Instant::now());
+        }
+        true
+    }
+
+    fn finish(&mut self, request_id: &str) {
+        self.active.remove(request_id);
+    }
+}
+
 /// Shared OpenRouter runtime state: HTTP client, catalog cache and in-flight streams.
 pub struct OpenRouterState {
     pub client: OpenRouterClient,
     catalog: tokio::sync::Mutex<Option<(Instant, Arc<Vec<Model>>)>>,
-    streams: Mutex<HashMap<String, CancellationToken>>,
+    streams: Mutex<StreamRegistry>,
 }
 
 impl OpenRouterState {
@@ -264,12 +304,17 @@ pub async fn openrouter_chat(
     let key = api_key()?;
 
     let token = CancellationToken::new();
-    {
-        let mut streams = state.streams.lock().expect("streams lock poisoned");
-        if streams.contains_key(&request_id) {
-            return Err(AppError::Validation("une requête avec cet identifiant est déjà en cours".into()));
-        }
-        streams.insert(request_id.clone(), token.clone());
+    let should_start = state.streams.lock().expect("streams lock poisoned")
+        .start(request_id.clone(), token.clone())?;
+    if !should_start {
+        return Ok(ChatResult {
+            content: String::new(),
+            finish_reason: None,
+            usage: None,
+            cost_usd: None,
+            cost_estimated: false,
+            cancelled: true,
+        });
     }
     let req = ChatRequest { model: &model, messages: &messages, temperature, max_tokens, stream: true, tools: None, tool_choice: None };
     let result = state
@@ -279,7 +324,7 @@ pub async fn openrouter_chat(
             let _ = on_event.send(ChatStreamEvent::Delta { text: text.to_string() });
         })
         .await;
-    state.streams.lock().expect("streams lock poisoned").remove(&request_id);
+    state.streams.lock().expect("streams lock poisoned").finish(&request_id);
 
     let out = match result {
         Ok(out) => out,
@@ -337,13 +382,10 @@ pub async fn openrouter_chat(
 
 #[tauri::command]
 pub fn openrouter_cancel_chat(request_id: String, state: State<'_, OpenRouterState>) -> bool {
-    match state.streams.lock().expect("streams lock poisoned").get(&request_id) {
-        Some(token) => {
-            token.cancel();
-            true
-        }
-        None => false,
+    if request_id.is_empty() || request_id.len() > 64 {
+        return false;
     }
+    state.streams.lock().expect("streams lock poisoned").cancel(request_id)
 }
 
 #[cfg(test)]
@@ -352,6 +394,34 @@ mod tests {
 
     fn msg(role: &str, content: &str) -> ChatMessage {
         ChatMessage { role: role.into(), content: content.into(), tool_calls: None, tool_call_id: None, name: None }
+    }
+
+    #[test]
+    fn cancellation_requested_before_stream_registration_is_consumed_on_start() {
+        let mut registry = StreamRegistry::default();
+        assert!(registry.cancel("request-1".into()));
+        let token = CancellationToken::new();
+        assert!(!registry.start("request-1".into(), token.clone()).unwrap());
+        assert!(token.is_cancelled());
+        assert!(registry.active.is_empty());
+    }
+
+    #[test]
+    fn cancellation_during_stream_cancels_the_registered_token() {
+        let mut registry = StreamRegistry::default();
+        let token = CancellationToken::new();
+        assert!(registry.start("request-2".into(), token.clone()).unwrap());
+        assert!(registry.cancel("request-2".into()));
+        assert!(token.is_cancelled());
+        registry.finish("request-2");
+        assert!(registry.active.is_empty());
+    }
+
+    #[test]
+    fn duplicate_active_request_ids_are_rejected() {
+        let mut registry = StreamRegistry::default();
+        assert!(registry.start("request-3".into(), CancellationToken::new()).unwrap());
+        assert!(registry.start("request-3".into(), CancellationToken::new()).is_err());
     }
 
     #[test]
