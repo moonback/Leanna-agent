@@ -172,6 +172,6 @@ mod tests {
         let db = init(path.clone()).await.unwrap();
         db.pool.close().await;
         let db = init(path).await.unwrap();
-        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(6));
+        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(7));
     }
 }
