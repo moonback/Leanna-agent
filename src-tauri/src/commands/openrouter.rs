@@ -22,16 +22,18 @@ const CATALOG_TTL: Duration = Duration::from_secs(600);
 struct StreamRegistry {
     active: HashMap<String, CancellationToken>,
     pending: HashMap<String, Instant>,
+    finished: HashMap<String, Instant>,
 }
 
 impl StreamRegistry {
     fn prune_pending(&mut self) {
         self.pending.retain(|_, requested_at| requested_at.elapsed() < Duration::from_secs(60));
+        self.finished.retain(|_, finished_at| finished_at.elapsed() < Duration::from_secs(60));
     }
 
     fn start(&mut self, request_id: String, token: CancellationToken) -> AppResult<bool> {
         self.prune_pending();
-        if self.active.contains_key(&request_id) {
+        if self.active.contains_key(&request_id) || self.finished.contains_key(&request_id) {
             return Err(AppError::Validation("une requête avec cet identifiant est déjà en cours".into()));
         }
         if self.pending.remove(&request_id).is_some() {
@@ -46,14 +48,19 @@ impl StreamRegistry {
         self.prune_pending();
         if let Some(token) = self.active.get(&request_id) {
             token.cancel();
+            true
+        } else if self.finished.contains_key(&request_id) {
+            false
         } else {
             self.pending.insert(request_id, Instant::now());
+            true
         }
-        true
     }
 
     fn finish(&mut self, request_id: &str) {
-        self.active.remove(request_id);
+        if self.active.remove(request_id).is_some() {
+            self.finished.insert(request_id.to_string(), Instant::now());
+        }
     }
 }
 
@@ -417,6 +424,15 @@ mod tests {
         assert!(registry.active.is_empty());
     }
 
+    #[test]
+    fn cancellation_after_stream_finish_is_not_queued_for_a_future_request() {
+        let mut registry = StreamRegistry::default();
+        let token = CancellationToken::new();
+        assert!(registry.start("request-4".into(), token).unwrap());
+        registry.finish("request-4");
+        assert!(!registry.cancel("request-4".into()));
+        assert!(!registry.pending.contains_key("request-4"));
+    }
     #[test]
     fn duplicate_active_request_ids_are_rejected() {
         let mut registry = StreamRegistry::default();
