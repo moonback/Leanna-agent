@@ -64,6 +64,32 @@ fn save_enabled_state(app: &AppHandle, state: &HashMap<String, bool>) -> AppResu
     fs::write(path, raw).map_err(|e| AppError::Validation(format!("Enregistrement des préférences Skills: {e}")))
 }
 
+fn parse_dependencies(frontmatter: &str) -> Vec<String> {
+    let mut values = Vec::new();
+    let mut in_list = false;
+    for line in frontmatter.lines() {
+        let trimmed = line.trim();
+        if let Some((key, value)) = trimmed.split_once(':') {
+            if key.trim() == "dependencies" {
+                let value = value.trim();
+                if value.is_empty() { in_list = true; continue; }
+                values.extend(value.trim_matches(|c| c == '[' || c == ']')
+                    .split(',').map(|v| v.trim().trim_matches('"').trim_matches('\''))
+                    .filter(|v| !v.is_empty()).map(str::to_string));
+                in_list = false;
+                continue;
+            }
+        }
+        if in_list && trimmed.starts_with("- ") {
+            let value = trimmed[2..].trim().trim_matches('"').trim_matches('\'');
+            if !value.is_empty() { values.push(value.to_string()); }
+        } else if in_list && !trimmed.is_empty() && !trimmed.starts_with('#') {
+            in_list = false;
+        }
+    }
+    values
+}
+
 fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>) -> AppResult<Option<Skill>> {
     let name = dir.file_name().and_then(|v| v.to_str()).unwrap_or_default();
     if !valid_name(name) { return Ok(None); }
@@ -86,10 +112,7 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>) -> App
     let description = frontmatter_value(frontmatter, "description").unwrap_or("Aucune description").to_string();
     let version = frontmatter_value(frontmatter, "version").unwrap_or("1.0.0").to_string();
     let category = frontmatter_value(frontmatter, "category").unwrap_or("general").to_string();
-    let dependencies = frontmatter_value(frontmatter, "dependencies")
-        .map(|v| v.trim_matches(|c| c == '[' || c == ']').split(',')
-            .map(|x| x.trim().trim_matches('"').trim_matches('\''))
-            .filter(|x| !x.is_empty()).map(str::to_string).collect()).unwrap_or_default();
+    let dependencies = parse_dependencies(frontmatter);
     if !valid_name(declared_name) || description.len() > 1000 {
         return Err(AppError::Validation(format!("Métadonnées invalides pour le Skill {name}.")));
     }
