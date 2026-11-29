@@ -1,5 +1,4 @@
 use std::{fs, net::{IpAddr, ToSocketAddrs}, path::{Component, Path, PathBuf}, time::Duration};
-use futures_util::StreamExt;
 use serde_json::{json, Value};
 use crate::core::error::{AppError, AppResult};
 use super::{calculator, registry::{descriptor, ToolDescriptor}};
@@ -64,7 +63,7 @@ fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
             let parent=candidate.parent().ok_or_else(||AppError::Validation("Chemin de destination invalide.".into()))?;
             fs::canonicalize(parent).map_err(|_|AppError::Validation("Le dossier parent n'existe pas.".into()))?
         }else{fs::canonicalize(&candidate).map_err(|_|AppError::Validation("Fichier ou dossier introuvable.".into()))?};
-        reject_reparse(&check)?;
+        ensure_no_reparse(&check)?;
         if !check.starts_with(&root_path){continue}
         if for_write {
             if candidate.exists(){reject_reparse(&candidate)?;if !candidate.is_file(){return Err(AppError::Validation("La destination doit être un fichier.".into()))}}
@@ -124,7 +123,7 @@ async fn http_request(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let port=url.port_or_known_default().ok_or_else(||AppError::Validation("Port invalide.".into()))?;
     let addresses=tokio::task::spawn_blocking({let host=host.clone();move|| (host.as_str(),port).to_socket_addrs().map(|a|a.collect::<Vec<_>>())}).await.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?;
     if addresses.is_empty()||addresses.iter().any(|a|!is_public(a.ip())){return Err(AppError::Validation("Adresse IP privée, locale ou réservée bloquée.".into()))}
-    let client=reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(5)).timeout(Duration::from_secs(15)).resolve_to_addrs(&host,&addresses).build().map_err(|_|AppError::Validation("Client HTTP indisponible.".into()))?;
+    let client=reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(5)).timeout(Duration::from_secs(15)).resolve_to_addrs(&host,&addresses).build().map_err(|_|AppError::Validation("Client HTTP indisponible.".into()))?;
     let method=reqwest::Method::from_bytes(method.as_bytes()).map_err(|_|AppError::Validation("Méthode HTTP invalide.".into()))?;
     let mut request=client.request(method,url);
     if let Some(headers)=args["headers"].as_object(){for(k,v)in headers{if ["host","cookie","authorization","proxy-authorization","connection","transfer-encoding"].contains(&k.to_ascii_lowercase().as_str()){return Err(AppError::Validation("En-tête HTTP sensible interdit.".into()))}let value=v.as_str().ok_or_else(||AppError::Validation("Les en-têtes doivent être des chaînes.".into()))?;request=request.header(k,value);}}
