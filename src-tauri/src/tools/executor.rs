@@ -101,12 +101,12 @@ fn text_search(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let root=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,false)?;
     if !root.is_dir(){return Err(AppError::Validation("La cible n'est pas un dossier.".into()))}
     let query=args["query"].as_str().unwrap_or_default();let max=args["max_results"].as_u64().unwrap_or(20).min(100) as usize;
-    let mut stack=vec![(root,0usize)];let mut matches=Vec::new();let mut scanned=0usize;
-    while let Some((dir,depth))=stack.pop(){if depth>8||matches.len()>=max||scanned>=1000{continue}
+    let mut stack=vec![(root,0usize)];let mut matches=Vec::new();let mut scanned=0usize;let mut total_bytes=0u64;
+    while let Some((dir,depth))=stack.pop(){if depth>8||matches.len()>=max||scanned>=1000||total_bytes>=20*1024*1024{continue}
         for item in fs::read_dir(dir)?{let e=item?;let p=e.path();let m=fs::symlink_metadata(&p)?;let mut link=m.file_type().is_symlink();
             #[cfg(windows)] {use std::os::windows::fs::MetadataExt;link|=(m.file_attributes()&0x400)!=0;}
-            if link{continue} if m.is_dir(){stack.push((p,depth+1));continue} if !m.is_file()||m.len()>1_048_576{continue}
-            scanned+=1;if let Ok(s)=fs::read_to_string(&p){for (i,line) in s.lines().enumerate(){if line.contains(query){matches.push(json!({"path":p.to_string_lossy(),"line":i+1,"text":line.chars().take(500).collect::<String>()}));if matches.len()>=max{break}}}}
+            if link{continue} if m.is_dir(){stack.push((p,depth+1));continue} if !m.is_file()||m.len()>1_048_576||total_bytes+m.len()>20*1024*1024{continue}
+            scanned+=1;total_bytes+=m.len();if let Ok(s)=fs::read_to_string(&p){for (i,line) in s.lines().enumerate(){if line.contains(query){matches.push(json!({"path":p.to_string_lossy(),"line":i+1,"text":line.chars().take(500).collect::<String>()}));if matches.len()>=max{break}}}}
         }
     } Ok(json!({"matches":matches,"filesScanned":scanned}))
 }
