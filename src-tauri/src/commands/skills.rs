@@ -1,4 +1,5 @@
-use std::{collections::HashMap, fs, io::{Cursor, Read, Write}, path::{Component, Path, PathBuf}};
+use std::{collections::HashMap, fs, io::{Cursor, Read, Write}, path::{Component, Path, PathBuf}, process::Stdio};
+use tokio::{process::Command, time::{timeout, Duration}};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use crate::core::error::{AppError, AppResult};
@@ -21,6 +22,7 @@ pub struct Skill {
     pub category: String,
     pub dependencies: Vec<String>,
     pub missing_dependencies: Vec<String>,
+    pub package_dependencies: Vec<PackageDependency>,
     pub permissions: Vec<String>,
     pub approved_permissions: Vec<String>,
     pub enabled: bool,
@@ -175,6 +177,80 @@ fn parse_dependencies(frontmatter: &str) -> Vec<String> {
     values
 }
 
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageDependency {
+    pub manager: String,
+    pub package: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageDependencyStatus {
+    pub manager: String,
+    pub package: String,
+    pub manager_available: bool,
+    pub installed: bool,
+}
+
+fn parse_package_dependencies(frontmatter: &str) -> AppResult<Vec<PackageDependency>> {
+    let raw = parse_manifest_list(frontmatter, "packages");
+    if raw.len() > 20 {
+        return Err(AppError::Validation("Un Skill ne peut déclarer plus de 20 dépendances système.".into()));
+    }
+    raw.into_iter().map(|entry| {
+        let (manager, package) = entry.split_once(':')
+            .ok_or_else(|| AppError::Validation(format!("Dépendance invalide « {entry} ». Utilisez npm:paquet ou pip:paquet.")))?;
+        let manager = manager.trim().to_ascii_lowercase();
+        let package = package.trim().to_string();
+        let valid = match manager.as_str() {
+            "npm" => valid_npm_package(&package),
+            "pip" => valid_pip_package(&package),
+            _ => false,
+        };
+        if !valid {
+            return Err(AppError::Validation(format!("Dépendance non autorisée « {entry} ». Seuls npm et pip avec des noms de paquets simples sont pris en charge.")));
+        }
+        Ok(PackageDependency { manager, package })
+    }).collect()
+}
+
+fn valid_pip_package(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 120 && !value.starts_with('-')
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '=' | '!' | '<' | '>' ))
+}
+
+fn valid_npm_package(value: &str) -> bool {
+    if value.is_empty() || value.len() > 214 || value.starts_with('-') || value.contains("..") { return false; }
+    let name = value.split('@').next().unwrap_or(value);
+    let valid_chars = value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '@' | '/' | '-' | '_' | '.' | '+' | '^' | '~' | '=' | '>' | '<' | '|'));
+    valid_chars && !name.is_empty() && !value.contains("://")
+}
+
+async fn package_manager_available(manager: &str) -> bool {
+    let command = match manager { "npm" => "npm", "pip" => "python", _ => return false };
+    Command::new(command).arg("--version").stdout(Stdio::null()).stderr(Stdio::null())
+        .kill_on_drop(true).status().await.is_ok_and(|status| status.success())
+}
+
+async fn package_installed(dependency: &PackageDependency) -> bool {
+    let (program, args): (&str, Vec<&str>) = match dependency.manager.as_str() {
+        "npm" => ("npm", vec!["list", "--global", "--depth=0", "--json"]),
+        "pip" => ("python", vec!["-m", "pip", "show", dependency.package.split(['=', '<', '>', '!']).next().unwrap_or(&dependency.package)]),
+        _ => return false,
+    };
+    let output = Command::new(program).args(args).stdout(Stdio::piped()).stderr(Stdio::null())
+        .kill_on_drop(true).output().await;
+    let Ok(output) = output else { return false; };
+    if !output.status.success() { return false; }
+    if dependency.manager == "pip" { return true; }
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(&output.stdout) else { return false; };
+    let package_name = dependency.package.split('@').next().unwrap_or(&dependency.package).to_ascii_lowercase();
+    json.get("dependencies").and_then(|v| v.as_object())
+        .is_some_and(|deps| deps.keys().any(|key| key.to_ascii_lowercase() == package_name))
+}
+
 fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approvals: &HashMap<String, Vec<String>>) -> AppResult<Option<Skill>> {
     let name = dir.file_name().and_then(|v| v.to_str()).unwrap_or_default();
     if !valid_name(name) { return Ok(None); }
@@ -197,6 +273,7 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
     let version = frontmatter_value(frontmatter, "version").unwrap_or("1.0.0").to_string();
     let category = frontmatter_value(frontmatter, "category").unwrap_or("general").to_string();
     let dependencies = parse_dependencies(frontmatter);
+    let package_dependencies = parse_package_dependencies(frontmatter)?;
     let permissions = parse_manifest_list(frontmatter, "permissions");
     if permissions.iter().any(|p| !ALLOWED_SKILL_PERMISSIONS.contains(&p.as_str())) {
         return Err(AppError::Validation(format!("Permission non reconnue dans le Skill {name}.")));
@@ -209,7 +286,7 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
     collect_resources(&canonical_dir, &canonical_dir, &mut resources, 0)?;
     resources.sort();
     let enabled = state.get(declared_name).copied().unwrap_or(true);
-    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false, version, category, dependencies, missing_dependencies: Vec::new(), permissions, approved_permissions, enabled }))
+    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false, version, category, dependencies, missing_dependencies: Vec::new(), package_dependencies, permissions, approved_permissions, enabled }))
 }
 
 fn collect_resources(root: &Path, current: &Path, out: &mut Vec<String>, depth: usize) -> AppResult<()> {
