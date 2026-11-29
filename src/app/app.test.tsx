@@ -61,9 +61,9 @@ describe("Leanna shell", () => {
     expect(screen.getByText("$0.25")).toBeInTheDocument();
   });
 
-  it("labels unimplemented modules with their phase", () => {
+  it("renders the implemented agents page", () => {
     renderAt("/agents");
-    expect(screen.getByText(/Disponible en Phase 3/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Agents" })).toBeInTheDocument();
   });
 
   it("shows storage information in settings", async () => {
