@@ -113,6 +113,9 @@ export function VoiceAssistant() {
     if (name === "get_agent_missions") {
       const agentId = String(args.agentId ?? "");
       const history = await agents.history(agentId);
+      const agentList = await agents.list();
+      const agentName = agentList.find((agent: Agent) => agent.id === agentId)?.name ?? "Agent";
+      setMissions(history.slice(0, 8).map((run: AgentRun) => ({ agent: agentName, mission: run.mission, status: run.status, detail: run.error ?? ("Historique · " + new Date(run.startedAt).toLocaleString()) })));
       return { status: "ok", missions: history.slice(0, 10).map((run: AgentRun) => ({ id: run.id, mission: run.mission, status: run.status, startedAt: run.startedAt, error: run.error })) };
     }
     if (name === "start_agent_mission") {
@@ -152,6 +155,7 @@ export function VoiceAssistant() {
     let message: Record<string, any>;
     try { message = JSON.parse(String(event.data)); } catch { return; }
     if (message.setupComplete) {
+      readyForAudio.current = true;
       setConnected(true);
       setConnecting(false);
       addLine("system", "Session vocale connectée. Vous pouvez parler à Leanna.");
@@ -204,6 +208,7 @@ export function VoiceAssistant() {
       ws.onmessage = event => { void handleServerMessage(event); };
       ws.onerror = () => { toast.error("Erreur de connexion Gemini Live."); stop(); };
       ws.onclose = event => {
+        readyForAudio.current = false;
         if (event.code !== 1000 && socket.current) toast.error("Session Gemini interrompue (" + event.code + ").");
         setConnected(false);
         setConnecting(false);
@@ -213,7 +218,7 @@ export function VoiceAssistant() {
       source.current = mic;
       processor.current = node;
       node.onaudioprocess = process => {
-        if (ws.readyState !== WebSocket.OPEN) return;
+        if (!readyForAudio.current || ws.readyState !== WebSocket.OPEN) return;
         const pcm = toPcm16(process.inputBuffer.getChannelData(0), audio.sampleRate);
         ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: encodeBase64(pcm) } } }));
       };
