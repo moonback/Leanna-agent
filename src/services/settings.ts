@@ -10,7 +10,10 @@ export interface AppSettings {
   "notifications.enabled":boolean;
   "network.policy":"allowlist"|"disabled";
   "permissions.defaults":PermissionDefaults;
+  "voice.system_prompt":string;
 }
+
+export const DEFAULT_VOICE_SYSTEM_PROMPT = "Tu es Leanna, l'assistante vocale de l'application Leanna. Réponds en français, naturellement et brièvement. Tu peux consulter les agents, démarrer une mission et lire leur historique uniquement via les outils fournis. Avant de démarrer une mission, assure-toi que l'utilisateur a clairement demandé son lancement et que l'agent ainsi que la mission sont identifiés. Ne prétends jamais qu'une mission est terminée si son statut ne le confirme pas. Ne lance aucune mission sans demande explicite.";
 export interface BackupInfo {fileName:string;sizeBytes:number;createdAtUnix:number}
 export const settings = {
   get:()=>call<Partial<AppSettings>>("settings_get"),
