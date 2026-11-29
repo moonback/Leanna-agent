@@ -2,8 +2,8 @@
 
 **Leanna** est une application desktop local-first pour créer, exécuter et superviser des agents IA autonomes. Elle repose sur Tauri, React et Rust, avec OpenRouter comme passerelle vers les modèles.
 
-> **État du projet : phases 1 à 6 intégrées dans `master` ; les fonctionnalités de la Phase 7 et les évolutions agents décrites ci-dessous sont en cours d'intégration.**
-> Le produit inclut le runtime d'agents, le moteur d'outils, les contrôles de sécurité, la mémoire locale, le suivi d'exécution et les paramètres. Voir la [roadmap](ROADMAP.md).
+> **État du projet : phases applicatives 1 à 6 et phases Skills 1 à 5 intégrées dans `master`. La Phase 7 (stabilisation et préparation de release) reste en cours.**
+> Le produit inclut le runtime d'agents, le moteur d'outils, les contrôles de sécurité, la mémoire locale, le suivi d'exécution et une plateforme Skills avec import, mises à jour, dépendances et évaluations locales. Voir la [roadmap](ROADMAP.md).
 
 ## Fonctionnalités
 
@@ -17,6 +17,7 @@
 - **Execution Monitor** : suivi des exécutions, étapes, appels IA et outils, durée, tokens, coûts et erreurs.
 - **Statistiques** : agrégats par agent, modèle et jour, avec filtres de dates.
 - **Paramètres** : thème, langue, notifications, politique réseau globale, permissions par défaut et sauvegardes SQLite.
+- **Plateforme Skills** : découverte et activation à la demande de compétences spécialisées depuis `.leanna/skills/` ou le dossier local de configuration ; import de dossiers, ZIP et Skills au format Agent Skills/OpenAI-Codex ; suivi des sources GitHub et mises à jour ; déclaration et installation contrôlée de dépendances npm/pip ; notes et commentaires locaux par Skill. Les scripts importés ne sont jamais exécutés automatiquement.
 
 ## Phase 7 — Stabilisation et préparation de release (en cours)
 
@@ -122,4 +123,8 @@ Avant de proposer une modification, exécuter les vérifications frontend et Rus
 
 ## Skills — compétences spécialisées
 
-Leanna peut découvrir et activer des Skills à la demande. Placez chaque Skill dans `.leanna/skills/<nom>/SKILL.md` depuis le répertoire de travail, ou dans le dossier `skills/` de la configuration locale de Leanna. Les métadonnées `name` et `description` du frontmatter servent à la découverte et à l'activation automatique selon la mission. Les ressources complémentaires sont consultables via les commandes IPC Skills. Les scripts ne sont pas exécutés automatiquement. Voir [la documentation des Skills](docs/skills.md) pour les emplacements, l'API et les limites de sécurité.
+Leanna découvre et active des Skills à la demande. Chaque Skill contient un `SKILL.md` et peut inclure des ressources complémentaires. Les Skills peuvent être importés depuis un dossier ou une archive ZIP, notamment au format Agent Skills utilisé par OpenAI/Codex. Les sources GitHub suivies peuvent être vérifiées et mises à jour depuis l'interface. Les dépendances npm et pip peuvent être déclarées dans le manifeste puis vérifiées et installées explicitement ; l'installation applique des restrictions et n'autorise pas l'exécution automatique des scripts de Skill.
+
+La page Skills permet également d'attribuer une note de 1 à 5 et un commentaire. **Les évaluations sont stockées localement, une par Skill et par installation** : elles ne constituent pas encore un système public ou communautaire.
+
+Emplacements pris en charge : `.leanna/skills/<nom>/SKILL.md` dans le projet ou le dossier `skills/` de la configuration locale de Leanna. Voir [la documentation des Skills](docs/skills.md) pour les formats, les dépendances, les mises à jour, les évaluations et les limites de sécurité.
