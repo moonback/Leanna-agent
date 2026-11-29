@@ -38,6 +38,7 @@ export function MemoryPage(){
   queryFn:()=>query.trim()?memory.search(activeAgent,query,kind==="all"?undefined:kind):memory.list(activeAgent,kind==="all"?undefined:kind),
   enabled:!!activeAgent,refetchInterval:10000,
  });
+ useEffect(()=>{if(selectedMemoryId&&memories.data?.some(entry=>entry.id===selectedMemoryId)){document.getElementById("global-search-selected")?.scrollIntoView({block:"center",behavior:"smooth"});}},[selectedMemoryId,memories.data]);
  const refresh=()=>qc.invalidateQueries({queryKey:["memory",activeAgent]});
  const create=useMutation({mutationFn:(v:MemoryInput)=>memory.create(activeAgent,v),onSuccess:()=>{setDraft(null);void refresh();toast.success(t("Mémoire créée"))},onError:e=>toast.error("Création impossible",{description:String(e)})});
  const update=useMutation({mutationFn:(v:{id:string;input:MemoryInput})=>memory.update(activeAgent,v.id,v.input),onSuccess:()=>{setDraft(null);setEditing(null);void refresh();toast.success(t("Mémoire modifiée"))},onError:e=>toast.error("Modification impossible",{description:String(e)})});
