@@ -32,6 +32,13 @@ L'import GitHub utilise l'API GitHub et les fichiers bruts HTTPS. Il refuse les 
 
 L'état activé/désactivé est conservé dans `skills-state.json`. Les approbations sont conservées dans `skills-permissions.json`. L'historique des 500 dernières injections réussies est conservé dans `skills-history.json` ; l'interface affiche les 100 événements les plus récents. Les Skills désactivés, dont les dépendances sont indisponibles ou dont toutes les permissions déclarées ne sont pas approuvées, ne sont pas injectés dans les missions.
 
+
+## Import ZIP
+
+La page `/skills` accepte également les archives ZIP contenant un seul Skill. Le fichier `SKILL.md` peut être placé à la racine de l'archive ou dans un dossier dédié ; le frontmatter doit déclarer un champ `name` valide.
+
+L'import vérifie les chemins avant extraction, refuse les traversées de répertoires, les liens symboliques et les fichiers spéciaux, et rejette les archives contenant plusieurs fichiers `SKILL.md`. Les limites sont de 10 Mo compressés, 100 entrées, 5 niveaux de profondeur et 5 Mo décompressés. `SKILL.md` reste limité à 256 Ko. L'extraction est réalisée dans un dossier temporaire de la bibliothèque, puis déplacée atomiquement après validation. Les fichiers existants ne sont jamais écrasés.
+
 ## Permissions : portée actuelle
 
 Les permissions sont des déclarations et des approbations explicites qui conditionnent l'activation contextuelle du Skill. Elles ne constituent pas encore un sandbox ni un octroi direct de capacités système. Les outils Leanna conservent leurs propres contrôles de permission et d'approbation ; le contenu d'un Skill ne peut pas les contourner.

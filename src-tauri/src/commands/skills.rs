@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fs, path::{Path, PathBuf}};
+use std::{collections::HashMap, fs, io::{Cursor, Read, Write}, path::{Component, Path, PathBuf}};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use crate::core::error::{AppError, AppResult};
@@ -187,12 +187,11 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
         return Err(AppError::Validation(format!("SKILL.md invalide ou trop volumineux ({name}).")));
     }
     let raw = fs::read_to_string(&file).map_err(|e| AppError::Validation(format!("Lecture SKILL.md ({name}): {e}")))?;
-    let (frontmatter, body) = if let Some(rest) = raw.strip_prefix("---
-") {
-        if let Some((head, body)) = rest.split_once("
----") { (head, body.trim().to_string()) }
-        else { ("", raw.clone()) }
-    } else { ("", raw.clone()) };
+    let normalized_raw = raw.replace("\r\n", "\n");
+    let (frontmatter, body) = if let Some(rest) = normalized_raw.strip_prefix("---\n") {
+        if let Some((head, body)) = rest.split_once("\n---") { (head, body.trim().to_string()) }
+        else { ("", normalized_raw.clone()) }
+    } else { ("", normalized_raw.clone()) };
     let declared_name = frontmatter_value(frontmatter, "name").unwrap_or(name);
     let description = frontmatter_value(frontmatter, "description").unwrap_or("Aucune description").to_string();
     let version = frontmatter_value(frontmatter, "version").unwrap_or("1.0.0").to_string();
@@ -518,9 +517,218 @@ pub async fn skills_import_github(repository_url: String, app: AppHandle) -> App
     result
 }
 
+
+const MAX_SKILL_ZIP_BYTES: usize = 10 * 1024 * 1024;
+const MAX_SKILL_ZIP_FILES: usize = 100;
+const MAX_SKILL_ZIP_UNCOMPRESSED_BYTES: u64 = 5 * 1024 * 1024;
+
+fn import_skill_zip(
+    archive_bytes: &[u8],
+    root: &Path,
+    state: &HashMap<String, bool>,
+    approvals: &HashMap<String, Vec<String>>,
+) -> AppResult<Skill> {
+    use zip::ZipArchive;
+
+    if archive_bytes.is_empty() || archive_bytes.len() > MAX_SKILL_ZIP_BYTES {
+        return Err(AppError::Validation("L'archive ZIP doit faire au maximum 10 Mo.".into()));
+    }
+    fs::create_dir_all(root).map_err(|e| AppError::Validation(format!("Création de la bibliothèque Skills: {e}")))?;
+    let mut archive = ZipArchive::new(Cursor::new(archive_bytes))
+        .map_err(|e| AppError::Validation(format!("Archive ZIP invalide: {e}")))?;
+    if archive.len() == 0 || archive.len() > MAX_SKILL_ZIP_FILES {
+        return Err(AppError::Validation("L'archive ZIP doit contenir entre 1 et 100 entrées.".into()));
+    }
+
+    let mut skill_prefix: Option<PathBuf> = None;
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index)
+            .map_err(|e| AppError::Validation(format!("Lecture de l'archive ZIP: {e}")))?;
+        let raw_name = entry.name();
+        if raw_name.contains('\\') {
+            return Err(AppError::Validation("Les chemins ZIP avec séparateur Windows ne sont pas autorisés.".into()));
+        }
+        let path = entry.enclosed_name()
+            .ok_or_else(|| AppError::Validation("Chemin dangereux détecté dans l'archive ZIP.".into()))?;
+        if path.components().any(|component| !matches!(component, Component::Normal(_))) {
+            return Err(AppError::Validation("Chemin dangereux détecté dans l'archive ZIP.".into()));
+        }
+        if let Some(mode) = entry.unix_mode() {
+            let file_type = mode & 0o170000;
+            if file_type != 0 && file_type != 0o100000 && file_type != 0o040000 {
+                return Err(AppError::Validation("Les liens symboliques et fichiers spéciaux ne sont pas autorisés.".into()));
+            }
+        }
+        if !entry.is_dir() && path.file_name().and_then(|name| name.to_str()) == Some("SKILL.md") {
+            if skill_prefix.is_some() {
+                return Err(AppError::Validation("L'archive doit contenir un seul fichier SKILL.md.".into()));
+            }
+            skill_prefix = Some(path.parent().unwrap_or_else(|| Path::new("")).to_path_buf());
+        }
+    }
+
+    let prefix = skill_prefix.ok_or_else(|| AppError::Validation("Aucun SKILL.md trouvé dans l'archive ZIP.".into()))?;
+    let staging = root.join(format!("zip-import-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&staging).map_err(|e| AppError::Validation(format!("Préparation de l'installation: {e}")))?;
+
+    let extraction_result: AppResult<Skill> = (|| {
+        let mut total_uncompressed = 0u64;
+        let mut file_count = 0usize;
+
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index)
+                .map_err(|e| AppError::Validation(format!("Lecture de l'archive ZIP: {e}")))?;
+            let path = entry.enclosed_name()
+                .ok_or_else(|| AppError::Validation("Chemin dangereux détecté dans l'archive ZIP.".into()))?;
+            if !path.starts_with(&prefix) {
+                if entry.is_dir() && prefix.starts_with(&path) { continue; }
+                return Err(AppError::Validation("L'archive contient des fichiers hors du dossier du Skill.".into()));
+            }
+            let relative = path.strip_prefix(&prefix)
+                .map_err(|_| AppError::Validation("Chemin de Skill invalide dans l'archive ZIP.".into()))?;
+
+            if relative.as_os_str().is_empty() {
+                if entry.is_dir() { continue; }
+                return Err(AppError::Validation("Chemin de fichier ZIP invalide.".into()));
+            }
+            if relative.components().any(|component| !matches!(component, Component::Normal(_))) {
+                return Err(AppError::Validation("Chemin de fichier ZIP invalide.".into()));
+            }
+            let depth = relative.components().count();
+            if depth > 5 {
+                return Err(AppError::Validation("Arborescence du Skill trop profonde (5 niveaux maximum).".into()));
+            }
+
+            let target = staging.join(&relative);
+            if entry.is_dir() {
+                fs::create_dir_all(&target)
+                    .map_err(|e| AppError::Validation(format!("Création d'un dossier du Skill: {e}")))?;
+                continue;
+            }
+
+            file_count += 1;
+            if file_count > MAX_SKILL_ZIP_FILES {
+                return Err(AppError::Validation("Un Skill ZIP est limité à 100 fichiers.".into()));
+            }
+            let declared_size = entry.size();
+            if declared_size > MAX_SKILL_ZIP_UNCOMPRESSED_BYTES {
+                return Err(AppError::Validation("Un fichier du Skill dépasse la limite de 5 Mo.".into()));
+            }
+            total_uncompressed = total_uncompressed.saturating_add(declared_size);
+            if total_uncompressed > MAX_SKILL_ZIP_UNCOMPRESSED_BYTES {
+                return Err(AppError::Validation("Un Skill décompressé ne peut pas dépasser 5 Mo.".into()));
+            }
+            if relative.file_name().and_then(|name| name.to_str()) == Some("SKILL.md")
+                && declared_size > MAX_SKILL_MD_BYTES
+            {
+                return Err(AppError::Validation("SKILL.md dépasse la limite de 256 Ko.".into()));
+            }
+
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| AppError::Validation(format!("Création d'un dossier du Skill: {e}")))?;
+            }
+            let mut output = fs::OpenOptions::new().write(true).create_new(true).open(&target)
+                .map_err(|e| AppError::Validation(format!("Création du fichier {}: {e}", relative.display())))?;
+            let mut written = 0u64;
+            let mut buffer = [0u8; 8192];
+            loop {
+                let read = entry.read(&mut buffer)
+                    .map_err(|e| AppError::Validation(format!("Décompression de {}: {e}", relative.display())))?;
+                if read == 0 { break; }
+                written = written.saturating_add(read as u64);
+                if written > declared_size || written > MAX_SKILL_ZIP_UNCOMPRESSED_BYTES
+                    || total_uncompressed > MAX_SKILL_ZIP_UNCOMPRESSED_BYTES
+                {
+                    return Err(AppError::Validation("Taille décompressée incohérente ou excessive.".into()));
+                }
+                output.write_all(&buffer[..read])
+                    .map_err(|e| AppError::Validation(format!("Écriture de {}: {e}", relative.display())))?;
+            }
+            if written != declared_size {
+                return Err(AppError::Validation(format!("Taille décompressée incohérente pour {}.", relative.display())));
+            }
+        }
+
+        let manifest_path = staging.join("SKILL.md");
+        let manifest = fs::read_to_string(&manifest_path)
+            .map_err(|e| AppError::Validation(format!("Lecture de SKILL.md: {e}")))?;
+        let normalized_manifest = manifest.replace("\r\n", "\n");
+        let frontmatter = normalized_manifest.strip_prefix("---\n")
+            .and_then(|rest| rest.split_once("\n---").map(|(head, _)| head))
+            .ok_or_else(|| AppError::Validation("SKILL.md doit contenir un frontmatter YAML délimité par ---.".into()))?;
+        let declared_name = frontmatter_value(frontmatter, "name")
+            .ok_or_else(|| AppError::Validation("Le frontmatter de SKILL.md doit déclarer un nom.".into()))?;
+        if !valid_name(declared_name) {
+            return Err(AppError::Validation("Nom de Skill invalide dans SKILL.md.".into()));
+        }
+
+        let staged = read_skill_dir(root, &staging, state, approvals)?
+            .ok_or_else(|| AppError::Validation("Le Skill contenu dans l'archive est invalide.".into()))?;
+        let destination = root.join(&staged.name);
+        if destination.exists() {
+            return Err(AppError::Validation(format!("Le Skill {} existe déjà dans la bibliothèque.", staged.name)));
+        }
+        fs::rename(&staging, &destination)
+            .map_err(|e| AppError::Validation(format!("Installation atomique du Skill: {e}")))?;
+        let mut installed = staged;
+        installed.path = fs::canonicalize(&destination)
+            .map_err(|e| AppError::Validation(format!("Résolution du Skill installé: {e}")))?
+            .to_string_lossy().to_string();
+        installed.managed = true;
+        Ok(installed)
+    })();
+
+    if extraction_result.is_err() {
+        let _ = fs::remove_dir_all(&staging);
+    }
+    extraction_result
+}
+
+#[tauri::command]
+pub fn skills_import_zip(archive_bytes: Vec<u8>, app: AppHandle) -> AppResult<Skill> {
+    let root = app.path().app_config_dir()
+        .map_err(|e| AppError::Validation(format!("Dossier de configuration indisponible: {e}")))?
+        .join("skills");
+    import_skill_zip(&archive_bytes, &root, &enabled_state(&app), &permission_state(&app))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imports_a_valid_zip_with_a_single_skill_root() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        writer.add_directory("bundle/", SimpleFileOptions::default()).unwrap();
+        writer.add_directory("bundle/demo/", SimpleFileOptions::default()).unwrap();
+        writer.start_file("bundle/demo/SKILL.md", SimpleFileOptions::default()).unwrap();
+        writer.write_all(b"---\nname: demo\n description: demo\nversion: 1.0.0\n---\nInstructions").unwrap();
+        writer.start_file("bundle/demo/references/guide.md", SimpleFileOptions::default()).unwrap();
+        writer.write_all(b"Guide").unwrap();
+        let archive = writer.finish().unwrap().into_inner();
+        let temp = tempfile::tempdir().unwrap();
+        let skill = import_skill_zip(&archive, temp.path(), &HashMap::new(), &HashMap::new()).unwrap();
+        assert_eq!(skill.name, "demo");
+        assert!(skill.managed);
+        assert!(skill.resources.contains(&"references/guide.md".to_string()));
+        assert!(temp.path().join("demo/SKILL.md").is_file());
+    }
+
+    #[test]
+    fn rejects_zip_path_traversal() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        writer.start_file("../outside.txt", SimpleFileOptions::default()).unwrap();
+        writer.write_all(b"nope").unwrap();
+        let archive = writer.finish().unwrap().into_inner();
+        let temp = tempfile::tempdir().unwrap();
+        assert!(import_skill_zip(&archive, temp.path(), &HashMap::new(), &HashMap::new()).is_err());
+        assert!(!temp.path().join("outside.txt").exists());
+    }
 
     #[test]
     fn parses_inline_and_block_dependencies() {

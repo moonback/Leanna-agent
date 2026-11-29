@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from "react";
-import {Download,RefreshCw,Trash2,FolderOpen,BookOpen,Search,Power,PowerOff,Tag} from "lucide-react";
+import {Download,RefreshCw,Trash2,FolderOpen,BookOpen,Search,Power,PowerOff,Tag,FileArchive} from "lucide-react";
 import {toast} from "sonner";
 import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
@@ -14,6 +14,7 @@ export function SkillsPage(){
  const [history,setHistory]=useState<SkillUsage[]>([]);
  const [source,setSource]=useState("");
  const [githubUrl,setGithubUrl]=useState("");
+ const [zipFile,setZipFile]=useState<File|null>(null);
  const [newName,setNewName]=useState("");
  const [newDescription,setNewDescription]=useState("");
  const [newVersion,setNewVersion]=useState("1.0.0");
@@ -32,6 +33,7 @@ export function SkillsPage(){
  const importSkill=async()=>{if(!source.trim())return;setBusy(true);try{const skill=await skillsService.import(source.trim());toast.success(`Skill « ${skill.name} » importé`);setSource("");await refresh()}catch(e){toast.error("Import impossible",{description:String(e)})}finally{setBusy(false)}};
  const createSkill=async()=>{if(!newName.trim()||!newDescription.trim()||!newInstructions.trim())return;setBusy(true);try{const skill=await skillsService.create(newName.trim(),newDescription.trim(),newVersion.trim(),newCategory.trim(),newInstructions);toast.success(`Skill « ${skill.name} » créé`);setNewName("");setNewDescription("");setNewVersion("1.0.0");setNewCategory("general");setNewInstructions("");await refresh()}catch(e){toast.error("Création impossible",{description:String(e)})}finally{setBusy(false)}};
  const importGithub=async()=>{if(!githubUrl.trim())return;setBusy(true);try{const skill=await skillsService.importGithub(githubUrl.trim());toast.success(`Skill « ${skill.name} » importé depuis GitHub`);setGithubUrl("");await refresh()}catch(e){toast.error("Import GitHub impossible",{description:String(e)})}finally{setBusy(false)}};
+ const importZip=async()=>{if(!zipFile)return;if(zipFile.size===0||zipFile.size>10*1024*1024){toast.error("Archive ZIP invalide",{description:"La taille doit être comprise entre 1 octet et 10 Mo."});return}setBusy(true);try{const bytes=new Uint8Array(await zipFile.arrayBuffer());const skill=await skillsService.importZip(Array.from(bytes));toast.success(`Skill « ${skill.name} » importé depuis ZIP`);setZipFile(null);const picker=document.getElementById("skill-zip") as HTMLInputElement|null;if(picker)picker.value="";await refresh()}catch(e){toast.error("Import ZIP impossible",{description:String(e)})}finally{setBusy(false)}};
  const remove=async(name:string)=>{if(!window.confirm(`Supprimer le Skill « ${name} » de la bibliothèque locale ?`))return;try{await skillsService.remove(name);toast.success("Skill supprimé");await refresh()}catch(e){toast.error("Suppression impossible",{description:String(e)})}};
  const updatePermissions=async(skill:Skill)=>{setChanging(skill.name);try{const next=skill.permissions.every(p=>skill.approvedPermissions.includes(p))?[]:skill.permissions;await skillsService.setPermissions(skill.name,next);toast.success(next.length?"Permissions du Skill autorisées":"Permissions du Skill révoquées");await refresh()}catch(e){toast.error("Modification des permissions impossible",{description:String(e)})}finally{setChanging(null)}};
  const toggle=async(skill:Skill)=>{setChanging(skill.name);try{await skillsService.setEnabled(skill.name,!skill.enabled);toast.success(skill.enabled?"Skill désactivé":"Skill activé");await refresh()}catch(e){toast.error("Modification impossible",{description:String(e)})}finally{setChanging(null)}};
@@ -42,6 +44,12 @@ export function SkillsPage(){
    <p className="text-sm text-muted-foreground">Sélectionnez le dossier d'un Skill contenant un fichier <code>SKILL.md</code>. Le dossier sera copié dans la bibliothèque locale de Leanna.</p>
    <div className="space-y-1"><Label htmlFor="skill-source">Dossier sélectionné</Label><div className="flex gap-2"><Input id="skill-source" value={source} onChange={e=>setSource(e.target.value)} placeholder="Sélectionnez un dossier contenant SKILL.md"/><Button type="button" variant="outline" onClick={()=>void pickFolder()}><FolderOpen/> Parcourir</Button></div></div>
    <div className="flex justify-end"><Button onClick={()=>void importSkill()} disabled={busy||!source.trim()}>{busy?"Import en cours…":"Importer le Skill"}</Button></div>
+  </Card>
+  <Card className="space-y-3 p-4">
+   <div className="flex items-center gap-2"><FileArchive className="size-4"/><h3 className="font-semibold">Importer un Skill depuis une archive ZIP</h3></div>
+   <p className="text-sm text-muted-foreground">Sélectionnez une archive contenant un seul Skill avec son fichier <code>SKILL.md</code> à la racine ou dans un dossier dédié. Taille maximale : 10 Mo compressés et 5 Mo décompressés.</p>
+   <div className="space-y-1"><Label htmlFor="skill-zip">Archive ZIP</Label><input id="skill-zip" type="file" accept=".zip,application/zip" className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-2 file:text-sm" onChange={e=>setZipFile(e.target.files?.[0]??null)}/>{zipFile&&<p className="text-xs text-muted-foreground">{zipFile.name} · {(zipFile.size/1024/1024).toFixed(2)} Mo</p>}</div>
+   <div className="flex justify-end"><Button onClick={()=>void importZip()} disabled={busy||!zipFile}>{busy?"Import en cours…":"Importer le ZIP"}</Button></div>
   </Card>
   <Card className="space-y-3 p-4">
    <div className="flex items-center gap-2"><BookOpen className="size-4"/><h3 className="font-semibold">Créer un Skill personnalisé</h3></div>

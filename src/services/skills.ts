@@ -6,6 +6,7 @@ export const skills = {
  selectFolder: () => call<string | null>("tools_select_folder"),
  readResource: (name: string, relativePath: string) => call<string>("skills_read_resource", { name, relativePath }),
  import: (sourcePath: string) => call<Skill>("skills_import", { sourcePath }),
+ importZip: (archiveBytes: number[]) => call<Skill>("skills_import_zip", { archiveBytes }),
  remove: (name: string) => call<void>("skills_delete", { name }),
  setEnabled: (name: string, enabled: boolean) => call<Skill>("skills_set_enabled", { name, enabled }),
  importGithub: (repositoryUrl: string) => call<Skill>("skills_import_github", { repositoryUrl }),
