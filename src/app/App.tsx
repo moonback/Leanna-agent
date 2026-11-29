@@ -17,12 +17,10 @@ function ScheduledMissionRunner() {
   useEffect(() => {
     let active = true;
     let checking = false;
-    let recovered = false;
     const check = async () => {
       if (!active || checking) return;
       checking = true;
       try {
-        if (!recovered) { await agents.recoverSchedules(); recovered = true; }
         const due = await agents.claimDue();
         for (const item of due) {
           if (!active) break;
