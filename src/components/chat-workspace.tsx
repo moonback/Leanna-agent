@@ -12,17 +12,15 @@ import { agents as agentsApi } from "@/services/agents";
 import { openrouter } from "@/services/openrouter";
 import type { ChatMessage } from "@/types/openrouter";
 import type { RunEvent } from "@/types/agents";
-import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRequest, type ChatMessageStatus, type ChatRequestError, type ChatRequestState } from "@/services/chat-lifecycle";
+import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRequest, type ChatRequestState } from "@/services/chat-lifecycle";
+import { parseChatHistory, serializeChatHistory, type ChatHistoryEntry } from "@/services/chat-persistence";
 
-type ChatEntry = { id: string; role: "user" | "assistant"; content: string; createdAt: string; agentName?: string; status: ChatMessageStatus; requestId?: string; runId?: string; error?: ChatRequestError; finishReason?: string | null };
+type ChatEntry = ChatHistoryEntry;
 const STORAGE_KEY = "leanna.home-chat.v1";
 
 function readHistory(): ChatEntry[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(value) ? value.filter((item) =>
-      !!item && typeof item.id === "string" && (item.role === "user" || item.role === "assistant") && typeof item.content === "string",
-    ).map((item) => ({ ...item, status: item.status ?? "completed" })) as ChatEntry[] : [];
+    return parseChatHistory(localStorage.getItem(STORAGE_KEY));
   } catch {
     return [];
   }
@@ -47,7 +45,11 @@ export function ChatWorkspace() {
   const runningAgents = agents.filter((agent) => agent.status === "running");
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-100)));
+    try {
+      localStorage.setItem(STORAGE_KEY, serializeChatHistory(history));
+    } catch {
+      // Chat remains usable when browser storage is unavailable or full.
+    }
     if (typeof bottomRef.current?.scrollIntoView === "function") {
       bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
     }
@@ -230,7 +232,11 @@ export function ChatWorkspace() {
     setCancelling(false);
     setRequestState("idle");
     setRunStatus("");
-    localStorage.removeItem(STORAGE_KEY);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Clearing in-memory state must not depend on browser storage availability.
+    }
   };
 
   return (

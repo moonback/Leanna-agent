@@ -2,14 +2,14 @@
 
 > **Statut :** route dédiée `/chat` implémentée ; les autres évolutions de la roadmap restent à réaliser  
 > **Périmètre :** espace de discussion autonome sur une route dédiée, séparée du dashboard, avec chat OpenRouter et lancement de missions d'agents  
-> **Branche de référence :** `feature/chat-phase-0-reliability` (travaux Phase 0)  
+> **Branche de référence :** `feature/chat-phase-0-integration-recovery` (travaux Phase 0)  
 > **Objectif :** faire évoluer le chat actuel en un véritable espace de travail fiable, lisible, configurable et extensible, sans fragiliser le runtime des agents.
 
 ## Suivi d'implémentation
 
 | Phase | État | Branche |
 |---|---|---|
-| Phase 0 — Fiabiliser le socle | En cours — lot 2 : machine à états des requêtes et couverture unitaire ; intégration UI/runtime et validations à compléter | `feature/chat-phase-0-cancellation` |
+| Phase 0 — Fiabiliser le socle | En cours — récupération, persistance et cycles runtime validés sur Windows ; wrappers IPC Webview et scénario complet redémarrage desktop encore à couvrir | `feature/chat-phase-0-integration-recovery` |
 | Phases 1 à 5 | À commencer | — |
 
 ### Journal de livraison
@@ -21,6 +21,8 @@
 - **Tests ajoutés :** transitions du cycle de vie, plusieurs deltas ordonnés, isolation de requêtes concurrentes, erreurs avant/après le premier delta, préservation du contenu partiel, événements terminaux tardifs, réponse vide et classification/masquage des erreurs.
 - **Validation locale finale (Windows) :** `pnpm typecheck` réussi ; `pnpm test` réussi (4 fichiers, 34 tests) ; `pnpm build` réussi (2 473 modules transformés). Vite émet uniquement un avertissement non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Les deux tests UI initialement signalés en échec passent isolément, ensemble et dans la suite complète ; l'échec précédent n'est pas reproductible.
 - **CI GitHub :** le run #283 échoue avant l'exécution des étapes du job (`steps: null`), comme les runs précédents #280 et #279. Aucun échec TypeScript/test/build n'est donc remonté par ces runs ; la validation locale reste verte.
+- **Phase 0 / lot récupération et intégration runtime :** au démarrage, les exécutions agent restées `running` ou `paused` sont clôturées comme interrompues et les agents repassent à `idle` ; les tests SQLite couvrent l'idempotence et la fermeture/réouverture de la même base. L'historique local valide les entrées, limite les données à 100 messages et convertit les réponses assistant `pending`/`streaming` retrouvées après redémarrage en erreurs d'interruption en conservant le contenu partiel. Les tests de persistance couvrent les données absentes/corrompues, les entrées invalides, la récupération et la limite d'historique. La commande d'annulation OpenRouter mémorise une demande arrivée avant l'enregistrement du flux et ignore les demandes après clôture. Le client SSE vérifie l'annulation entre événements décodés, y compris lorsqu'un paquet réseau contient plusieurs événements. Les cycles injectables `openrouter_chat_runtime` et `run_agent_runtime` sont désormais exercés avec SQLite temporaire, provider Wiremock et vrai `tauri::ipc::Channel` : succès et persistance, annulation avant démarrage provider, pendant le flux après un delta, et après fin provider juste avant l'événement `finished`. Les fonctions testées sont les mêmes cycles de vie appelés par les commandes, mais les wrappers `#[tauri::command]` ne sont pas invoqués depuis une Webview et le processus desktop complet n'est pas redémarré dans ces tests. Le stockage local est tolérant aux erreurs d'accès/quotas du navigateur.
+- **Validation locale Windows confirmée :** `pnpm typecheck` réussi ; `pnpm test` réussi (5 fichiers, 49 tests) ; `pnpm build` réussi (2 474 modules transformés ; avertissement Vite non bloquant sur le bundle principal de 580,67 kB) ; `pnpm test:rust` réussi après les derniers ajouts (86 tests, 0 échec ; inclut les 7 tests d'intégration `openrouter_chat_runtime` et `run_agent_runtime`).
 
 ---
 
@@ -124,8 +126,8 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [x] Désactiver les actions incompatibles pendant une annulation.
 - [x] Attendre la confirmation de l'arrêt ou afficher que l'arrêt est encore en cours.
 - [x] Ne pas remettre artificiellement l'interface à l'état inactif si le runtime exécute toujours la mission.
-- [ ] Tester l'arrêt pendant le démarrage, pendant le streaming et juste avant la fin.
-- [ ] Définir le comportement si l'application se ferme pendant une exécution.
+- [ ] Tester l'arrêt pendant le démarrage, pendant le streaming et juste avant la fin dans des scénarios intégrés Tauri/provider.
+- [x] Définir le comportement si l'application se ferme pendant une exécution : récupération au prochain démarrage et clôture des runs interrompus.
 
 **Critères d'acceptation**
 
@@ -153,11 +155,11 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [x] Tests unitaires du cycle de vie d'un message.
 - [x] Tests unitaires de plusieurs deltas dans l'ordre.
 - [x] Tests d'erreur avant le premier delta et après un delta, avec conservation du contenu partiel.
-- [ ] Tests d'intégration d'annulation OpenRouter et agent.
+- [ ] Tests d'intégration réels de la commande OpenRouter et du runtime agent (les tests unitaires des registres/états sont présents).
 - [x] Tests unitaires d'événements tardifs et de requêtes concurrentes.
-- [ ] Tests de persistance et de données locales invalides.
+- [x] Tests unitaires de persistance et de données locales invalides ; [ ] scénarios intégrés fermeture/redémarrage à compléter.
 - [ ] Tests UI du dashboard avec API indisponible.
-- [ ] Conserver les commandes de validation : `pnpm typecheck`, `pnpm test`, `pnpm build`.
+- [x] `pnpm typecheck`, `pnpm test`, `pnpm build` et `pnpm test:rust` exécutés avec succès sur la branche.
 
 ---
 

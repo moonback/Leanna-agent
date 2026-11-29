@@ -11,17 +11,86 @@ use tokio_util::sync::CancellationToken;
 use crate::audit::{self, Outcome};
 use crate::core::error::{AppError, AppResult};
 use crate::database::Database;
-use crate::openrouter::types::{ChatMessage, ChatRequest, KeyInfo, Model, Usage};
+use crate::openrouter::types::{ChatMessage, ChatOutcome, ChatRequest, KeyInfo, Model, Usage};
 use crate::openrouter::OpenRouterClient;
 use crate::security::secrets::{self, OPENROUTER_API_KEY};
 
 const CATALOG_TTL: Duration = Duration::from_secs(600);
 
+/// Tracks active streams and cancellation requests that arrive just before registration.
+#[derive(Default)]
+struct StreamRegistry {
+    active: HashMap<String, CancellationToken>,
+    pending: HashMap<String, Instant>,
+    finished: HashMap<String, Instant>,
+}
+
+impl StreamRegistry {
+    fn prune_pending(&mut self) {
+        self.pending.retain(|_, requested_at| requested_at.elapsed() < Duration::from_secs(60));
+        self.finished.retain(|_, finished_at| finished_at.elapsed() < Duration::from_secs(60));
+    }
+
+    fn start(&mut self, request_id: String, token: CancellationToken) -> AppResult<bool> {
+        self.prune_pending();
+        if self.active.contains_key(&request_id) || self.finished.contains_key(&request_id) {
+            return Err(AppError::Validation("une requête avec cet identifiant est déjà en cours".into()));
+        }
+        if self.pending.remove(&request_id).is_some() {
+            token.cancel();
+            self.finished.insert(request_id, Instant::now());
+            return Ok(false);
+        }
+        self.active.insert(request_id, token);
+        Ok(true)
+    }
+
+    fn cancel(&mut self, request_id: String) -> bool {
+        self.prune_pending();
+        if let Some(token) = self.active.get(&request_id) {
+            token.cancel();
+            true
+        } else if self.finished.contains_key(&request_id) {
+            false
+        } else {
+            self.pending.insert(request_id, Instant::now());
+            true
+        }
+    }
+
+    fn finish(&mut self, request_id: &str) {
+        if self.active.remove(request_id).is_some() {
+            self.finished.insert(request_id.to_string(), Instant::now());
+        }
+    }
+}
+
+/// Runs a provider stream under the same registry lifecycle used by the Tauri command.
+/// Kept separate from IPC so cancellation races can be integration-tested with a mock provider.
+async fn run_registered_chat(
+    client: &OpenRouterClient,
+    streams: &Mutex<StreamRegistry>,
+    request_id: &str,
+    key: &str,
+    request: &ChatRequest<'_>,
+    token: CancellationToken,
+    on_delta: impl FnMut(&str),
+) -> AppResult<ChatOutcome> {
+    let should_start = streams.lock().expect("streams lock poisoned")
+        .start(request_id.to_string(), token.clone())?;
+    if !should_start {
+        return Ok(ChatOutcome { cancelled: true, ..Default::default() });
+    }
+    let result = client.chat_stream(key, request, &token, on_delta).await;
+    streams.lock().expect("streams lock poisoned").finish(request_id);
+    result
+}
+
 /// Shared OpenRouter runtime state: HTTP client, catalog cache and in-flight streams.
 pub struct OpenRouterState {
     pub client: OpenRouterClient,
     catalog: tokio::sync::Mutex<Option<(Instant, Arc<Vec<Model>>)>>,
-    streams: Mutex<HashMap<String, CancellationToken>>,
+    streams: Mutex<StreamRegistry>,
 }
 
 impl OpenRouterState {
@@ -259,27 +328,45 @@ pub async fn openrouter_chat(
     if request_id.is_empty() || request_id.len() > 64 {
         return Err(AppError::Validation("request_id invalide".into()));
     }
-    let model = validate_model_id(&model)?.to_string();
+    validate_model_id(&model)?;
     validate_chat(&messages, temperature, max_tokens)?;
     let key = api_key()?;
+    openrouter_chat_runtime(request_id, model, messages, temperature, max_tokens, on_event, state.inner(), db.inner(), key).await
+}
+
+/// Shared command lifecycle with an injected credential for deterministic SQLite/provider tests.
+async fn openrouter_chat_runtime(
+    request_id: String,
+    model: String,
+    messages: Vec<ChatMessage>,
+    temperature: Option<f32>,
+    max_tokens: Option<u32>,
+    on_event: Channel<ChatStreamEvent>,
+    state: &OpenRouterState,
+    db: &Database,
+    key: String,
+) -> AppResult<ChatResult> {
+    if request_id.is_empty() || request_id.len() > 64 {
+        return Err(AppError::Validation("request_id invalide".into()));
+    }
+    let model = validate_model_id(&model)?.to_string();
+    validate_chat(&messages, temperature, max_tokens)?;
+
 
     let token = CancellationToken::new();
-    {
-        let mut streams = state.streams.lock().expect("streams lock poisoned");
-        if streams.contains_key(&request_id) {
-            return Err(AppError::Validation("une requête avec cet identifiant est déjà en cours".into()));
-        }
-        streams.insert(request_id.clone(), token.clone());
-    }
     let req = ChatRequest { model: &model, messages: &messages, temperature, max_tokens, stream: true, tools: None, tool_choice: None };
-    let result = state
-        .client
-        .chat_stream(&key, &req, &token, |text| {
+    let result = run_registered_chat(
+        &state.client,
+        &state.streams,
+        &request_id,
+        &key,
+        &req,
+        token,
+        |text| {
             // A closed channel (window reloaded) must not abort the request accounting.
             let _ = on_event.send(ChatStreamEvent::Delta { text: text.to_string() });
-        })
-        .await;
-    state.streams.lock().expect("streams lock poisoned").remove(&request_id);
+        },
+    ).await;
 
     let out = match result {
         Ok(out) => out,
@@ -337,21 +424,209 @@ pub async fn openrouter_chat(
 
 #[tauri::command]
 pub fn openrouter_cancel_chat(request_id: String, state: State<'_, OpenRouterState>) -> bool {
-    match state.streams.lock().expect("streams lock poisoned").get(&request_id) {
-        Some(token) => {
-            token.cancel();
-            true
-        }
-        None => false,
+    if request_id.is_empty() || request_id.len() > 64 {
+        return false;
     }
+    state.streams.lock().expect("streams lock poisoned").cancel(request_id)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::database::{self, Database, DB_FILE_NAME};
+    use tauri::ipc::{Channel, InvokeResponseBody};
+    use std::time::Duration;
+    use wiremock::{matchers::{method, path}, Mock, MockServer, ResponseTemplate};
+
+    async fn mock_client(body: &'static str, delay: Duration) -> (MockServer, OpenRouterClient) {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/chat/completions"))
+            .respond_with(ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .set_body_string(body)
+                .set_delay(delay))
+            .mount(&server)
+            .await;
+        let client = OpenRouterClient::new(server.uri()).unwrap();
+        (server, client)
+    }
 
     fn msg(role: &str, content: &str) -> ChatMessage {
         ChatMessage { role: role.into(), content: content.into(), tool_calls: None, tool_call_id: None, name: None }
+    }
+
+    async fn command_fixture(
+        body: &'static str,
+        delay: Duration,
+    ) -> (tempfile::TempDir, Database, MockServer, OpenRouterState) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = database::init(dir.path().join(DB_FILE_NAME)).await.unwrap();
+        let (server, client) = mock_client(body, delay).await;
+        (dir, db, server, OpenRouterState::new(client))
+    }
+
+    fn recording_channel() -> (Channel<ChatStreamEvent>, Arc<Mutex<Vec<serde_json::Value>>>) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = events.clone();
+        let channel = Channel::<ChatStreamEvent>::new(move |body| {
+            if let InvokeResponseBody::Json(json) = body {
+                sink.lock().unwrap().push(serde_json::from_str(&json).unwrap());
+            }
+            Ok(())
+        });
+        (channel, events)
+    }
+
+
+    #[tokio::test]
+    async fn openrouter_chat_runtime_persists_audited_success_and_streams_channel_deltas() {
+        let body = concat!(
+            r#"data: {"choices":[{"delta":{"content":"hello"},"finish_reason":"stop"}]}"#, "\n\n",
+            "data: [DONE]\n\n"
+        );
+        let (_dir, db, _server, state) = command_fixture(body, Duration::ZERO).await;
+        let (channel, events) = recording_channel();
+        let result = openrouter_chat_runtime(
+            "command-success".into(),
+            "test/model".into(),
+            vec![msg("user", "hello")],
+            None,
+            None,
+            channel,
+            &state,
+            &db,
+            "test-key".into(),
+        ).await.unwrap();
+
+        assert_eq!(result.content, "hello");
+        assert!(!result.cancelled);
+        let events = events.lock().unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["type"], "delta");
+        assert_eq!(events[0]["text"], "hello");
+    }
+
+    #[tokio::test]
+    async fn openrouter_chat_runtime_consumes_cancellation_requested_before_start() {
+        let (_dir, db, _server, state) =
+            command_fixture("data: [DONE]\n\n", Duration::ZERO).await;
+        assert!(state.streams.lock().unwrap().cancel("command-pre-cancel".into()));
+        let (channel, events) = recording_channel();
+        let result = openrouter_chat_runtime(
+            "command-pre-cancel".into(),
+            "test/model".into(),
+            vec![msg("user", "hello")],
+            None,
+            None,
+            channel,
+            &state,
+            &db,
+            "test-key".into(),
+        ).await.unwrap();
+
+        assert!(result.cancelled);
+        assert!(result.content.is_empty());
+        assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn openrouter_chat_runtime_cancels_an_active_command_stream() {
+        let (_dir, db, _server, state) =
+            command_fixture("data: [DONE]\n\n", Duration::from_secs(10)).await;
+        let state = Arc::new(state);
+        let state_for_task = state.clone();
+        let (channel, events) = recording_channel();
+        let task = tokio::spawn(async move {
+            openrouter_chat_runtime(
+                "command-active-cancel".into(),
+                "test/model".into(),
+                vec![msg("user", "hello")],
+                None,
+                None,
+                channel,
+                &state_for_task,
+                &db,
+                "test-key".into(),
+            ).await
+        });
+
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(state.streams.lock().unwrap().cancel("command-active-cancel".into()));
+        let result = task.await.unwrap().unwrap();
+        assert!(result.cancelled);
+        assert!(state.streams.lock().unwrap().active.is_empty());
+        assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn registered_chat_consumes_cancellation_before_provider_start() {
+        let (_server, client) = mock_client("data: [DONE]\\n\\n", Duration::ZERO).await;
+        let streams = Mutex::new(StreamRegistry::default());
+        assert!(streams.lock().unwrap().cancel("pre-cancelled".into()));
+        let messages = vec![msg("user", "hello")];
+        let request = ChatRequest { model: "test/model", messages: &messages, temperature: None, max_tokens: None, stream: true, tools: None, tool_choice: None };
+        let outcome = run_registered_chat(&client, &streams, "pre-cancelled", "test-key", &request, CancellationToken::new(), |_| {}).await.unwrap();
+        assert!(outcome.cancelled);
+        let mut registry = streams.lock().unwrap();
+        assert!(registry.active.is_empty());
+        assert!(registry.start("pre-cancelled".into(), CancellationToken::new()).is_err());
+    }
+
+    #[tokio::test]
+    async fn registered_chat_cancellation_interrupts_an_active_provider_stream() {
+        let (_server, client) = mock_client("data: [DONE]\\n\\n", Duration::from_secs(10)).await;
+        let streams = Arc::new(Mutex::new(StreamRegistry::default()));
+        let streams_for_task = streams.clone();
+        let task = tokio::spawn(async move {
+            let messages = vec![msg("user", "hello")];
+            let request = ChatRequest { model: "test/model", messages: &messages, temperature: None, max_tokens: None, stream: true, tools: None, tool_choice: None };
+            run_registered_chat(&client, &streams_for_task, "active-cancel", "test-key", &request, CancellationToken::new(), |_| {}).await
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(streams.lock().unwrap().cancel("active-cancel".into()));
+        let outcome = task.await.unwrap().unwrap();
+        assert!(outcome.cancelled);
+        assert!(streams.lock().unwrap().active.is_empty());
+        assert!(!streams.lock().unwrap().cancel("active-cancel".into()));
+    }
+
+    #[test]
+    fn cancellation_requested_before_stream_registration_is_consumed_on_start() {
+        let mut registry = StreamRegistry::default();
+        assert!(registry.cancel("request-1".into()));
+        let token = CancellationToken::new();
+        assert!(!registry.start("request-1".into(), token.clone()).unwrap());
+        assert!(token.is_cancelled());
+        assert!(registry.active.is_empty());
+        assert!(registry.start("request-1".into(), CancellationToken::new()).is_err());
+    }
+
+    #[test]
+    fn cancellation_during_stream_cancels_the_registered_token() {
+        let mut registry = StreamRegistry::default();
+        let token = CancellationToken::new();
+        assert!(registry.start("request-2".into(), token.clone()).unwrap());
+        assert!(registry.cancel("request-2".into()));
+        assert!(token.is_cancelled());
+        registry.finish("request-2");
+        assert!(registry.active.is_empty());
+    }
+
+    #[test]
+    fn cancellation_after_stream_finish_is_not_queued_for_a_future_request() {
+        let mut registry = StreamRegistry::default();
+        let token = CancellationToken::new();
+        assert!(registry.start("request-4".into(), token).unwrap());
+        registry.finish("request-4");
+        assert!(!registry.cancel("request-4".into()));
+        assert!(!registry.pending.contains_key("request-4"));
+    }
+    #[test]
+    fn duplicate_active_request_ids_are_rejected() {
+        let mut registry = StreamRegistry::default();
+        assert!(registry.start("request-3".into(), CancellationToken::new()).unwrap());
+        assert!(registry.start("request-3".into(), CancellationToken::new()).is_err());
     }
 
     #[test]
