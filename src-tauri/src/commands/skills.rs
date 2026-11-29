@@ -334,7 +334,7 @@ pub async fn skills_import_github(repository_url: String, app: AppHandle) -> App
     }
     let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
     fs::create_dir_all(&root).map_err(|e| AppError::Validation(e.to_string()))?;
-    let staging_root = root.join(format!(".github-import-{}", uuid::Uuid::new_v4()));
+    let staging_root = root.join(format!("github-import-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&staging_root).map_err(|e| AppError::Validation(e.to_string()))?;
     let mut total: u64 = 0;
     let mut count = 0usize;
