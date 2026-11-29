@@ -32,6 +32,12 @@ pub async fn security_approve_once(approval_id:String,db:State<'_,Database>)->Ap
  if enabled.unwrap_or(0)==0||policy.as_deref()!=Some("allowed"){return Err(AppError::Validation("Outil désactivé ou révoqué depuis la demande.".into()))}
  let p=sqlx::query("SELECT fs_read,fs_write,fs_delete,network_enabled,allowed_dirs,allowed_domains,allowed_http_methods,timeout_secs FROM agent_permissions WHERE agent_id=?").bind(&agent).fetch_optional(&db.pool).await?.ok_or_else(||AppError::Validation("Permissions absentes.".into()))?;
  let read:i64=p.get("fs_read");let write:i64=p.get("fs_write");let delete:i64=p.get("fs_delete");let network:i64=p.get("network_enabled");
+ if d.permissions.iter().any(|permission| *permission=="network") {
+  let raw:Option<String>=sqlx::query_scalar("SELECT value FROM application_settings WHERE key='network.policy'").fetch_optional(&db.pool).await?;
+  if raw.as_deref().and_then(|v|serde_json::from_str::<String>(v).ok()).as_deref()==Some("disabled") {
+   return Err(AppError::Validation("La politique réseau globale est désactivée.".into()));
+  }
+ }
  for permission in d.permissions {match *permission {"fs_read" if read==0=>return Err(AppError::Validation("Lecture non autorisée.".into())),"fs_write" if write==0=>return Err(AppError::Validation("Écriture non autorisée.".into())),"fs_delete" if delete==0=>return Err(AppError::Validation("Suppression non autorisée.".into())),"network" if network==0=>return Err(AppError::Validation("Réseau non autorisé.".into())),_=>{}}}
  let ctx=ToolContext{allowed_dirs:serde_json::from_str(p.get::<String,_>("allowed_dirs").as_str()).unwrap_or_default(),allowed_domains:serde_json::from_str(p.get::<String,_>("allowed_domains").as_str()).unwrap_or_default(),allowed_methods:serde_json::from_str(p.get::<String,_>("allowed_http_methods").as_str()).unwrap_or_else(|_|vec!["GET".into()])};
  crate::tools::executor::validate_arguments(&d,&args)?;
