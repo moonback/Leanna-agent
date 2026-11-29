@@ -14,6 +14,7 @@ Dernière mise à jour : 2026-11-29
 | 4 | Tool Engine : registre d'outils, validation, permissions, risques et exécution contrôlée | Terminée |
 | 5 | Security : approbations, révocation, permissions, limites et STOP ALL | Terminée |
 | 6 | Memory & Monitor : mémoire locale, suivi d'exécution, statistiques et paramètres | Terminée |
+| 7 | Stabilisation, internationalisation complète, performances et préparation de release | En cours |
 
 ## Détail des phases livrées
 
@@ -56,15 +57,31 @@ Dernière mise à jour : 2026-11-29
 - Paramètres de thème, langue, notifications, politique réseau et permissions par défaut.
 - Sauvegarde SQLite et consultation des sauvegardes.
 
+## Phase 7 — Stabilisation et préparation de release (en cours)
+
+### Travaux réalisés sur la branche
+- Dictionnaire français/anglais partagé et prise en compte du paramètre de langue dans la navigation, la recherche, les états d'erreur, le tableau de bord et plusieurs écrans.
+- Chargement différé des pages principales afin de produire des chunks par route.
+- Correction des déclencheurs CI : validation sur `master`, pull requests vers `master` et branche Phase 7.
+- Ajout d'un workflow de packaging Windows NSIS et de publication GitHub Release sur les tags `v*`.
+- Ajout d'un test d'interface pour vérifier la langue anglaise dans les paramètres.
+
+### Reste à faire
+1. Terminer la traduction de tous les libellés, formulaires, notifications et états des écrans secondaires.
+2. Exécuter `pnpm typecheck`, `pnpm test`, `pnpm build`, `cargo check` et `cargo test` sur la branche ; mesurer les tailles des chunks après découpage.
+3. Vérifier le workflow CI sur Windows et le workflow de release avec un tag de préversion.
+4. Vérifier le packaging NSIS, la signature éventuelle, les notes de version et le parcours d'installation/mise à jour.
+5. Tester la restauration réelle des sauvegardes et compléter les scénarios d'intégration et de récupération.
+
 ## Limites connues
 
 - La mémoire vectorielle n'est pas implémentée ; la recherche mémoire actuelle est textuelle.
 - Le réglage de langue est disponible, mais la traduction complète de toutes les pages en anglais reste à terminer.
 - Le build frontend a signalé un chunk JavaScript supérieur au seuil indicatif Vite de 500 kB ; une optimisation du découpage peut réduire le chargement initial.
 
-## Prochaines priorités proposées
+## Backlog de stabilisation
 
-Ces points constituent le backlog de stabilisation après la Phase 6 ; ils ne sont pas encore une phase engagée.
+Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne sont pas considérées comme terminées avant validation.
 
 1. **Internationalisation complète** : finaliser les traductions et vérifier le changement de langue dans toutes les pages.
 2. **Performance frontend** : analyser les bundles, mettre en place du code splitting lorsque pertinent et réduire le poids du chargement initial.
