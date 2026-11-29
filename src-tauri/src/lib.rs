@@ -12,6 +12,7 @@ pub fn run() {
  tauri::Builder::default().setup(|app| {
   let path=app.path().app_local_data_dir()?.join(database::DB_FILE_NAME);
   let db=tauri::async_runtime::block_on(database::init(path))?;
+  tauri::async_runtime::block_on(sqlx::query("UPDATE scheduled_missions SET status='scheduled',started_at=NULL WHERE status='running'").execute(&db.pool))?;
   app.manage(db);
   let client=openrouter::OpenRouterClient::new(openrouter::client::DEFAULT_BASE_URL)?;
   app.manage(or::OpenRouterState::new(client));
