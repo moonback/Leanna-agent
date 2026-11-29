@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -66,7 +67,19 @@ export function ApiKeyCard() {
   };
 
   return (
-    <Card className="gap-4 p-5">
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="outline" className="w-full justify-between gap-3 sm:w-auto">
+          <span className="flex items-center gap-2"><KeyRound className="size-4" /> Gérer la clé API OpenRouter</span>
+          <Badge variant={configured ? "default" : "secondary"}>{configured ? "Configurée" : "À configurer"}</Badge>
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Clé API OpenRouter</DialogTitle>
+          <DialogDescription>Ajoutez, vérifiez ou supprimez la clé utilisée par les agents et le test de modèles.</DialogDescription>
+        </DialogHeader>
+    <Card className="gap-4 border-0 p-0 shadow-none">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
@@ -143,5 +156,7 @@ export function ApiKeyCard() {
         </div>
       )}
     </Card>
+      </DialogContent>
+    </Dialog>
   );
 }
