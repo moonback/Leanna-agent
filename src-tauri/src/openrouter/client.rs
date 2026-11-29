@@ -372,8 +372,10 @@ mod tests {
     #[test]
     fn accumulates_streamed_tool_call_fragments() {
         let mut out=ChatOutcome::default();
-        apply_event(r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"calculator","arguments":"{\\"expression\\":"}}]}}]}"#,&mut out,&mut |_|{}).unwrap();
-        apply_event(r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"1+2\\"}"}}]},"finish_reason":"tool_calls"}]}"#,&mut out,&mut |_|{}).unwrap();
+        let first=serde_json::json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"calculator","arguments":"{\\"expression\\":"}}]}}]}).to_string();
+        let second=serde_json::json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"1+2\\"}"}}]},"finish_reason":"tool_calls"}]}).to_string();
+        apply_event(&first,&mut out,&mut |_|{}).unwrap();
+        apply_event(&second,&mut out,&mut |_|{}).unwrap();
         assert_eq!(out.tool_calls.len(),1);
         assert_eq!(out.tool_calls[0].id,"call_1");
         assert_eq!(out.tool_calls[0].function.name,"calculator");
