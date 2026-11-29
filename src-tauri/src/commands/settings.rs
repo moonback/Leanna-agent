@@ -9,7 +9,7 @@ use crate::{core::error::{AppError, AppResult}, database::Database};
 
 const SETTING_KEYS: &[&str] = &[
     "appearance.theme", "general.language", "notifications.enabled",
-    "network.policy", "permissions.defaults",
+    "network.policy", "permissions.defaults", "voice.system_prompt",
 ];
 
 #[derive(Debug, Serialize)]
@@ -61,6 +61,7 @@ pub async fn settings_set(key: String, value: Value, db: State<'_, Database>) ->
         "general.language" => value.as_str().is_some_and(|v| ["fr", "en"].contains(&v)),
         "notifications.enabled" => value.is_boolean(),
         "network.policy" => value.as_str().is_some_and(|v| ["allowlist", "disabled"].contains(&v)),
+        "voice.system_prompt" => value.as_str().is_some_and(|v| v.len() <= 20000),
         "permissions.defaults" => {
             value.get("fsRead").and_then(Value::as_bool).is_some()
                 && value.get("fsWrite").and_then(Value::as_bool).is_some()
