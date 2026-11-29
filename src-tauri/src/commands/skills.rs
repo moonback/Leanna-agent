@@ -50,7 +50,7 @@ fn read_skill_dir(root: &Path, dir: &Path) -> AppResult<Option<Skill>> {
     let canonical_dir = match fs::canonicalize(dir) { Ok(v) => v, Err(_) => return Ok(None) };
     if !canonical_dir.starts_with(&canonical_root) || !canonical_dir.is_dir() { return Ok(None); }
     let file = canonical_dir.join("SKILL.md");
-    let metadata = fs::metadata(&file).map_err(|e| AppError::Validation(format!("Lecture SKILL.md ({name}): {e}")))?;
+    let metadata = match fs::metadata(&file) { Ok(v) => v, Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None), Err(e) => return Err(AppError::Validation(format!("Lecture SKILL.md ({name}): {e}"))) };
     if !metadata.is_file() || metadata.len() > MAX_SKILL_MD_BYTES {
         return Err(AppError::Validation(format!("SKILL.md invalide ou trop volumineux ({name}).")));
     }
@@ -145,7 +145,7 @@ pub(crate) fn activation_context(app: &AppHandle, mission: &str) -> String {
     let mut output = String::new();
     for (_, skill) in ranked.into_iter().take(MAX_ACTIVE_SKILLS) {
         let section = format!("\n\n<skill name=\"{}\" description=\"{}\">\n{}\n</skill>",
-            skill.name, skill.description.replace(['<', '>'], ""), skill.skill_md);
+            skill.name, skill.description.replace('<', "").replace('>', ""), skill.skill_md);
         if output.len() + section.len() > MAX_ACTIVE_CONTEXT_BYTES { break; }
         output.push_str(&section);
     }
