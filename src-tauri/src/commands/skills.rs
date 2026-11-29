@@ -1187,6 +1187,28 @@ mod tests {
     }
 
     #[test]
+    fn identifies_openai_agent_skills_and_reports_unsupported_integrations() {
+        let temp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(temp.path().join("agents")).unwrap();
+        fs::create_dir_all(temp.path().join("scripts")).unwrap();
+        fs::write(temp.path().join("agents/openai.yaml"), "dependencies:\n  tools:\n    - type: mcp\n").unwrap();
+        fs::write(temp.path().join("scripts/helper.py"), "print('safe')").unwrap();
+        let format = skill_source_format(temp.path(), "name: demo\ndescription: A demo");
+        assert_eq!(format, "openai");
+        let warnings = skill_compatibility_warnings(temp.path(), &format);
+        assert_eq!(warnings.len(), 2);
+        assert!(warnings.iter().any(|warning| warning.contains("scripts")));
+        assert!(warnings.iter().any(|warning| warning.contains("dépendances d'outils OpenAI")));
+    }
+
+    #[test]
+    fn recognizes_the_shared_agent_skills_manifest_without_openai_metadata() {
+        let temp = tempfile::tempdir().unwrap();
+        assert_eq!(skill_source_format(temp.path(), "name: demo\ndescription: A demo"), "agent-skills");
+        assert_eq!(skill_source_format(temp.path(), "category: general"), "leanna");
+    }
+
+    #[test]
     fn parses_remote_skill_version_from_manifest() {
         assert_eq!(parse_remote_version("---\nname: demo\nversion: 2.1.0\n---\nInstructions"), Some("2.1.0".to_string()));
         assert_eq!(parse_remote_version("---\r\nname: demo\r\nversion: 2.1.0\r\n---\r\nInstructions"), Some("2.1.0".to_string()));
