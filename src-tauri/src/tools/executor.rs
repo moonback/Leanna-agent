@@ -66,7 +66,7 @@ fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
         ensure_no_reparse(&check)?;
         if !check.starts_with(&root_path){continue}
         if for_write {
-            if candidate.exists(){reject_reparse(&candidate)?;if !candidate.is_file(){return Err(AppError::Validation("La destination doit être un fichier.".into()))}}
+            if candidate.exists(){ensure_no_reparse(&candidate)?;if !candidate.is_file(){return Err(AppError::Validation("La destination doit être un fichier.".into()))}}
             return Ok(candidate)
         }
         reject_reparse(&check)?;
@@ -117,10 +117,10 @@ async fn http_request(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let url=reqwest::Url::parse(args["url"].as_str().unwrap_or_default()).map_err(|_|AppError::Validation("URL invalide.".into()))?;
     if !matches!(url.scheme(),"http"|"https")||url.username()!=""||url.password().is_some(){return Err(AppError::Validation("Seules les URL HTTP(S) sans identifiants sont acceptées.".into()))}
     let host=url.host_str().ok_or_else(||AppError::Validation("Hôte manquant.".into()))?.to_ascii_lowercase();
-    if host=="localhost"||host.ends_with(".localhost")||!ctx.allowed_domains.iter().any(|d|{let d=d.trim().trim_start_matches("*.").to_ascii_lowercase();host==d||host.ends_with(&format!(".{d}"))}){return Err(AppError::Validation("Domaine non autorisé pour cet agent.".into()))}
+    if host=="localhost"||host.ends_with(".localhost")||host.parse::<IpAddr>().is_ok()||!ctx.allowed_domains.iter().any(|d|{let d=d.trim().trim_start_matches("*.").to_ascii_lowercase();host==d||host.ends_with(&format!(".{d}"))}){return Err(AppError::Validation("Domaine non autorisé pour cet agent.".into()))}
     let method=args["method"].as_str().unwrap_or("GET").to_uppercase();
     if !ctx.allowed_methods.iter().any(|m|m.eq_ignore_ascii_case(&method)){return Err(AppError::Validation("Méthode HTTP non autorisée.".into()))}
-    let port=url.port_or_known_default().ok_or_else(||AppError::Validation("Port invalide.".into()))?;
+    let port=url.port_or_known_default().filter(|p|*p>0).ok_or_else(||AppError::Validation("Port invalide.".into()))?;
     let addresses=tokio::task::spawn_blocking({let host=host.clone();move|| (host.as_str(),port).to_socket_addrs().map(|a|a.collect::<Vec<_>>())}).await.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?;
     if addresses.is_empty()||addresses.iter().any(|a|!is_public(a.ip())){return Err(AppError::Validation("Adresse IP privée, locale ou réservée bloquée.".into()))}
     let client=reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(5)).timeout(Duration::from_secs(15)).resolve_to_addrs(&host,&addresses).build().map_err(|_|AppError::Validation("Client HTTP indisponible.".into()))?;
@@ -144,4 +144,35 @@ pub async fn execute_tool(id:&str,args:&Value,ctx:&ToolContext)->AppResult<ToolE
       "http_request"=>http_request(args,ctx).await?,_=>return Err(AppError::NotFound("Outil inconnu.".into()))
     };
     Ok(ToolExecutionResult{value,duration_ms:start.elapsed().as_millis() as u64})
+}
+
+#[cfg(test)]
+mod tests {
+ use super::*;
+ #[test] fn rejects_private_and_loopback_addresses(){
+  for ip in ["127.0.0.1","10.0.0.1","172.16.0.1","192.168.1.1","169.254.169.254","::1","fc00::1","fe80::1"] {
+   assert!(!is_public(ip.parse().unwrap()),"{ip} should be blocked");
+  }
+  assert!(is_public("1.1.1.1".parse().unwrap()));
+ }
+ #[test] fn validates_registry_arguments(){
+  let tool=descriptor("calculator").unwrap();
+  assert!(validate_arguments(&tool,&json!({"expression":"1+2"})).is_ok());
+  assert!(validate_arguments(&tool,&json!({"expression":"1+2","shell":"whoami"})).is_err());
+  assert!(validate_arguments(&tool,&json!({})).is_err());
+ }
+ #[test] fn rejects_parent_paths_and_symlinks(){
+  let dir=std::env::temp_dir().join(format!("leanna-tool-test-{}",uuid::Uuid::new_v4()));
+  fs::create_dir_all(&dir).unwrap();
+  let root=dir.to_string_lossy().to_string();
+  assert!(safe_target("../outside",&[root.clone()],false).is_err());
+  let target=dir.join("target.txt");fs::write(&target,"safe").unwrap();
+  #[cfg(unix)] std::os::unix::fs::symlink(&target,dir.join("link.txt")).unwrap();
+  #[cfg(windows)] std::os::windows::fs::symlink_file(&target,dir.join("link.txt")).unwrap();
+  assert!(safe_target("link.txt",&[root],false).is_err());
+  let _=fs::remove_dir_all(dir);
+ }
+ #[test] fn registry_exposes_exactly_seven_tools(){
+  assert_eq!(super::super::registry::registry().len(),7);
+ }
 }
