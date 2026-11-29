@@ -39,7 +39,7 @@ pub async fn init(path: PathBuf) -> AppResult<Database> {
 /// Mark agent runs left active by a previous process as interrupted on startup.
 pub async fn recover_interrupted_runs(pool: &SqlitePool) -> AppResult<u64> {
     let mut tx = pool.begin().await?;
-    let result = sqlx::query("UPDATE agent_runs SET status='failed', error='Application fermée pendant l''exécution.', finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='running'")
+    let result = sqlx::query("UPDATE agent_runs SET status='failed', error='Application fermée pendant l''exécution.', finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status IN ('running','paused')")
         .execute(&mut *tx).await?;
     sqlx::query("UPDATE agents SET status='idle', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='running'")
         .execute(&mut *tx).await?;
@@ -182,7 +182,8 @@ mod tests {
         exec(&db, "INSERT INTO agents (id, name, model_id, status) VALUES ('a1', 'A', 'm', 'running')").await.unwrap();
         exec(&db, "INSERT INTO agent_runs (id, agent_id, mission, model_id, status) VALUES ('r1', 'a1', 'mission', 'm', 'running')").await.unwrap();
         exec(&db, "INSERT INTO agent_runs (id, agent_id, mission, model_id, status) VALUES ('r2', 'a1', 'mission terminée', 'm', 'completed')").await.unwrap();
-        assert_eq!(recover_interrupted_runs(&db.pool).await.unwrap(), 1);
+        exec(&db, "INSERT INTO agent_runs (id, agent_id, mission, model_id, status) VALUES ('r3', 'a1', 'mission en pause', 'm', 'paused')").await.unwrap();
+        assert_eq!(recover_interrupted_runs(&db.pool).await.unwrap(), 2);
         let run: (String, Option<String>, Option<String>) = sqlx::query_as("SELECT status, error, finished_at FROM agent_runs WHERE id='r1'").fetch_one(&db.pool).await.unwrap();
         assert_eq!(run.0, "failed");
         assert!(run.1.unwrap().contains("Application fermée"));
@@ -192,6 +193,8 @@ mod tests {
         assert_eq!(recover_interrupted_runs(&db.pool).await.unwrap(), 0);
         let completed_status: String = sqlx::query_scalar("SELECT status FROM agent_runs WHERE id='r2'").fetch_one(&db.pool).await.unwrap();
         assert_eq!(completed_status, "completed");
+        let paused_status: String = sqlx::query_scalar("SELECT status FROM agent_runs WHERE id='r3'").fetch_one(&db.pool).await.unwrap();
+        assert_eq!(paused_status, "failed");
     }
     #[tokio::test]
     async fn reopening_is_idempotent() {
