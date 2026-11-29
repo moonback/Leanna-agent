@@ -6,9 +6,9 @@ use tokio_util::sync::CancellationToken;
 use crate::{audit::{self, Outcome}, core::error::{AppError, AppResult}, database::Database, openrouter::types::{ChatMessage, ChatRequest}, security::secrets::{self, OPENROUTER_API_KEY}};
 
 #[derive(Clone)]
-struct Control { cancel: CancellationToken, paused: Arc<AtomicBool> }
+pub(crate) struct Control { cancel: CancellationToken, paused: Arc<AtomicBool> }
 #[derive(Default)]
-pub struct AgentsState { runs: Mutex<HashMap<String, Control>> }
+pub struct AgentsState { pub(crate) runs: Mutex<HashMap<String, Control>> }
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct Agent {
