@@ -25,3 +25,13 @@ export type SkillUpdateStatus = {
   repositoryUrl: string;
   lastCheckedAt: string | null;
 };
+
+export type PackageDependency = {
+  manager: "npm" | "pip";
+  package: string;
+};
+
+export type PackageDependencyStatus = PackageDependency & {
+  managerAvailable: boolean;
+  installed: boolean;
+};
