@@ -56,6 +56,7 @@ fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
     #[cfg(windows)] if raw.starts_with("\\\\?\\") || raw.starts_with("\\\\.\\") {return Err(AppError::Validation("Préfixe de chemin Windows interdit.".into()))}
     if roots.is_empty(){return Err(AppError::Validation("Aucun dossier autorisé pour cet agent.".into()))}
     for root in roots {
+        ensure_no_reparse(Path::new(root))?;
         let root_path=fs::canonicalize(root).map_err(|_|AppError::Validation("Un dossier autorisé est introuvable.".into()))?;
         ensure_no_reparse(&root_path)?;
         let candidate=if input.is_absolute(){input.to_path_buf()}else{root_path.join(input)};
@@ -101,8 +102,9 @@ fn text_search(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let root=safe_target(args["path"].as_str().unwrap_or_default(),&ctx.allowed_dirs,false)?;
     if !root.is_dir(){return Err(AppError::Validation("La cible n'est pas un dossier.".into()))}
     let query=args["query"].as_str().unwrap_or_default();let max=args["max_results"].as_u64().unwrap_or(20).min(100) as usize;
-    let mut stack=vec![(root,0usize)];let mut matches=Vec::new();let mut scanned=0usize;let mut total_bytes=0u64;
-    while let Some((dir,depth))=stack.pop(){if depth>8||matches.len()>=max||scanned>=1000||total_bytes>=20*1024*1024{continue}
+    let mut stack=vec![(root,0usize)];let mut matches=Vec::new();let mut scanned=0usize;let mut visited_dirs=0usize;let mut total_bytes=0u64;
+    while let Some((dir,depth))=stack.pop(){if depth>8||matches.len()>=max||scanned>=1000||visited_dirs>=500||total_bytes>=20*1024*1024{continue}
+        visited_dirs+=1;
         for item in fs::read_dir(dir)?{let e=item?;let p=e.path();let m=fs::symlink_metadata(&p)?;let mut link=m.file_type().is_symlink();
             #[cfg(windows)] {use std::os::windows::fs::MetadataExt;link|=(m.file_attributes()&0x400)!=0;}
             if link{continue} if m.is_dir(){stack.push((p,depth+1));continue} if !m.is_file()||m.len()>1_048_576||total_bytes+m.len()>20*1024*1024{continue}
