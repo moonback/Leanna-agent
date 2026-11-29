@@ -127,6 +127,9 @@ pub async fn agents_run(
  or: State<'_, crate::commands::openrouter::OpenRouterState>,
  state: State<'_, AgentsState>,
 ) -> AppResult<String> {
+ if mission.trim().is_empty() || mission.len() > 100_000 {
+  return Err(AppError::Validation("Mission vide ou trop longue (100 000 caractères max).".into()));
+ }
  let key = secrets::get(OPENROUTER_API_KEY)?
   .ok_or_else(|| AppError::NotConfigured("Configurez la clé OpenRouter.".into()))?;
  let skill_context = crate::commands::skills::activation_context(&app, &mission);
