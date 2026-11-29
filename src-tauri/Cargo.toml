@@ -23,7 +23,7 @@ sha2 = "0.10.9"
 sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 tauri = { version = "2", features = [] }
 thiserror = "2.0.21"
-tokio = { version = "1.53.3", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1.53.3", features = ["macros", "rt-multi-thread", "sync", "time", "process"] }
 tokio-util = "0.7.19"
 uuid = { version = "1.20.0", features = ["v4"] }
 zip = { version = "2.4", default-features = false, features = ["deflate"] }

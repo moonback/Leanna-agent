@@ -47,6 +47,29 @@ Commandes IPC supplémentaires :
 
 Un Skill expose `name`, `description`, `path`, `skillMd`, `resources` et `managed` (indique si le Skill est importé dans la bibliothèque locale).
 
+
+## Dépendances système déclarées
+
+Un Skill peut déclarer des dépendances de paquets dans le frontmatter, séparément des dépendances entre Skills :
+
+```yaml
+---
+name: exemple
+description: Exemple avec dépendances externes
+packages:
+  - npm:prettier@3.2.0
+  - pip:requests==2.31.0
+---
+```
+
+La page Skills permet de vérifier la disponibilité et l'installation des paquets, puis demande une confirmation avant toute installation. Seuls les gestionnaires npm et pip sont pris en charge dans cette phase. Les noms et spécifications sont validés côté Rust et transmis comme arguments séparés, jamais via un shell.
+
+- npm installe globalement avec `--ignore-scripts`, `--no-audit` et `--no-fund`.
+- pip utilise le lanceur Windows `py -3 -m pip`, n'accepte que les wheels binaires (`--only-binary=:all:`) et désactive les dépendances transitives (`--no-deps`).
+- Chaque Skill peut déclarer au maximum 20 paquets.
+- L'installation est limitée à cinq minutes par paquet.
+- Aucun script fourni par le Skill n'est exécuté. L'installation de paquets reste une opération qui modifie l'environnement global de l'utilisateur et doit être approuvée explicitement.
+
 ## Sécurité et limites
 
 - Les liens symboliques sont ignorés pendant l'indexation.

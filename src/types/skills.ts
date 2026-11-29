@@ -9,6 +9,7 @@ export type Skill = {
   category: string;
   dependencies: string[];
   missingDependencies: string[];
+  packageDependencies: PackageDependency[];
   permissions: string[];
   approvedPermissions: string[];
   enabled: boolean;
@@ -24,4 +25,14 @@ export type SkillUpdateStatus = {
   updateAvailable: boolean;
   repositoryUrl: string;
   lastCheckedAt: string | null;
+};
+
+export type PackageDependency = {
+  manager: "npm" | "pip";
+  package: string;
+};
+
+export type PackageDependencyStatus = PackageDependency & {
+  managerAvailable: boolean;
+  installed: boolean;
 };

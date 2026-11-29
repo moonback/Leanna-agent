@@ -1,4 +1,5 @@
-use std::{collections::HashMap, fs, io::{Cursor, Read, Write}, path::{Component, Path, PathBuf}};
+use std::{collections::HashMap, fs, io::{Cursor, Read, Write}, path::{Component, Path, PathBuf}, process::Stdio};
+use tokio::{process::Command, time::{timeout, Duration}};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use crate::core::error::{AppError, AppResult};
@@ -21,6 +22,7 @@ pub struct Skill {
     pub category: String,
     pub dependencies: Vec<String>,
     pub missing_dependencies: Vec<String>,
+    pub package_dependencies: Vec<PackageDependency>,
     pub permissions: Vec<String>,
     pub approved_permissions: Vec<String>,
     pub enabled: bool,
@@ -175,6 +177,122 @@ fn parse_dependencies(frontmatter: &str) -> Vec<String> {
     values
 }
 
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageDependency {
+    pub manager: String,
+    pub package: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageDependencyStatus {
+    pub manager: String,
+    pub package: String,
+    pub manager_available: bool,
+    pub installed: bool,
+}
+
+fn parse_package_dependencies(frontmatter: &str) -> AppResult<Vec<PackageDependency>> {
+    let raw = parse_manifest_list(frontmatter, "packages");
+    if raw.len() > 20 {
+        return Err(AppError::Validation("Un Skill ne peut déclarer plus de 20 dépendances système.".into()));
+    }
+    raw.into_iter().map(|entry| {
+        let (manager, package) = entry.split_once(':')
+            .ok_or_else(|| AppError::Validation(format!("Dépendance invalide « {entry} ». Utilisez npm:paquet ou pip:paquet.")))?;
+        let manager = manager.trim().to_ascii_lowercase();
+        let package = package.trim().to_string();
+        let valid = match manager.as_str() {
+            "npm" => valid_npm_package(&package),
+            "pip" => valid_pip_package(&package),
+            _ => false,
+        };
+        if !valid {
+            return Err(AppError::Validation(format!("Dépendance non autorisée « {entry} ». Seuls npm et pip avec des noms de paquets simples sont pris en charge.")));
+        }
+        Ok(PackageDependency { manager, package })
+    }).collect()
+}
+
+fn valid_pip_package(value: &str) -> bool {
+    let (name, version) = value.split_once("==").map_or((value, None), |(name, version)| (name, Some(version)));
+    let valid_name = !name.is_empty() && name.len() <= 80
+        && name.as_bytes()[0].is_ascii_alphanumeric()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    let valid_version = version.map_or(true, |v| !v.is_empty() && v.len() <= 40
+        && v.as_bytes()[0].is_ascii_alphanumeric()
+        && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '!' | '_' | '-')));
+    valid_name && valid_version
+}
+
+fn valid_npm_package(value: &str) -> bool {
+    if value.is_empty() || value.len() > 214 || value.contains("..") || value.contains('/') { return false; }
+    let (name, version) = value.split_once('@').map_or((value, None), |(name, version)| (name, Some(version)));
+    let valid_name = !name.is_empty() && name.len() <= 100
+        && name.as_bytes()[0].is_ascii_alphanumeric()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    let valid_version = version.map_or(true, |v| !v.is_empty() && v.len() <= 100
+        && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-' | '~' | '=')));
+    valid_name && valid_version
+}
+
+fn package_process(manager: &str, args: &[String]) -> Option<Command> {
+    match manager {
+        "npm" => {
+            #[cfg(windows)]
+            {
+                // npm is distributed as npm.cmd on Windows. The package spec is validated
+                // before reaching this helper and excludes cmd.exe metacharacters.
+                let command = format!("npm {}", args.join(" "));
+                let mut process = Command::new("cmd.exe");
+                process.args(["/D", "/S", "/C", &command]);
+                Some(process)
+            }
+            #[cfg(not(windows))]
+            {
+                let mut process = Command::new("npm");
+                process.args(args);
+                Some(process)
+            }
+        }
+        "pip" => {
+            let mut process = Command::new("py");
+            process.args(["-3", "-m", "pip"]).args(args);
+            Some(process)
+        }
+        _ => None,
+    }
+}
+
+async fn package_manager_available(manager: &str) -> bool {
+    let args = if manager == "npm" { vec!["--version".to_string()] }
+        else if manager == "pip" { vec!["--version".to_string()] }
+        else { return false; };
+    let Some(mut process) = package_process(manager, &args) else { return false; };
+    process.stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true)
+        .status().await.is_ok_and(|status| status.success())
+}
+
+async fn package_installed(dependency: &PackageDependency) -> bool {
+    let args = if dependency.manager == "npm" {
+        vec!["list".into(), "--global".into(), "--depth=0".into(), "--json".into()]
+    } else if dependency.manager == "pip" {
+        let package_name = dependency.package.split("==").next().unwrap_or(&dependency.package);
+        vec!["show".into(), package_name.to_string()]
+    } else { return false; };
+    let Some(mut process) = package_process(&dependency.manager, &args) else { return false; };
+    let output = process.stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).output().await;
+    let Ok(output) = output else { return false; };
+    if !output.status.success() { return false; }
+    if dependency.manager == "pip" { return true; }
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(&output.stdout) else { return false; };
+    let package_name = dependency.package.split('@').next().unwrap_or(&dependency.package).to_ascii_lowercase();
+    json.get("dependencies").and_then(|v| v.as_object())
+        .is_some_and(|deps| deps.keys().any(|key| key.to_ascii_lowercase() == package_name))
+}
+
 fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approvals: &HashMap<String, Vec<String>>) -> AppResult<Option<Skill>> {
     let name = dir.file_name().and_then(|v| v.to_str()).unwrap_or_default();
     if !valid_name(name) { return Ok(None); }
@@ -197,6 +315,7 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
     let version = frontmatter_value(frontmatter, "version").unwrap_or("1.0.0").to_string();
     let category = frontmatter_value(frontmatter, "category").unwrap_or("general").to_string();
     let dependencies = parse_dependencies(frontmatter);
+    let package_dependencies = parse_package_dependencies(frontmatter)?;
     let permissions = parse_manifest_list(frontmatter, "permissions");
     if permissions.iter().any(|p| !ALLOWED_SKILL_PERMISSIONS.contains(&p.as_str())) {
         return Err(AppError::Validation(format!("Permission non reconnue dans le Skill {name}.")));
@@ -209,7 +328,7 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
     collect_resources(&canonical_dir, &canonical_dir, &mut resources, 0)?;
     resources.sort();
     let enabled = state.get(declared_name).copied().unwrap_or(true);
-    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false, version, category, dependencies, missing_dependencies: Vec::new(), permissions, approved_permissions, enabled }))
+    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false, version, category, dependencies, missing_dependencies: Vec::new(), package_dependencies, permissions, approved_permissions, enabled }))
 }
 
 fn collect_resources(root: &Path, current: &Path, out: &mut Vec<String>, depth: usize) -> AppResult<()> {
@@ -252,6 +371,57 @@ fn discover(app: &AppHandle) -> AppResult<Vec<Skill>> {
     }
     found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok(found)
+}
+
+
+#[tauri::command]
+pub async fn skills_check_package_dependencies(name: String, app: AppHandle) -> AppResult<Vec<PackageDependencyStatus>> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let skill = skills_get(name, app)?;
+    let mut statuses = Vec::new();
+    for dependency in skill.package_dependencies {
+        let manager_available = package_manager_available(&dependency.manager).await;
+        let installed = if manager_available { package_installed(&dependency).await } else { false };
+        statuses.push(PackageDependencyStatus { manager: dependency.manager, package: dependency.package, manager_available, installed });
+    }
+    Ok(statuses)
+}
+
+#[tauri::command]
+pub async fn skills_install_package_dependencies(name: String, app: AppHandle) -> AppResult<Vec<PackageDependencyStatus>> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let skill = skills_get(name, app)?;
+    if skill.package_dependencies.is_empty() {
+        return Err(AppError::Validation("Ce Skill ne déclare aucune dépendance système.".into()));
+    }
+    let mut results = Vec::new();
+    for dependency in skill.package_dependencies {
+        if !package_manager_available(&dependency.manager).await {
+            return Err(AppError::Validation(format!("Le gestionnaire {} est introuvable. Installez-le puis réessayez.", dependency.manager)));
+        }
+        if package_installed(&dependency).await {
+            results.push(PackageDependencyStatus { manager: dependency.manager, package: dependency.package, manager_available: true, installed: true });
+            continue;
+        }
+        let args = match dependency.manager.as_str() {
+            "npm" => vec!["install".into(), "--global".into(), "--ignore-scripts".into(), "--no-audit".into(), "--no-fund".into(), dependency.package.clone()],
+            "pip" => vec!["install".into(), "--only-binary=:all:".into(), "--no-deps".into(), dependency.package.clone()],
+            _ => return Err(AppError::Validation("Gestionnaire de paquets non autorisé.".into())),
+        };
+        let mut process = package_process(&dependency.manager, &args)
+            .ok_or_else(|| AppError::Validation("Gestionnaire de paquets non autorisé.".into()))?;
+        let result = timeout(Duration::from_secs(300), process.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+            .kill_on_drop(true).output()).await
+            .map_err(|_| AppError::Validation(format!("Installation de {} interrompue après 5 minutes.", dependency.package)))?
+            .map_err(|e| AppError::Validation(format!("Lancement du gestionnaire {} impossible: {e}", dependency.manager)))?;
+        if !result.status.success() {
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            let detail: String = stderr.chars().take(1200).collect();
+            return Err(AppError::Validation(format!("Échec d'installation de {} : {}", dependency.package, detail)));
+        }
+        results.push(PackageDependencyStatus { manager: dependency.manager, package: dependency.package, manager_available: true, installed: true });
+    }
+    Ok(results)
 }
 
 #[tauri::command]
@@ -959,6 +1129,21 @@ mod tests {
         assert_eq!(parse_dependencies(block), vec!["alpha", "beta"]);
         let inline = "name: demo\ndependencies: [alpha, \"beta\"]\n";
         assert_eq!(parse_dependencies(inline), vec!["alpha", "beta"]);
+    }
+
+
+    #[test]
+    fn parses_package_dependencies_and_rejects_unsafe_specs() {
+        let manifest = "name: demo\npackages:\n  - npm:prettier@3.2.0\n  - pip:requests==2.31.0\n";
+        let parsed = parse_package_dependencies(manifest).unwrap();
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].manager, "npm");
+        assert_eq!(parsed[0].package, "prettier@3.2.0");
+        assert_eq!(parsed[1].manager, "pip");
+        assert_eq!(parsed[1].package, "requests==2.31.0");
+        assert!(parse_package_dependencies("packages:\n  - shell:curl\n").is_err());
+        assert!(parse_package_dependencies("packages:\n  - npm:--registry=evil\n").is_err());
+        assert!(parse_package_dependencies("packages:\n  - npm:@scope/pkg\n").is_err());
     }
 
     #[test]
