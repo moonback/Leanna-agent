@@ -248,6 +248,18 @@ mod explorer_tests {
   assert!(explorer_preview(outside.path().join("secret.txt").to_str().unwrap(),&roots).is_err());
  }
  #[test]
+ fn file_deleter_removes_only_an_existing_file_in_an_allowed_root(){
+  let dir=tempfile::tempdir().unwrap();
+  let target=dir.path().join("remove.txt");
+  std::fs::write(&target,"data").unwrap();
+  let roots=vec![dir.path().to_string_lossy().to_string()];
+  let ctx=ToolContext{allowed_dirs:roots,allowed_domains:vec![],allowed_methods:vec![]};
+  let result=file_deleter(&json!({"path":target.to_string_lossy()}),&ctx).unwrap();
+  assert_eq!(result["deleted"],true);
+  assert!(!target.exists());
+  assert!(file_deleter(&json!({"path":dir.path().to_string_lossy()}),&ctx).is_err());
+ }
+ #[test]
  fn explorer_preview_rejects_unsupported_and_oversized_files(){
   let dir=tempfile::tempdir().unwrap();
   let roots=vec![dir.path().to_string_lossy().to_string()];
