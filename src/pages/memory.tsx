@@ -1,4 +1,5 @@
 import {useMemo,useState} from "react";
+import {useTranslation} from "@/lib/i18n";
 import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
 import {Pencil,Plus,Search,Trash2} from "lucide-react";
 import {toast} from "sonner";
@@ -18,6 +19,7 @@ const kinds: {value:MemoryKind;label:string}[]=[
 const blank=():MemoryInput=>({kind:"persistent",key:"",content:"",runId:null});
 
 export function MemoryPage(){
+ const {t}=useTranslation();
  const qc=useQueryClient();
  const agentList=useQuery({queryKey:["agents"],queryFn:agents.list});
  const [agentId,setAgentId]=useState("");
@@ -39,7 +41,7 @@ export function MemoryPage(){
  const counts=useMemo(()=>({total:memories.data?.length??0,persistent:memories.data?.filter(x=>x.kind==="persistent").length??0}),[memories.data]);
  const save=()=>{if(!draft)return;const value={...draft,key:draft.key?.trim()||null,runId:draft.runId?.trim()||null};if(editing)update.mutate({id:editing.id,input:value});else create.mutate(value);};
  return <div className="space-y-5">
-  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">Mémoire locale</h2><p className="text-sm text-muted-foreground">Chaque mémoire est isolée par agent. Recherche textuelle locale, sans index vectoriel.</p></div><Button onClick={()=>{setEditing(null);setDraft(blank());}} disabled={!activeAgent}><Plus/> Ajouter une mémoire</Button></div>
+  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{t("Mémoire locale")}</h2><p className="text-sm text-muted-foreground">{t("Chaque mémoire est isolée par agent. Recherche textuelle locale, sans index vectoriel.")}</p></div><Button onClick={()=>{setEditing(null);setDraft(blank());}} disabled={!activeAgent}><Plus/> {t("Ajouter une mémoire")}</Button></div>
   {agentList.isError&&<p className="text-sm text-destructive">Impossible de charger les agents : {String(agentList.error)}</p>}
   <Card className="flex flex-wrap items-end gap-3 p-4">
    <div className="min-w-52 flex-1 space-y-1"><Label>Agent</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={activeAgent} onChange={e=>{setAgentId(e.target.value);setDraft(null);setEditing(null);}}>{(agentList.data??[]).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
@@ -54,7 +56,7 @@ export function MemoryPage(){
   </Card>}
   {memories.isError&&<p className="text-sm text-destructive">Impossible de charger la mémoire : {String(memories.error)}</p>}
   <div className="space-y-3">{(memories.data??[]).map(entry=><Card key={entry.id} className="gap-3 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Badge variant="secondary">{kinds.find(k=>k.value===entry.kind)?.label??entry.kind}</Badge>{entry.key&&<span className="font-mono text-xs text-muted-foreground">{entry.key}</span>}</div><div className="flex gap-1"><Button size="icon-sm" variant="ghost" aria-label="Modifier" onClick={()=>startEdit(entry)}><Pencil/></Button><Button size="icon-sm" variant="ghost" aria-label="Supprimer" onClick={()=>{if(confirm("Supprimer définitivement cette mémoire ?"))remove.mutate(entry.id);}}><Trash2/></Button></div></div><p className="whitespace-pre-wrap break-words text-sm">{entry.content}</p><p className="text-[11px] text-muted-foreground">Modifiée le {new Date(entry.updatedAt).toLocaleString()}</p></Card>)}</div>
-  {activeAgent&&memories.data?.length===0&&<Card className="p-8 text-center text-sm text-muted-foreground">Aucune mémoire pour cet agent.</Card>}
+  {activeAgent&&memories.data?.length===0&&<Card className="p-8 text-center text-sm text-muted-foreground">{t("Aucune mémoire pour cet agent.")}</Card>}
   {!activeAgent&&<Card className="p-8 text-center text-sm text-muted-foreground">Créez un agent pour commencer à stocker des mémoires.</Card>}
  </div>;
 }

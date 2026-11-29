@@ -35,6 +35,9 @@ describe("Leanna shell", () => {
       if (cmd === "get_dashboard_summary") return { activeAgents: 1, completedRuns: 2, failedRuns: 0, runningRuns: 0, totalExecutionMs: 1200, recentRuns: [] };
       if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
       if (cmd === "get_usage_summary") return { requests: 2, promptTokens: 1000, completionTokens: 500, costUsd: 0.25 };
+      if (cmd === "settings_get") return {};
+      if (cmd === "security_pending_approvals") return [];
+      if (cmd === "database_backup_list") return [];
       throw new Error(`unexpected command ${cmd}`);
     });
   });
@@ -61,15 +64,30 @@ describe("Leanna shell", () => {
     expect(screen.getByText("$0.25")).toBeInTheDocument();
   });
 
-  it("renders the implemented agents page", () => {
+  it("renders the implemented agents page", async () => {
     renderAt("/agents");
-    expect(screen.getByRole("heading", { name: "Agents", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Agents", level: 2 })).toBeInTheDocument();
   });
 
   it("shows storage information in settings", async () => {
     renderAt("/settings");
     expect(await screen.findByText("C:\\data\\leanna.db")).toBeInTheDocument();
     expect(screen.getByText("4.0 Ko")).toBeInTheDocument();
+  });
+
+  it("translates the settings page when English is selected", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "settings_get") return { "general.language": "en" };
+      if (cmd === "get_system_status") return STATUS;
+      if (cmd === "openrouter_get_status") return { configured: false, defaultModel: null };
+      if (cmd === "database_backup_list") return [];
+      if (cmd === "security_pending_approvals") return [];
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    renderAt("/settings");
+    expect(await screen.findByRole("heading", { name: "Settings", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByText("Appearance and language")).toBeInTheDocument();
+    expect(screen.getByText("Global network policy")).toBeInTheDocument();
   });
 
   it("surfaces backend errors instead of fake data", async () => {
