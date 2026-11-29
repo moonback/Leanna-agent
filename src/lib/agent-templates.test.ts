@@ -37,7 +37,6 @@ describe("specialized agent templates",()=>{
       budgetUsd:template.budgetUsd,
     });
   });
-});
 
   it("clones the editable instructions and runtime settings without runtime identity",()=>{
     const source={
@@ -55,3 +54,4 @@ describe("specialized agent templates",()=>{
     const source={id:"a",name:"x".repeat(120),description:"",systemPrompt:"",modelId:"m",temperature:0.5,maxTokens:10,timeoutSecs:10,maxIterations:1,budgetUsd:0,status:"idle"};
     expect(createAgentCloneInput(source).name.length).toBeLessThanOrEqual(120);
   });
+});
