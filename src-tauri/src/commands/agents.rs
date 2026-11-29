@@ -264,7 +264,7 @@ mod cancellation_finalization_tests {
  use tokio_util::sync::CancellationToken;
  use wiremock::{matchers::{method, path}, Mock, MockServer, ResponseTemplate};
 
- async fn mock_provider(body: &'static str, delay: Duration) -> OpenRouterClient {
+ async fn mock_provider(body: &'static str, delay: Duration) -> (MockServer, OpenRouterClient) {
   let server = MockServer::start().await;
   Mock::given(method("POST"))
    .and(path("/chat/completions"))
@@ -273,7 +273,8 @@ mod cancellation_finalization_tests {
     .set_body_string(body)
     .set_delay(delay))
    .mount(&server).await;
-  OpenRouterClient::new(server.uri()).unwrap()
+  let client = OpenRouterClient::new(server.uri()).unwrap();
+  (server, client)
  }
 
  fn request(messages: &[ChatMessage]) -> ChatRequest<'_> {
@@ -282,7 +283,7 @@ mod cancellation_finalization_tests {
 
  #[tokio::test]
  async fn agent_provider_step_forwards_streamed_deltas() {
-  let client = mock_provider(concat!(
+  let (_server, client) = mock_provider(concat!(
    r#"data: {"choices":[{"delta":{"content":"step "}}]}"#, "\n\n",
    r#"data: {"choices":[{"delta":{"content":"output"},"finish_reason":"stop"}]}"#, "\n\n",
    "data: [DONE]\n\n"
@@ -297,7 +298,7 @@ mod cancellation_finalization_tests {
 
  #[tokio::test]
  async fn agent_provider_step_can_be_cancelled_before_first_provider_event() {
-  let client = mock_provider("data: [DONE]\\n\\n", Duration::from_secs(10)).await;
+  let (_server, client) = mock_provider("data: [DONE]\\n\\n", Duration::from_secs(10)).await;
   let token = CancellationToken::new();
   let cancel = token.clone();
   let task = tokio::spawn(async move {
