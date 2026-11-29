@@ -69,7 +69,7 @@ fn safe_target(raw:&str,roots:&[String],for_write:bool)->AppResult<PathBuf>{
             if candidate.exists(){ensure_no_reparse(&candidate)?;if !candidate.is_file(){return Err(AppError::Validation("La destination doit être un fichier.".into()))}}
             return Ok(candidate)
         }
-        reject_reparse(&check)?;
+        ensure_no_reparse(&check)?;
         return Ok(check)
     }
     Err(AppError::Validation("Chemin en dehors des dossiers autorisés.".into()))
