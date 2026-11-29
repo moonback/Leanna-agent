@@ -12,16 +12,17 @@ import { agents as agentsApi } from "@/services/agents";
 import { openrouter } from "@/services/openrouter";
 import type { ChatMessage } from "@/types/openrouter";
 import type { RunEvent } from "@/types/agents";
+import { appendChatDelta, classifyChatError, settleChatMessage, type ChatMessageStatus, type ChatRequestError } from "@/services/chat-lifecycle";
 
-type ChatEntry = { id: string; role: "user" | "assistant"; content: string; createdAt: string; agentName?: string };
+type ChatEntry = { id: string; role: "user" | "assistant"; content: string; createdAt: string; agentName?: string; status: ChatMessageStatus; requestId?: string; runId?: string; error?: ChatRequestError; finishReason?: string | null };
 const STORAGE_KEY = "leanna.home-chat.v1";
 
 function readHistory(): ChatEntry[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(value) ? value.filter((item): item is ChatEntry =>
+    return Array.isArray(value) ? value.filter((item) =>
       !!item && typeof item.id === "string" && (item.role === "user" || item.role === "assistant") && typeof item.content === "string",
-    ) : [];
+    ).map((item) => ({ ...item, status: item.status ?? "completed" })) as ChatEntry[] : [];
   } catch {
     return [];
   }
@@ -37,6 +38,9 @@ export function ChatWorkspace() {
   const [activeRequest, setActiveRequest] = useState<string | null>(null);
   const [runStatus, setRunStatus] = useState("");
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const activeRequestRef = useRef<string | null>(null);
+  const pendingAgentStopRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const agents = agentQuery.data ?? [];
   const selectedAgent = useMemo(() => agents.find((agent) => agent.id === target), [agents, target]);
@@ -66,35 +70,60 @@ export function ChatWorkspace() {
     }
 
     setDraft("");
-    addEntry({ id: crypto.randomUUID(), role: "user", content: prompt, createdAt: new Date().toISOString() });
+    addEntry({ id: crypto.randomUUID(), role: "user", content: prompt, createdAt: new Date().toISOString(), status: "completed" });
     setBusy(true);
 
     if (selectedAgent) {
+      const requestId = crypto.randomUUID();
+      activeRequestRef.current = requestId;
+      pendingAgentStopRef.current = false;
+      setCancelling(false);
       setRunStatus("Démarrage de l'agent…");
       setActiveRunId(null);
       const responseId = crypto.randomUUID();
-      addEntry({ id: responseId, role: "assistant", content: "", createdAt: new Date().toISOString(), agentName: selectedAgent.name });
+      addEntry({ id: responseId, requestId, role: "assistant", content: "", status: "pending", createdAt: new Date().toISOString(), agentName: selectedAgent.name });
       try {
         await agentsApi.run(selectedAgent.id, prompt, (event: RunEvent) => {
-          if (event.type === "step") { setRunStatus(event.message); setActiveRunId(event.runId); }
+          if (activeRequestRef.current !== requestId) return;
+          if (event.type === "step") {
+            setRunStatus(event.message);
+            setActiveRunId(event.runId);
+            setHistory((current) => current.map((item) => item.id === responseId && item.requestId === requestId && item.status !== "completed" && item.status !== "cancelled" && item.status !== "failed" ? { ...item, runId: event.runId, status: "streaming" } : item));
+            if (pendingAgentStopRef.current) {
+              pendingAgentStopRef.current = false;
+              void agentsApi.stop(event.runId).catch((error) => {
+                setCancelling(false);
+                setRunStatus("Échec de la demande d'arrêt");
+                toast.error("Arrêt impossible", { description: String(error) });
+              });
+            }
+          }
           if (event.type === "delta") {
-            setHistory((current) => current.map((item) => item.id === responseId ? { ...item, content: item.content + event.text } : item));
+            setHistory((current) => current.map((item) => item.id === responseId ? appendChatDelta(item as ChatEntry, requestId, event.text) : item));
           }
           if (event.type === "finished") {
-            setRunStatus(event.status === "completed" ? "Mission terminée" : event.status === "cancelled" ? "Mission arrêtée" : "Mission en échec");
+            const status = event.status === "completed" ? "completed" : event.status === "cancelled" ? "cancelled" : "failed";
+            setRunStatus(status === "completed" ? "Mission terminée" : status === "cancelled" ? "Mission arrêtée" : "Mission en échec");
+            setHistory((current) => current.map((item) => item.id === responseId
+              ? settleChatMessage(item as ChatEntry, requestId, status, event.error ? { error: classifyChatError(new Error(event.error)) } : {})
+              : item));
             setActiveRunId(null);
-            if (event.error) {
-              setHistory((current) => current.map((item) => item.id === responseId && !item.content ? { ...item, content: event.error ?? "Une erreur est survenue." } : item));
-            }
+            setCancelling(false);
+            activeRequestRef.current = null;
             void agentQuery.refetch();
           }
         });
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const details = classifyChatError(error);
         setRunStatus("Erreur d'exécution");
-        setHistory((current) => current.map((item) => item.id === responseId ? { ...item, content: item.content || message } : item));
-        toast.error("Impossible de lancer l'agent", { description: message });
+        setHistory((current) => current.map((item) => item.id === responseId
+          ? settleChatMessage(item as ChatEntry, requestId, "failed", { error: details })
+          : item));
+        toast.error(details.message, { description: details.technicalMessage });
       } finally {
+        if (activeRequestRef.current === requestId) activeRequestRef.current = null;
+        pendingAgentStopRef.current = false;
+        setCancelling(false);
         setBusy(false);
         void agentQuery.refetch();
       }
@@ -102,9 +131,11 @@ export function ChatWorkspace() {
     }
 
     const requestId = crypto.randomUUID();
+    activeRequestRef.current = requestId;
     setActiveRequest(requestId);
+    setCancelling(false);
     const responseId = crypto.randomUUID();
-    addEntry({ id: responseId, role: "assistant", content: "", createdAt: new Date().toISOString() });
+    addEntry({ id: responseId, requestId, role: "assistant", content: "", status: "pending", createdAt: new Date().toISOString() });
     try {
       const messages: ChatMessage[] = history
         .filter((item) => item.content.trim())
@@ -115,35 +146,76 @@ export function ChatWorkspace() {
         requestId,
         model: ai.data!.defaultModel!,
         messages,
-        onDelta: (delta) => setHistory((current) => current.map((item) => item.id === responseId ? { ...item, content: item.content + delta } : item)),
+        onDelta: (delta) => {
+          if (activeRequestRef.current !== requestId) return;
+          setHistory((current) => current.map((item) => item.id === responseId ? appendChatDelta(item as ChatEntry, requestId, delta) : item));
+        },
       });
+      setHistory((current) => current.map((item) => {
+        if (item.id !== responseId) return item;
+        const withFinalContent = !item.content && result.content ? { ...item, content: result.content } : item;
+        return settleChatMessage(withFinalContent as ChatEntry, requestId, result.cancelled ? "cancelled" : "completed", { finishReason: result.finishReason });
+      }));
       if (result.cancelled) setRunStatus("Réponse interrompue");
+      else if (result.finishReason) setRunStatus(`Réponse terminée · ${result.finishReason}`);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setHistory((current) => current.map((item) => item.id === responseId ? { ...item, content: item.content || message } : item));
-      toast.error("Réponse OpenRouter impossible", { description: message });
+      const details = classifyChatError(error);
+      setHistory((current) => current.map((item) => item.id === responseId
+        ? settleChatMessage(item as ChatEntry, requestId, "failed", { error: details })
+        : item));
+      toast.error(details.message, { description: details.technicalMessage });
     } finally {
+      if (activeRequestRef.current === requestId) activeRequestRef.current = null;
       setActiveRequest(null);
+      setCancelling(false);
       setBusy(false);
     }
   };
 
   const stop = async () => {
-    if (activeRequest) {
-      try { await openrouter.cancelChat(activeRequest); } catch { /* The request may already have completed. */ }
-    }
+    if (!activeRequestRef.current || cancelling) return;
+    setCancelling(true);
+    setRunStatus("Annulation demandée…");
     if (activeRunId) {
-      try { await agentsApi.stop(activeRunId); } catch (error) { toast.error("Arrêt impossible", { description: String(error) }); }
-      void agentQuery.refetch();
+      try {
+        await agentsApi.stop(activeRunId);
+        setRunStatus("Arrêt en cours de confirmation…");
+        void agentQuery.refetch();
+      } catch (error) {
+        setCancelling(false);
+        setRunStatus("Échec de la demande d'arrêt");
+        toast.error("Arrêt impossible", { description: String(error) });
+      }
+      return;
     }
-    setBusy(false);
-    setActiveRequest(null);
-    setActiveRunId(null);
+    if (selectedAgent) {
+      // The runtime only publishes its runId with the first step event.
+      pendingAgentStopRef.current = true;
+      setRunStatus("Arrêt en attente de l'identifiant d'exécution…");
+      return;
+    }
+    try {
+      const accepted = await openrouter.cancelChat(activeRequestRef.current);
+      if (!accepted) {
+        setCancelling(false);
+        setRunStatus("Aucune annulation confirmée");
+        toast.error("L'annulation n'a pas été confirmée par le runtime.");
+      } else {
+        setRunStatus("Annulation en cours de confirmation…");
+      }
+    } catch (error) {
+      setCancelling(false);
+      setRunStatus("Échec de la demande d'annulation");
+      toast.error("Arrêt impossible", { description: String(error) });
+    }
   };
 
   const clearHistory = () => {
     setHistory([]);
     setActiveRunId(null);
+    activeRequestRef.current = null;
+    pendingAgentStopRef.current = false;
+    setCancelling(false);
     setRunStatus("");
     localStorage.removeItem(STORAGE_KEY);
   };
@@ -216,8 +288,9 @@ export function ChatWorkspace() {
                 )}
                 <div className={entry.role === "user" ? "max-w-[88%] rounded-3xl rounded-br-lg bg-muted px-4 py-3 text-foreground sm:px-5" : "min-w-0 max-w-[calc(100%-2.75rem)] flex-1 pt-1"}>
                   {entry.agentName && <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-primary"><Bot className="size-3.5" />{entry.agentName}</div>}
-                  <p className="whitespace-pre-wrap break-words text-[14px] leading-7 sm:text-[15px]">{entry.content || (busy ? " " : "Aucune réponse retournée.")}</p>
-                  {!entry.content && busy && entry.role === "assistant" && <span className="inline-block h-4 w-1.5 animate-pulse rounded-sm bg-primary/70" />}
+                  {entry.content ? <p className="whitespace-pre-wrap break-words text-[14px] leading-7 sm:text-[15px]">{entry.content}</p> : entry.role === "assistant" && entry.status === "pending" || entry.role === "assistant" && entry.status === "streaming" ? <p className="text-sm text-muted-foreground">{entry.status === "pending" ? "En attente de la réponse…" : "Génération en cours…"}</p> : entry.role === "assistant" && entry.status === "completed" ? <p className="text-sm text-muted-foreground">Le modèle a terminé sans retourner de contenu.</p> : null}
+                  {entry.role === "assistant" && (entry.status === "pending" || entry.status === "streaming") && <span className="inline-block h-4 w-1.5 animate-pulse rounded-sm bg-primary/70" />}
+                  {entry.role === "assistant" && entry.error && <div role="alert" className="mt-2 rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm"><p className="font-medium text-destructive">{entry.error.message}</p><details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">Détails techniques</summary><p className="mt-1 break-words">{entry.error.technicalMessage}</p></details></div>}
                   {entry.role === "assistant" && entry.content && <p className="mt-2 text-[10px] text-muted-foreground/70">{new Date(entry.createdAt).toLocaleTimeString()}</p>}
                 </div>
               </article>
@@ -251,7 +324,7 @@ export function ChatWorkspace() {
               {runningAgents.length > 0 && <span className="inline-flex items-center gap-1.5"><span className="size-1.5 animate-pulse rounded-full bg-success" />{runningAgents.length} agent{runningAgents.length > 1 ? "s" : ""} actif{runningAgents.length > 1 ? "s" : ""}</span>}
             </div>
             {busy ? (
-              <Button onClick={() => void stop()} variant="destructive" size="icon" className="size-9 rounded-xl" aria-label="Arrêter la génération"><Square className="size-4" /></Button>
+              <Button onClick={() => void stop()} variant="destructive" size="icon" className="size-9 rounded-xl" aria-label="Arrêter la génération" disabled={cancelling}><Square className="size-4" /></Button>
             ) : (
               <Button onClick={() => void send()} size="icon" className="size-9 rounded-xl" aria-label="Envoyer le message" disabled={!draft.trim()}><ArrowUp className="size-4" /></Button>
             )}
