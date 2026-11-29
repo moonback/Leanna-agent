@@ -10,7 +10,7 @@ import {Label} from "@/components/ui/label";
 import {Textarea} from "@/components/ui/textarea";
 import {useAgents} from "@/hooks/use-agents";
 import {useTools} from "@/hooks/use-tools";
-import type {AgentToolPermissions} from "@/services/tools";
+import {tools as toolsService,type AgentToolPermissions} from "@/services/tools";
 
 const METHODS=["GET","POST","PUT","PATCH","DELETE"];
 const empty:AgentToolPermissions={fsRead:false,fsWrite:false,fsDelete:false,networkEnabled:false,allowedDirs:[],allowedDomains:[],allowedMethods:["GET"],maxActions:50,maxIterations:10,timeoutSecs:300,budgetUsd:1,approvalMode:"manual"};
@@ -55,7 +55,7 @@ export function ToolsPage(){
     </div>
     <div className="grid gap-4 md:grid-cols-2">
      <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2"><Label>Dossiers autorisés pour cet agent</Label><Button type="button" size="sm" variant="outline" disabled={folderPicking} onClick={async()=>{setFolderPicking(true);try{const selected=await tools.selectFolder();if(selected){patch({allowedDirs:draft.allowedDirs.includes(selected)?draft.allowedDirs:[...draft.allowedDirs,selected]});toast.success("Dossier ajouté à la liste (enregistrez les permissions pour appliquer).");}}catch(error){toast.error("Sélection du dossier impossible",{description:String(error)});}finally{setFolderPicking(false);}}}><FolderPlus/> {folderPicking?"Ouverture…":"Ajouter un dossier"}</Button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><Label>Dossiers autorisés pour cet agent</Label><Button type="button" size="sm" variant="outline" disabled={folderPicking} onClick={async()=>{setFolderPicking(true);try{const selected=await toolsService.selectFolder();if(selected){patch({allowedDirs:draft.allowedDirs.includes(selected)?draft.allowedDirs:[...draft.allowedDirs,selected]});toast.success("Dossier ajouté à la liste (enregistrez les permissions pour appliquer).");}}catch(error){toast.error("Sélection du dossier impossible",{description:String(error)});}finally{setFolderPicking(false);}}}><FolderPlus/> {folderPicking?"Ouverture…":"Ajouter un dossier"}</Button></div>
       {draft.allowedDirs.length===0?<p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">Aucun dossier autorisé. L'agent ne peut pas lire ni écrire de fichiers.</p>:<ul className="space-y-2">{draft.allowedDirs.map(dir=><li key={dir} className="flex min-w-0 items-center gap-2 rounded-md border p-2"><code className="min-w-0 flex-1 break-all text-xs">{dir}</code><Button type="button" size="icon" variant="ghost" aria-label="Retirer ce dossier" onClick={()=>patch({allowedDirs:draft.allowedDirs.filter(item=>item!==dir)})}><Trash2 className="size-4"/></Button></li>)}</ul>}
       <p className="text-xs text-muted-foreground">Le sélecteur Windows ajoute uniquement des dossiers existants. Les liens symboliques et jonctions sont bloqués et les chemins sont revérifiés côté Rust à chaque opération.</p>
      </div>
