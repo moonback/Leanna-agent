@@ -187,12 +187,11 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
         return Err(AppError::Validation(format!("SKILL.md invalide ou trop volumineux ({name}).")));
     }
     let raw = fs::read_to_string(&file).map_err(|e| AppError::Validation(format!("Lecture SKILL.md ({name}): {e}")))?;
-    let (frontmatter, body) = if let Some(rest) = raw.strip_prefix("---
-") {
-        if let Some((head, body)) = rest.split_once("
----") { (head, body.trim().to_string()) }
-        else { ("", raw.clone()) }
-    } else { ("", raw.clone()) };
+    let normalized_raw = raw.replace("\r\n", "\n");
+    let (frontmatter, body) = if let Some(rest) = normalized_raw.strip_prefix("---\n") {
+        if let Some((head, body)) = rest.split_once("\n---") { (head, body.trim().to_string()) }
+        else { ("", normalized_raw.clone()) }
+    } else { ("", normalized_raw.clone()) };
     let declared_name = frontmatter_value(frontmatter, "name").unwrap_or(name);
     let description = frontmatter_value(frontmatter, "description").unwrap_or("Aucune description").to_string();
     let version = frontmatter_value(frontmatter, "version").unwrap_or("1.0.0").to_string();
@@ -654,7 +653,8 @@ fn import_skill_zip(
         let manifest_path = staging.join("SKILL.md");
         let manifest = fs::read_to_string(&manifest_path)
             .map_err(|e| AppError::Validation(format!("Lecture de SKILL.md: {e}")))?;
-        let frontmatter = manifest.strip_prefix("---\n")
+        let normalized_manifest = manifest.replace("\r\n", "\n");
+        let frontmatter = normalized_manifest.strip_prefix("---\n")
             .and_then(|rest| rest.split_once("\n---").map(|(head, _)| head))
             .ok_or_else(|| AppError::Validation("SKILL.md doit contenir un frontmatter YAML délimité par ---.".into()))?;
         let declared_name = frontmatter_value(frontmatter, "name")
@@ -671,8 +671,10 @@ fn import_skill_zip(
         }
         fs::rename(&staging, &destination)
             .map_err(|e| AppError::Validation(format!("Installation atomique du Skill: {e}")))?;
-        let mut installed = read_skill_dir(root, &destination, state, approvals)?
-            .ok_or_else(|| AppError::Validation("Le Skill installé est invalide.".into()))?;
+        let mut installed = staged;
+        installed.path = fs::canonicalize(&destination)
+            .map_err(|e| AppError::Validation(format!("Résolution du Skill installé: {e}")))?
+            .to_string_lossy().to_string();
         installed.managed = true;
         Ok(installed)
     })();
