@@ -30,7 +30,7 @@ La page `/skills` prend en charge l'import depuis un dossier local et l'installa
 
 L'import GitHub utilise l'API GitHub et les fichiers bruts HTTPS. Il refuse les liens symboliques et fichiers spéciaux, limite l'arborescence à 10 000 entrées, l'installation à 100 fichiers et 5 Mo, et valide les chemins avant écriture. Les branches dont le nom contient un slash ne sont pas encore prises en charge dans les URL de dossier.
 
-L'état activé/désactivé est conservé dans `skills-state.json`. Les approbations sont conservées dans `skills-permissions.json`. Les Skills désactivés, dont les dépendances sont indisponibles ou dont toutes les permissions déclarées ne sont pas approuvées, ne sont pas injectés dans les missions.
+L'état activé/désactivé est conservé dans `skills-state.json`. Les approbations sont conservées dans `skills-permissions.json`. L'historique des 500 dernières injections réussies est conservé dans `skills-history.json` ; l'interface affiche les 100 événements les plus récents. Les Skills désactivés, dont les dépendances sont indisponibles ou dont toutes les permissions déclarées ne sont pas approuvées, ne sont pas injectés dans les missions.
 
 ## Permissions : portée actuelle
 
@@ -38,4 +38,4 @@ Les permissions sont des déclarations et des approbations explicites qui condit
 
 ## Limites restantes
 
-L'import ZIP, les mises à jour distantes automatiques, la résolution/installation automatique des dépendances, l'historique détaillé d'utilisation, les évaluations, les adaptateurs GPT/Claude et la Marketplace restent à implémenter. Aucun script provenant d'un Skill n'est exécuté automatiquement.
+L'import ZIP, les mises à jour distantes automatiques, la résolution/installation automatique des dépendances, les évaluations, les adaptateurs GPT/Claude et la Marketplace restent à implémenter. Aucun script provenant d'un Skill n'est exécuté automatiquement.
