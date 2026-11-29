@@ -5,4 +5,8 @@ export type Skill = {
   skillMd: string;
   resources: string[];
   managed: boolean;
+  version: string;
+  category: string;
+  dependencies: string[];
+  enabled: boolean;
 };
