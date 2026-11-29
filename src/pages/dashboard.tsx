@@ -2,6 +2,7 @@ import { Activity, Bot, CheckCircle2, Coins, Hash, Timer, XCircle, type LucideIc
 import { Link } from "react-router";
 
 import { EmptyState } from "@/components/empty-state";
+import { ChatWorkspace } from "@/components/chat-workspace";
 import { ErrorState } from "@/components/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -85,6 +86,8 @@ export function DashboardPage() {
       {status.isError && <ErrorState error={status.error} onRetry={() => void status.refetch()} />}
       {usage.isError && <ErrorState title="Consommation indisponible" error={usage.error} onRetry={() => void usage.refetch()} />}
       {dashboard.isError && <ErrorState title="Activité des agents indisponible" error={dashboard.error} onRetry={() => void dashboard.refetch()} />}
+
+      <ChatWorkspace />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((stat) => <StatCard key={stat.label} stat={stat} loading={loading} />)}
