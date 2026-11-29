@@ -172,7 +172,7 @@ pub async fn tools_explorer_preview(agent_id:String,path:String,db:State<'_,Data
  let row:Option<(i64,String)>=sqlx::query_as("SELECT fs_read,allowed_dirs FROM agent_permissions WHERE agent_id=?").bind(agent_id).fetch_optional(&db.pool).await?;
  let Some((read,dirs))=row else{return Err(AppError::NotFound("Permissions de l'agent introuvables.".into()))};
  if read==0{return Err(AppError::Validation("Permission de lecture de fichiers refusée.".into()))}
- crate::tools::executor::explorer_preview(&path,&serde_json::from_str(&dirs).unwrap_or_default())
+ crate::tools::executor::explorer_preview(&path,&serde_json::from_str::<Vec<String>>(&dirs).unwrap_or_default())
 }
 
 /// Opens the native Windows folder picker. The PowerShell script is a fixed
