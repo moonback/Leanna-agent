@@ -1,4 +1,5 @@
-import {useState} from "react";
+import {useEffect,useState} from "react";
+import {useLocation} from "react-router";
 import {useTranslation} from "@/lib/i18n";
 import {Copy,Play,Pause,Square,Plus,Trash2,Edit3,History,Sparkles} from "lucide-react";
 import {toast} from "sonner";
@@ -18,6 +19,8 @@ import type {TeamMemberInput} from "@/types/teams";
 const blank=(modelId:string):AgentInput=>({name:"Nouvel agent",description:"",systemPrompt:"Tu es un agent utile, précis et prudent. Décompose la mission en étapes et indique clairement quand elle est terminée.",modelId,temperature:0.7,maxTokens:4096,timeoutSecs:300,maxIterations:5,budgetUsd:1});
 export function AgentsPage(){
  const {t}=useTranslation();
+ const location=useLocation();
+ const searchResult=(location.state as {globalSearchResult?:{id:string;agentId:string|null;category:string;runId?:string|null}}|null)?.globalSearchResult;
  const list=useAgents(),models=useModels(),mutations=useAgentMutations();
  const teamList=useTeams(),teamMutations=useTeamMutations();
  const [editing,setEditing]=useState<Agent|null>(null),[draft,setDraft]=useState<AgentInput|null>(null),[showTemplates,setShowTemplates]=useState(false);
@@ -25,6 +28,7 @@ export function AgentsPage(){
  const [mission,setMission]=useState(""),[selected,setSelected]=useState<string|null>(null),[runId,setRunId]=useState<string|null>(null);
  const [live,setLive]=useState(""),[step,setStep]=useState("En attente"),[usage,setUsage]=useState({promptTokens:0,completionTokens:0,costUsd:0});
  const history=useAgentHistory(selected);
+ useEffect(()=>{if(!searchResult?.agentId)return;setSelected(searchResult.agentId);if(searchResult.category==="mission"||searchResult.category==="conversation")setRunId(searchResult.runId??searchResult.id);},[searchResult?.id,searchResult?.agentId,searchResult?.category,searchResult?.runId]);
  const begin=(agent?:Agent)=>{setShowTemplates(false);setEditing(agent??null);setDraft(agent?{name:agent.name,description:agent.description,systemPrompt:agent.systemPrompt,modelId:agent.modelId,temperature:agent.temperature,maxTokens:agent.maxTokens,timeoutSecs:agent.timeoutSecs,maxIterations:agent.maxIterations,budgetUsd:agent.budgetUsd}:blank(models.data?.find(m=>m.isDefault)?.id??models.data?.[0]?.id??""));};
  const beginClone=(agent:Agent)=>{setShowTemplates(false);setEditing(null);setDraft(createAgentCloneInput(agent));};
  const toggleTeamMember=(agentId:string,checked:boolean)=>setTeamMembers(current=>checked?[...current,{agentId,role:"Contributeur"}]:current.filter(member=>member.agentId!==agentId));
@@ -59,6 +63,6 @@ export function AgentsPage(){
    {selected===a.id&&<div className="space-y-2 rounded-md border bg-muted/30 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-medium">{step}</span><span className="text-xs text-muted-foreground">{usage.promptTokens+usage.completionTokens} tokens · ${usage.costUsd.toFixed(5)}</span></div>{runId&&<div className="flex gap-2">{step==="En pause"?<Button size="sm" variant="outline" onClick={()=>api.resume(runId).then(()=>setStep("Reprise"))}><Play/> Reprendre</Button>:<Button size="sm" variant="outline" onClick={()=>api.pause(runId).then(()=>setStep("En pause"))}><Pause/> Pause</Button>}<Button size="sm" variant="destructive" onClick={()=>api.stop(runId).then(()=>setStep("Arrêt demandé"))}><Square/> Arrêter</Button></div>}<pre className="max-h-56 overflow-auto whitespace-pre-wrap text-xs">{live||"En attente de la réponse du modèle…"}</pre></div>}
   </Card>)}</div>
   {list.data?.length===0&&<Card className="p-8 text-center text-sm text-muted-foreground">Aucun agent. Créez votre premier agent pour démarrer.</Card>}
-  {selected&&<Card className="space-y-3 p-4"><h3 className="font-semibold">{t("Historique des exécutions")}</h3>{(history.data??[]).length===0?<p className="text-sm text-muted-foreground">Aucune exécution enregistrée.</p>:history.data?.map(r=><div key={r.id} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><div><Badge variant="outline">{r.status}</Badge> <span>{r.mission}</span><p className="text-xs text-muted-foreground">{r.startedAt} · {r.iterations} itérations · {r.promptTokens+r.completionTokens} tokens</p></div><span className="font-mono text-xs">${r.costUsd.toFixed(5)}</span></div>)}</Card>}
+  {selected&&<Card className="space-y-3 p-4"><h3 className="font-semibold">{t("Historique des exécutions")}</h3>{(history.data??[]).length===0?<p className="text-sm text-muted-foreground">Aucune exécution enregistrée.</p>:history.data?.map(r=><div key={r.id} id={runId===r.id?"global-search-selected":undefined} className={`flex flex-wrap justify-between gap-2 border-b py-2 text-sm ${runId===r.id?"rounded-md bg-primary/10 px-2 ring-1 ring-primary":""}`}><div><Badge variant="outline">{r.status}</Badge> <span>{r.mission}</span><p className="text-xs text-muted-foreground">{r.startedAt} · {r.iterations} itérations · {r.promptTokens+r.completionTokens} tokens</p></div><span className="font-mono text-xs">${r.costUsd.toFixed(5)}</span></div>)}</Card>}
  </div>;
 }
