@@ -4,7 +4,7 @@ Dernière mise à jour : 2026-11-29
 
 ## État d'avancement
 
-**La recherche globale (fonctionnalité 2) est intégrée dans master. La gestion des dossiers locaux par agent est livrée. Les fonctionnalités 21 et 22 sont implémentées sur la branche `feat/file-explorer-operation-permissions` et en cours de revue.**
+**La recherche globale (fonctionnalité 2) est intégrée dans master. La gestion des dossiers locaux par agent est livrée. Les fonctionnalités 21 et 22 sont implémentées sur la branche `feat/file-explorer-operation-permissions` (PR #13, brouillon).**
 
 | Phase | Domaine | État |
 |---|---|---|
