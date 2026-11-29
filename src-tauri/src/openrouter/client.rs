@@ -369,6 +369,18 @@ mod tests {
         assert!(!out.cancelled);
     }
 
+    #[test]
+    fn accumulates_streamed_tool_call_fragments() {
+        let mut out=ChatOutcome::default();
+        apply_event(r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"calculator","arguments":"{\\"expression\\":"}}]}}]}"#,&mut out,&mut |_|{}).unwrap();
+        apply_event(r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"1+2\\"}"}}]},"finish_reason":"tool_calls"}]}"#,&mut out,&mut |_|{}).unwrap();
+        assert_eq!(out.tool_calls.len(),1);
+        assert_eq!(out.tool_calls[0].id,"call_1");
+        assert_eq!(out.tool_calls[0].function.name,"calculator");
+        assert_eq!(out.tool_calls[0].function.arguments,r#"{"expression":"1+2"}"#);
+        assert_eq!(out.finish_reason.as_deref(),Some("tool_calls"));
+    }
+
     #[tokio::test]
     async fn mid_stream_error_is_raised() {
         let (s, c) = server().await;
