@@ -14,6 +14,11 @@ export function SkillsPage(){
  const [history,setHistory]=useState<SkillUsage[]>([]);
  const [source,setSource]=useState("");
  const [githubUrl,setGithubUrl]=useState("");
+ const [newName,setNewName]=useState("");
+ const [newDescription,setNewDescription]=useState("");
+ const [newVersion,setNewVersion]=useState("1.0.0");
+ const [newCategory,setNewCategory]=useState("general");
+ const [newInstructions,setNewInstructions]=useState("");
  const [query,setQuery]=useState("");
  const [category,setCategory]=useState("all");
  const [loading,setLoading]=useState(false);
@@ -25,6 +30,7 @@ export function SkillsPage(){
  const filtered=useMemo(()=>items.filter(s=>(category==="all"||s.category===category)&&(!query.trim()||[s.name,s.description,s.category].join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))),[items,category,query]);
  const pickFolder=async()=>{try{const path=await skillsService.selectFolder();if(path)setSource(path)}catch(e){toast.error("Sélection du dossier impossible",{description:String(e)})}};
  const importSkill=async()=>{if(!source.trim())return;setBusy(true);try{const skill=await skillsService.import(source.trim());toast.success(\`Skill « \${skill.name} » importé\`);setSource("");await refresh()}catch(e){toast.error("Import impossible",{description:String(e)})}finally{setBusy(false)}};
+ const createSkill=async()=>{if(!newName.trim()||!newDescription.trim()||!newInstructions.trim())return;setBusy(true);try{const skill=await skillsService.create(newName.trim(),newDescription.trim(),newVersion.trim(),newCategory.trim(),newInstructions);toast.success(`Skill « ${skill.name} » créé`);setNewName("");setNewDescription("");setNewVersion("1.0.0");setNewCategory("general");setNewInstructions("");await refresh()}catch(e){toast.error("Création impossible",{description:String(e)})}finally{setBusy(false)}};
  const importGithub=async()=>{if(!githubUrl.trim())return;setBusy(true);try{const skill=await skillsService.importGithub(githubUrl.trim());toast.success(`Skill « ${skill.name} » importé depuis GitHub`);setGithubUrl("");await refresh()}catch(e){toast.error("Import GitHub impossible",{description:String(e)})}finally{setBusy(false)}};
  const remove=async(name:string)=>{if(!window.confirm(\`Supprimer le Skill « \${name} » de la bibliothèque locale ?\`))return;try{await skillsService.remove(name);toast.success("Skill supprimé");await refresh()}catch(e){toast.error("Suppression impossible",{description:String(e)})}};
  const updatePermissions=async(skill:Skill)=>{setChanging(skill.name);try{const next=skill.permissions.every(p=>skill.approvedPermissions.includes(p))?[]:skill.permissions;await skillsService.setPermissions(skill.name,next);toast.success(next.length?"Permissions du Skill autorisées":"Permissions du Skill révoquées");await refresh()}catch(e){toast.error("Modification des permissions impossible",{description:String(e)})}finally{setChanging(null)}};
@@ -36,6 +42,12 @@ export function SkillsPage(){
    <p className="text-sm text-muted-foreground">Sélectionnez le dossier d'un Skill contenant un fichier <code>SKILL.md</code>. Le dossier sera copié dans la bibliothèque locale de Leanna.</p>
    <div className="space-y-1"><Label htmlFor="skill-source">Dossier sélectionné</Label><div className="flex gap-2"><Input id="skill-source" value={source} onChange={e=>setSource(e.target.value)} placeholder="Sélectionnez un dossier contenant SKILL.md"/><Button type="button" variant="outline" onClick={()=>void pickFolder()}><FolderOpen/> Parcourir</Button></div></div>
    <div className="flex justify-end"><Button onClick={()=>void importSkill()} disabled={busy||!source.trim()}>{busy?"Import en cours…":"Importer le Skill"}</Button></div>
+  </Card>
+  <Card className="space-y-3 p-4">
+   <div className="flex items-center gap-2"><BookOpen className="size-4"/><h3 className="font-semibold">Créer un Skill personnalisé</h3></div>
+   <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1"><Label htmlFor="skill-new-name">Nom technique</Label><Input id="skill-new-name" value={newName} onChange={e=>setNewName(e.target.value)} placeholder="mon-skill"/></div><div className="space-y-1"><Label htmlFor="skill-new-description">Description</Label><Input id="skill-new-description" value={newDescription} onChange={e=>setNewDescription(e.target.value)} placeholder="À quoi sert ce Skill ?"/></div><div className="space-y-1"><Label htmlFor="skill-new-version">Version</Label><Input id="skill-new-version" value={newVersion} onChange={e=>setNewVersion(e.target.value)}/></div><div className="space-y-1"><Label htmlFor="skill-new-category">Catégorie</Label><Input id="skill-new-category" value={newCategory} onChange={e=>setNewCategory(e.target.value)}/></div></div>
+   <div className="space-y-1"><Label htmlFor="skill-new-instructions">Instructions du Skill (Markdown)</Label><textarea id="skill-new-instructions" className="min-h-36 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={newInstructions} onChange={e=>setNewInstructions(e.target.value)} placeholder="Décris les instructions et les bonnes pratiques à suivre…"/></div>
+   <div className="flex justify-end"><Button onClick={()=>void createSkill()} disabled={busy||!newName.trim()||!newDescription.trim()||!newInstructions.trim()}>Créer le Skill</Button></div>
   </Card>
   <Card className="space-y-3 p-4">
    <div className="flex items-center gap-2"><Download className="size-4"/><h3 className="font-semibold">Installer depuis GitHub</h3></div>
