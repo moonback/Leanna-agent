@@ -17,6 +17,21 @@ pub struct AgentToolPermissions {
 }
 impl Default for AgentToolPermissions {fn default()->Self{Self{fs_read:false,fs_write:false,fs_create:false,fs_modify:false,fs_delete:false,execute_enabled:false,network_enabled:false,allowed_dirs:vec![],allowed_domains:vec![],allowed_methods:vec!["GET".into()],max_actions:50,max_iterations:10,timeout_secs:300,budget_usd:1.0,approval_mode:"manual".into()}}}
 
+fn ensure_tool_execution_enabled(enabled:bool)->AppResult<()>{
+ if !enabled{return Err(AppError::Validation("Permission d'exécution des outils refusée.".into()))}
+ Ok(())
+}
+fn authorize_file_write_operation(operation:&str,exists:bool,can_create:bool,can_modify:bool)->AppResult<()>{
+ match operation{
+  "create" if exists=>Err(AppError::Validation("La création exige une destination inexistante.".into())),
+  "create" if !can_create=>Err(AppError::Validation("Permission de création de fichiers refusée.".into())),
+  "modify" if !exists=>Err(AppError::Validation("La modification exige un fichier existant.".into())),
+  "modify" if !can_modify=>Err(AppError::Validation("Permission de modification de fichiers refusée.".into())),
+  "create"|"modify"=>Ok(()),
+  _=>Err(AppError::Validation("Opération de fichier invalide.".into()))
+ }
+}
+
 #[tauri::command]
 pub async fn tools_list(agent_id:Option<String>,db:State<'_,Database>)->AppResult<Vec<ToolView>>{
  let mut out=Vec::new();
@@ -111,7 +126,7 @@ async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,exec
  }
  let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM tool_executions WHERE run_id=? AND id<>?").bind(run_id).bind(execution_id).fetch_one(pool).await?;
  if count>=max_actions{return Err(AppError::Validation("Limite d'actions de l'agent atteinte.".into()))}
- if execute==0{return Err(AppError::Validation("Permission d'exécution des outils refusée.".into()))}
+ ensure_tool_execution_enabled(execute!=0)?;
  for permission in d.permissions {match *permission{
   "fs_read" if read==0=>return Err(AppError::Validation("Permission de lecture de fichiers refusée.".into())),
   "fs_write"=>{
@@ -119,14 +134,7 @@ async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,exec
    let target=crate::tools::executor::safe_target(raw,&serde_json::from_str::<Vec<String>>(&dirs).unwrap_or_default(),true)?;
    let exists=target.exists();
    let op=args.get("operation").and_then(Value::as_str).unwrap_or(if exists{"modify"}else{"create"});
-   match op{
-    "create" if exists=>return Err(AppError::Validation("La création exige une destination inexistante.".into())),
-    "create" if create==0=>return Err(AppError::Validation("Permission de création de fichiers refusée.".into())),
-    "modify" if !exists=>return Err(AppError::Validation("La modification exige un fichier existant.".into())),
-    "modify" if modify==0=>return Err(AppError::Validation("Permission de modification de fichiers refusée.".into())),
-    "create"|"modify"=>{},
-    _=>return Err(AppError::Validation("Opération de fichier invalide.".into()))
-   }
+   authorize_file_write_operation(op,exists,create!=0,modify!=0)?;
   },
   "fs_delete" if delete==0=>return Err(AppError::Validation("Permission de suppression de fichiers refusée.".into())),
   "network" if network==0=>return Err(AppError::Validation("Permission réseau refusée.".into())),
@@ -196,4 +204,27 @@ pub async fn tools_select_folder() -> AppResult<Option<String>> {
     {
         Err(AppError::Validation("Le sélecteur natif est actuellement disponible uniquement sous Windows.".into()))
     }
+}
+
+#[cfg(test)]
+mod operation_permission_tests {
+ use super::*;
+ #[test]
+ fn execution_is_denied_by_default(){
+  assert!(ensure_tool_execution_enabled(false).is_err());
+  assert!(ensure_tool_execution_enabled(true).is_ok());
+ }
+ #[test]
+ fn create_and_modify_are_independent(){
+  assert!(authorize_file_write_operation("create",false,true,false).is_ok());
+  assert!(authorize_file_write_operation("create",false,false,true).is_err());
+  assert!(authorize_file_write_operation("modify",true,false,true).is_ok());
+  assert!(authorize_file_write_operation("modify",true,true,false).is_err());
+ }
+ #[test]
+ fn write_operation_must_match_destination_state(){
+  assert!(authorize_file_write_operation("create",true,true,true).is_err());
+  assert!(authorize_file_write_operation("modify",false,true,true).is_err());
+  assert!(authorize_file_write_operation("execute",false,true,true).is_err());
+ }
 }
