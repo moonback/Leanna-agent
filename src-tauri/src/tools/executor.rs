@@ -114,7 +114,7 @@ fn text_search(args:&Value,ctx:&ToolContext)->AppResult<Value>{
 }
 fn is_public(ip:IpAddr)->bool{match ip{
     IpAddr::V4(v)=>!(v.is_private()||v.is_loopback()||v.is_link_local()||v.is_broadcast()||v.is_unspecified()||v.is_multicast()||v.octets()[0]==0||v.octets()[0]>=224||v.octets()[0]==100&& (64..=127).contains(&v.octets()[1])||v.octets()[0]==192&&v.octets()[1]==0&&v.octets()[2]==0||v.octets()[0]==192&&v.octets()[1]==0&&v.octets()[2]==2||v.octets()[0]==198&&(v.octets()[1]==18||v.octets()[1]==19||v.octets()[1]==51&&v.octets()[2]==100)||v.octets()[0]==203&&v.octets()[1]==0&&v.octets()[2]==113),
-    IpAddr::V6(v)=>!(v.is_loopback()||v.is_unspecified()||v.is_multicast()||v.is_unicast_link_local()||(v.segments()[0]&0xfe00)==0xfc00||(v.segments()[0]==0x2001&&v.segments()[1]==0x0db8)||(v.segments()[0]==0x0064&&v.segments()[1]==0xff9b)||v.to_ipv4_mapped().is_some_and(|v4|!is_public(IpAddr::V4(v4))))
+    IpAddr::V6(v)=>!(v.is_loopback()||v.is_unspecified()||v.is_multicast()||(v.segments()[0]&0xffc0)==0xfe80||(v.segments()[0]&0xfe00)==0xfc00||(v.segments()[0]==0x2001&&v.segments()[1]==0x0db8)||(v.segments()[0]==0x0064&&v.segments()[1]==0xff9b)||v.to_ipv4_mapped().is_some_and(|v4|!is_public(IpAddr::V4(v4))))
 }}
 async fn http_request(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let url=reqwest::Url::parse(args["url"].as_str().unwrap_or_default()).map_err(|_|AppError::Validation("URL invalide.".into()))?;
