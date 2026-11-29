@@ -36,6 +36,16 @@ pub async fn init(path: PathBuf) -> AppResult<Database> {
     Ok(Database { pool, path })
 }
 
+/// Mark agent runs left active by a previous process as interrupted on startup.
+pub async fn recover_interrupted_runs(pool: &SqlitePool) -> AppResult<u64> {
+    let mut tx = pool.begin().await?;
+    let result = sqlx::query("UPDATE agent_runs SET status='failed', error='Application fermée pendant l''exécution.', finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='running'")
+        .execute(&mut *tx).await?;
+    sqlx::query("UPDATE agents SET status='idle', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='running'")
+        .execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(result.rows_affected())
+}
 /// Latest applied migration version, if any.
 pub async fn schema_version(pool: &SqlitePool) -> AppResult<Option<i64>> {
     let v: Option<i64> =
@@ -166,6 +176,20 @@ mod tests {
         assert_eq!(count, 0);
     }
 
+    #[tokio::test]
+    async fn recovery_marks_runs_interrupted_by_application_shutdown() {
+        let (_dir, db) = temp_db().await;
+        exec(&db, "INSERT INTO agents (id, name, model_id, status) VALUES ('a1', 'A', 'm', 'running')").await.unwrap();
+        exec(&db, "INSERT INTO agent_runs (id, agent_id, mission, model_id, status) VALUES ('r1', 'a1', 'mission', 'm', 'running')").await.unwrap();
+        assert_eq!(recover_interrupted_runs(&db.pool).await.unwrap(), 1);
+        let run: (String, Option<String>, Option<String>) = sqlx::query_as("SELECT status, error, finished_at FROM agent_runs WHERE id='r1'").fetch_one(&db.pool).await.unwrap();
+        assert_eq!(run.0, "failed");
+        assert!(run.1.unwrap().contains("Application fermée"));
+        assert!(run.2.is_some());
+        let agent_status: String = sqlx::query_scalar("SELECT status FROM agents WHERE id='a1'").fetch_one(&db.pool).await.unwrap();
+        assert_eq!(agent_status, "idle");
+        assert_eq!(recover_interrupted_runs(&db.pool).await.unwrap(), 0);
+    }
     #[tokio::test]
     async fn reopening_is_idempotent() {
         let dir = tempfile::tempdir().unwrap();
