@@ -4,7 +4,7 @@ Dernière mise à jour : 2026-11-29
 
 ## État d'avancement
 
-**Phases 1 à 6 intégrées dans master ; la gestion des dossiers locaux par agent (Phase 7) est également livrée.**
+**Phases 1 à 6 intégrées dans master ; la gestion des dossiers locaux par agent est livrée. Les fonctionnalités 12 et 13 du backlog sont implémentées sur la branche de la PR #11 et prêtes à être intégrées.**
 
 | Phase | Domaine | État |
 |---|---|---|
@@ -73,6 +73,14 @@ Dernière mise à jour : 2026-11-29
 - Contrôles Rust existants réutilisés pour vérifier les chemins, les canonicaliser et refuser les liens symboliques/jonctions hors périmètre.
 - La sélection d'un dossier ne suffit pas à autoriser la lecture ou l'écriture : configurer aussi les cases de permissions correspondantes et enregistrer les changements.
 
+### Fonctionnalités agents — PR #11
+
+- **Duplication d'agents** : création d'un nouveau brouillon modifiable prérempli avec la description, le prompt système, le modèle et les limites d'exécution de l'agent source. Le nom reçoit le suffixe « (copie) ».
+- Les permissions et dossiers autorisés ne sont volontairement pas clonés afin de ne pas répliquer des privilèges sans contrôle.
+- **Équipes d'agents** : création et persistance d'équipes avec nom, objectif partagé, membres sélectionnés et rôle configurable pour chaque membre.
+- Migration SQLite `0006_agent_teams.sql`, commandes Rust, services/hooks frontend et interface de gestion.
+- Les équipes restent organisationnelles : l'orchestration et l'exécution coordonnée de missions multi-agents sont toujours au backlog (fonctionnalité 14).
+
 ### Reste à faire
 1. Terminer la traduction de tous les libellés, formulaires, notifications et états des écrans secondaires.
 2. Exécuter `pnpm typecheck`, `pnpm test`, `pnpm build`, `cargo check` et `cargo test` sur la branche ; mesurer les tailles des chunks après découpage.
@@ -124,8 +132,8 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 ### B. Agents et orchestration
 
 11. **Agents spécialisés prêts à l'emploi** : Livré dans master (PR #10) — modèles préconfigurés pour développement, recherche, QA, documentation et analyse.
-12. **Duplication et modèles d'agents** : cloner un agent avec ses instructions et réglages sélectionnés. En cours sur `feat/agent-cloning-teams`.
-13. **Équipes d'agents** : créer des groupes d'agents avec rôles et objectifs communs. En cours sur `feat/agent-cloning-teams`.
+12. **Duplication et modèles d'agents** : implémentée sur `feat/agent-cloning-teams` (PR #11), en attente d'intégration dans `master`.
+13. **Équipes d'agents** : implémentée sur `feat/agent-cloning-teams` (PR #11), en attente d'intégration dans `master`.
 14. **Orchestrateur multi-agents** : répartir une mission entre plusieurs agents et agréger leurs résultats.
 15. **Dépendances entre tâches** : définir un ordre d'exécution et des conditions de démarrage.
 16. **Planification visuelle des missions** : afficher les étapes, dépendances, blocages et progression sous forme de graphe.
