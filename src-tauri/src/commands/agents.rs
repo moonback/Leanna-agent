@@ -297,6 +297,33 @@ mod cancellation_finalization_tests {
  }
 
  #[tokio::test]
+ async fn agent_provider_step_can_be_cancelled_after_a_streamed_delta() {
+  let (_server, client) = mock_provider(concat!(
+   r#"data: {"choices":[{"delta":{"content":"partial"}}]}"#, "\n\n",
+   r#"data: {"choices":[{"delta":{"content":" late"}}]}"#, "\n\n",
+   "data: [DONE]\n\n"
+  ), Duration::ZERO).await;
+  let messages = vec![ChatMessage { role: "user".into(), content: "execute".into(), tool_calls: None, tool_call_id: None, name: None }];
+  let token = CancellationToken::new();
+  let cancel_after_delta = token.clone();
+  let mut deltas = Vec::new();
+  let outcome = run_agent_provider_step(
+   &client,
+   "test-key",
+   &request(&messages),
+   &token,
+   |delta| {
+    deltas.push(delta.to_string());
+    cancel_after_delta.cancel();
+   },
+  ).await.unwrap();
+
+  assert_eq!(deltas, vec!["partial"]);
+  assert_eq!(outcome.content, "partial");
+  assert!(outcome.cancelled);
+ }
+
+ #[tokio::test]
  async fn agent_provider_step_can_be_cancelled_before_first_provider_event() {
   let (_server, client) = mock_provider("data: [DONE]\\n\\n", Duration::from_secs(10)).await;
   let token = CancellationToken::new();
