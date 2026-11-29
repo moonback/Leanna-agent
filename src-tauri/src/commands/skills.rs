@@ -1,5 +1,5 @@
 use std::{collections::HashMap, fs, path::{Path, PathBuf}};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use crate::core::error::{AppError, AppResult};
 
@@ -24,6 +24,44 @@ pub struct Skill {
     pub permissions: Vec<String>,
     pub approved_permissions: Vec<String>,
     pub enabled: bool,
+}
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillUsageRecord {
+    pub name: String,
+    pub version: String,
+    pub used_at: String,
+}
+
+fn history_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|p| p.join("skills-history.json"))
+}
+
+fn read_history(app: &AppHandle) -> Vec<SkillUsageRecord> {
+    history_path(app).and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default()
+}
+
+fn record_usage(app: &AppHandle, skills: &[Skill]) {
+    let Some(path) = history_path(app) else { return; };
+    let mut history = read_history(app);
+    let used_at = chrono::Utc::now().to_rfc3339();
+    for skill in skills {
+        history.push(SkillUsageRecord { name: skill.name.clone(), version: skill.version.clone(), used_at: used_at.clone() });
+    }
+    if history.len() > 500 { history.drain(0..history.len() - 500); }
+    if let Some(parent) = path.parent() { let _ = fs::create_dir_all(parent); }
+    if let Ok(raw) = serde_json::to_string_pretty(&history) { let _ = fs::write(path, raw); }
+}
+
+#[tauri::command]
+pub fn skills_history(app: AppHandle) -> AppResult<Vec<SkillUsageRecord>> {
+    let mut history = read_history(&app);
+    history.reverse();
+    history.truncate(100);
+    Ok(history)
 }
 
 fn skill_roots(app: &AppHandle) -> Vec<PathBuf> {
@@ -278,8 +316,10 @@ pub(crate) fn activation_context(app: &AppHandle, mission: &str) -> String {
         if score >= 2 { Some((score, skill)) } else { None }
     }).collect();
     ranked.sort_by(|a, b| b.0.cmp(&a.0));
+    let selected: Vec<Skill> = ranked.into_iter().take(MAX_ACTIVE_SKILLS).map(|(_, skill)| skill).collect();
+    record_usage(app, &selected);
     let mut output = String::new();
-    for (_, skill) in ranked.into_iter().take(MAX_ACTIVE_SKILLS) {
+    for skill in selected {
         let section = format!("
 
 <skill name=\"{}\" description=\"{}\">
