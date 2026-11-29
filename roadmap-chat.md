@@ -9,7 +9,7 @@
 
 | Phase | État | Branche |
 |---|---|---|
-| Phase 0 — Fiabiliser le socle | En cours — lot 1 validé, lot 2 à compléter | `feature/chat-phase-0-reliability` |
+| Phase 0 — Fiabiliser le socle | En cours — validations locales complètes ; intégration, annulation et reprise à compléter | `feature/chat-phase-0-reliability` |
 | Phases 1 à 5 | À commencer | — |
 
 ### Journal de livraison
@@ -17,7 +17,7 @@
 - **Phase 0 / lot 1 :** états explicites des réponses, identifiants de requête/exécution, filtrage des événements tardifs, distinction des erreurs et des réponses vides, conservation du résultat final et de `finishReason`.
 - **Annulation :** la demande d'arrêt reste en attente de confirmation du runtime ; l'interface ne repasse plus prématurément à l'état inactif. Pour les agents, une demande faite avant la réception du `runId` est mise en attente.
 - **Tests ajoutés :** transitions du cycle de vie, plusieurs deltas ordonnés, isolation de requêtes concurrentes, erreurs avant/après le premier delta, préservation du contenu partiel, événements terminaux tardifs, réponse vide et classification/masquage des erreurs.
-- **Validation locale (Windows) :** `pnpm typecheck`, `pnpm test` (4 fichiers, 28 tests) et `pnpm build` ont passé avant l'ajout des derniers cas de test. Les nouveaux tests de streaming/concurrence doivent encore être exécutés localement. Vite signalait uniquement que le bundle principal dépassait le seuil d'avertissement de 500 kB.
+- **Validation locale finale (Windows) :** `pnpm typecheck` réussi ; `pnpm test` réussi (4 fichiers, 34 tests) ; `pnpm build` réussi (2 473 modules transformés). Vite émet uniquement un avertissement non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Les deux tests UI initialement signalés en échec passent isolément, ensemble et dans la suite complète ; l'échec précédent n'est pas reproductible.
 - **CI GitHub :** le run #283 échoue avant l'exécution des étapes du job (`steps: null`), comme les runs précédents #280 et #279. Aucun échec TypeScript/test/build n'est donc remonté par ces runs ; la validation locale reste verte.
 
 ---
