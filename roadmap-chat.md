@@ -2,7 +2,7 @@
 
 > **Statut :** route dédiée `/chat` implémentée ; les autres évolutions de la roadmap restent à réaliser  
 > **Périmètre :** espace de discussion autonome sur une route dédiée, séparée du dashboard, avec chat OpenRouter et lancement de missions d'agents  
-> **Branche de référence :** `feature/chat-phase-0-reliability` (travaux Phase 0)  
+> **Branche de référence :** `feature/chat-phase-0-integration-recovery` (travaux Phase 0)  
 > **Objectif :** faire évoluer le chat actuel en un véritable espace de travail fiable, lisible, configurable et extensible, sans fragiliser le runtime des agents.
 
 ## Suivi d'implémentation
@@ -21,6 +21,7 @@
 - **Tests ajoutés :** transitions du cycle de vie, plusieurs deltas ordonnés, isolation de requêtes concurrentes, erreurs avant/après le premier delta, préservation du contenu partiel, événements terminaux tardifs, réponse vide et classification/masquage des erreurs.
 - **Validation locale finale (Windows) :** `pnpm typecheck` réussi ; `pnpm test` réussi (4 fichiers, 34 tests) ; `pnpm build` réussi (2 473 modules transformés). Vite émet uniquement un avertissement non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Les deux tests UI initialement signalés en échec passent isolément, ensemble et dans la suite complète ; l'échec précédent n'est pas reproductible.
 - **CI GitHub :** le run #283 échoue avant l'exécution des étapes du job (`steps: null`), comme les runs précédents #280 et #279. Aucun échec TypeScript/test/build n'est donc remonté par ces runs ; la validation locale reste verte.
+- **Phase 0 / lot récupération :** au démarrage, les exécutions agent restées `running` sont désormais clôturées comme interrompues et les agents repassent à `idle` ; un test SQLite couvre cette récupération idempotente. L'historique local valide maintenant les entrées, limite les données à 100 messages et convertit les réponses `pending`/`streaming` retrouvées après redémarrage en erreurs d'interruption en conservant le contenu partiel. Les tests de persistance correspondants sont ajoutés mais restent à exécuter.
 
 ---
 
