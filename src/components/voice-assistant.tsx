@@ -210,7 +210,7 @@ export function VoiceAssistant() {
         }));
       };
       ws.onmessage = async event => {
-        let raw: string;
+        let raw = "";
         try {
           if (typeof event.data === "string") {
             raw = event.data;
