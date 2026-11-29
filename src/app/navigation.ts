@@ -9,6 +9,7 @@ import {
   Settings,
   ShieldCheck,
   Wrench,
+  BookOpen,
   type LucideIcon,
 } from "lucide-react";
 
@@ -49,6 +50,13 @@ export const NAV_ITEMS: NavItem[] = [
       "Catalogue de modèles récupéré dynamiquement depuis OpenRouter",
       "Recherche, filtres, favoris, prix et longueur de contexte",
     ],
+  },
+  {
+    path: "/skills",
+    label: "Skills",
+    description: "Importer et gérer les compétences spécialisées",
+    icon: BookOpen,
+    phase: 4,
   },
   {
     path: "/tools",

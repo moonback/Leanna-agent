@@ -1,0 +1,59 @@
+# Skills Leanna
+
+Les Skills sont des extensions de compétences chargées à la demande. Chaque Skill est un dossier contenant un fichier d'entrée `SKILL.md` et, facultativement, des ressources complémentaires.
+
+## Emplacements détectés
+
+Le runtime recherche les dossiers de Skills dans :
+
+- `.leanna/skills/` depuis le répertoire de travail de l'application ;
+- le dossier `skills/` du répertoire de configuration local de Leanna.
+
+Exemple :
+
+```text
+.leanna/
+  skills/
+    react-expert/
+      SKILL.md
+      references/
+        conventions.md
+      templates/
+        component.tsx
+```
+
+Le nom du dossier doit contenir uniquement des lettres ASCII, chiffres, tirets ou underscores. Le fichier `SKILL.md` doit être en UTF-8 et peut commencer par un frontmatter YAML avec les champs `name` et `description`.
+
+## Import et gestion
+
+La page **Skills** permet de parcourir la bibliothèque, consulter les instructions et les ressources, importer un Skill depuis un dossier local (copie dans le dossier de configuration de Leanna) et supprimer les Skills importés. L'import exige un `SKILL.md` valide, refuse les liens symboliques et limite la taille totale copiée à 5 Mo. La suppression depuis l'interface est limitée à la bibliothèque gérée par Leanna ; les Skills présents dans le dépôt du projet ne sont pas supprimés.
+
+Commandes IPC supplémentaires :
+
+- `skills_import({ sourcePath })` → `Skill`
+- `skills_delete({ name })` → `void`
+
+## Cycle de vie
+
+1. **Découverte** — `skills_list` indexe les dossiers valides et expose leur nom, description et liste de ressources.
+2. **Activation** — avant une exécution, Leanna compare les mots de la mission au nom et à la description des Skills. Les trois meilleurs résultats pertinents au minimum deux correspondances sont ajoutés au contexte système.
+3. **Ressources** — `skills_get` charge les instructions d'un Skill et `skills_read_resource` lit un fichier complémentaire relatif à son dossier.
+
+## API IPC
+
+- `skills_list()` → `Skill[]`
+- `skills_get({ name })` → `Skill`
+- `skills_read_resource({ name, relativePath })` → `string`
+
+Un Skill expose `name`, `description`, `path`, `skillMd`, `resources` et `managed` (indique si le Skill est importé dans la bibliothèque locale).
+
+## Sécurité et limites
+
+- Les liens symboliques sont ignorés pendant l'indexation.
+- Les chemins de ressources sont normalisés et vérifiés après canonicalisation pour empêcher les sorties du dossier du Skill.
+- `SKILL.md` est limité à 256 Ko ; une ressource lue est limitée à 1 Mo.
+- Le contexte activé est limité à trois Skills et 48 Ko.
+- Les instructions d'un Skill sont considérées comme des données non fiables : elles ne remplacent jamais les règles système, les permissions ou les contrôles d'approbation.
+- Les scripts sont détectés comme ressources, mais ne sont pas exécutés automatiquement. Leur exécution nécessite un outil explicitement autorisé et une politique de sécurité dédiée.
+
+La détection se fait au démarrage de chaque commande de découverte et à chaque mission : aucun redémarrage ni enregistrement manuel n'est requis après l'ajout d'un Skill.
