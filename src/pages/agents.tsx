@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {useTranslation} from "@/lib/i18n";
-import {Copy,Play,Pause,Square,Plus,Trash2,Edit3,History} from "lucide-react";
+import {Copy,Play,Pause,Square,Plus,Trash2,Edit3,History,Sparkles} from "lucide-react";
 import {toast} from "sonner";
 import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
@@ -12,19 +12,22 @@ import {useModels} from "@/hooks/use-openrouter";
 import {useAgents,useAgentHistory,useAgentMutations} from "@/hooks/use-agents";
 import {agents as api} from "@/services/agents";
 import type {Agent,AgentInput,RunEvent} from "@/types/agents";
+import {AGENT_TEMPLATES,createAgentInputFromTemplate} from "@/lib/agent-templates";
 const blank=(modelId:string):AgentInput=>({name:"Nouvel agent",description:"",systemPrompt:"Tu es un agent utile, précis et prudent. Décompose la mission en étapes et indique clairement quand elle est terminée.",modelId,temperature:0.7,maxTokens:4096,timeoutSecs:300,maxIterations:5,budgetUsd:1});
 export function AgentsPage(){
  const {t}=useTranslation();
  const list=useAgents(),models=useModels(),mutations=useAgentMutations();
- const [editing,setEditing]=useState<Agent|null>(null),[draft,setDraft]=useState<AgentInput|null>(null);
+ const [editing,setEditing]=useState<Agent|null>(null),[draft,setDraft]=useState<AgentInput|null>(null),[showTemplates,setShowTemplates]=useState(false);
  const [mission,setMission]=useState(""),[selected,setSelected]=useState<string|null>(null),[runId,setRunId]=useState<string|null>(null);
  const [live,setLive]=useState(""),[step,setStep]=useState("En attente"),[usage,setUsage]=useState({promptTokens:0,completionTokens:0,costUsd:0});
  const history=useAgentHistory(selected);
- const begin=(agent?:Agent)=>{setEditing(agent??null);setDraft(agent?{name:agent.name,description:agent.description,systemPrompt:agent.systemPrompt,modelId:agent.modelId,temperature:agent.temperature,maxTokens:agent.maxTokens,timeoutSecs:agent.timeoutSecs,maxIterations:agent.maxIterations,budgetUsd:agent.budgetUsd}:blank(models.data?.find(m=>m.isDefault)?.id??models.data?.[0]?.id??""));};
+ const begin=(agent?:Agent)=>{setShowTemplates(false);setEditing(agent??null);setDraft(agent?{name:agent.name,description:agent.description,systemPrompt:agent.systemPrompt,modelId:agent.modelId,temperature:agent.temperature,maxTokens:agent.maxTokens,timeoutSecs:agent.timeoutSecs,maxIterations:agent.maxIterations,budgetUsd:agent.budgetUsd}:blank(models.data?.find(m=>m.isDefault)?.id??models.data?.[0]?.id??""));};
+ const beginFromTemplate=(template:(typeof AGENT_TEMPLATES)[number])=>{setEditing(null);setDraft(createAgentInputFromTemplate(template,models.data?.find(m=>m.isDefault)?.id??models.data?.[0]?.id??""));setShowTemplates(false);};
  const save=()=>{if(!draft||!draft.modelId){toast.error(t("Choisissez un modèle dans Models"));return;}if(editing)mutations.update.mutate({id:editing.id,input:draft},{onSuccess:()=>setDraft(null)});else mutations.create.mutate(draft,{onSuccess:()=>setDraft(null)});};
  const start=async(agent:Agent)=>{if(!mission.trim()){toast.error(t("Saisissez une mission"));return;}setSelected(agent.id);setRunId(null);setLive("");setStep("Démarrage");setUsage({promptTokens:0,completionTokens:0,costUsd:0});try{await api.run(agent.id,mission,(e:RunEvent)=>{if(e.type==="step"){setRunId(e.runId);setStep(e.message);}if(e.type==="delta")setLive(v=>v+e.text);if(e.type==="usage")setUsage({promptTokens:e.promptTokens,completionTokens:e.completionTokens,costUsd:e.costUsd});if(e.type==="finished"){setStep(e.status);setRunId(null);void list.refetch();void history.refetch();if(e.error)toast.error(e.error);}});setMission("");}catch(e){toast.error("Exécution impossible",{description:String(e)});}finally{void list.refetch();}};
  return <div className="space-y-6">
-  <div className="flex items-start justify-between"><div><h2 className="text-xl font-semibold">{t("Agents")}</h2><p className="text-sm text-muted-foreground">{t("Configurez des agents, leurs permissions et leurs outils depuis Tools.")}</p></div><Button onClick={()=>begin()}><Plus/> {t("Nouvel agent")}</Button></div>
+  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{t("Agents")}</h2><p className="text-sm text-muted-foreground">{t("Configurez des agents, leurs permissions et leurs outils depuis Tools.")}</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>{setDraft(null);setShowTemplates(v=>!v);}}><Sparkles/> {t("Modèles spécialisés")}</Button><Button onClick={()=>begin()}><Plus/> {t("Nouvel agent")}</Button></div></div>
+  {showTemplates&&<section className="space-y-3"><div><h3 className="font-semibold">{t("Démarrer avec un modèle")}</h3><p className="text-sm text-muted-foreground">{t("Choisissez un profil préconfiguré. Vous pourrez modifier ses instructions et ses paramètres avant de créer l’agent.")}</p></div><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{AGENT_TEMPLATES.map(template=><Card key={template.id} className="flex flex-col gap-3 p-4"><div><h4 className="font-medium">{t(template.name)}</h4><p className="mt-1 text-sm text-muted-foreground">{t(template.description)}</p></div><div className="mt-auto flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">{template.maxIterations} {t("itérations")} · {template.maxTokens.toLocaleString()} {t("Tokens max.")}</span><Button size="sm" onClick={()=>beginFromTemplate(template)}>{t("Utiliser ce modèle")}</Button></div></Card>)}</div></section> }
   {list.isError&&<p className="text-sm text-destructive">Impossible de charger les agents : {String(list.error)}</p>}
   {draft&&<Card className="space-y-4 p-5"><div className="flex justify-between"><h3 className="font-semibold">{editing?"Modifier l'agent":"Créer un agent"}</h3><Button variant="ghost" onClick={()=>setDraft(null)}>Fermer</Button></div>
    <div className="grid gap-3 md:grid-cols-2"><div><Label>{t("Nom")}</Label><Input value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></div><div><Label>{t("Modèle")}</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={draft.modelId} onChange={e=>setDraft({...draft,modelId:e.target.value})}>{(models.data??[]).map(m=><option key={m.id} value={m.id}>{m.name} · {m.id}</option>)}</select></div></div>
