@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { call } from "@/services/ipc";
 import { agents } from "@/services/agents";
+import { settings, DEFAULT_VOICE_SYSTEM_PROMPT } from "@/services/settings";
 import type { Agent, AgentRun, RunEvent } from "@/types/agents";
 
 type GeminiStatus = { configured: boolean };
@@ -188,7 +189,11 @@ export function VoiceAssistant() {
     }
     setConnecting(true);
     try {
-      const token = await call<{ token: string }>("gemini_live_create_token");
+      const [token, appSettings] = await Promise.all([
+        call<{ token: string }>("gemini_live_create_token"),
+        settings.get(),
+      ]);
+      const systemPrompt = appSettings["voice.system_prompt"]?.trim() || DEFAULT_VOICE_SYSTEM_PROMPT;
       const audio = new AudioContext();
       await audio.resume();
       const media = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
@@ -202,7 +207,7 @@ export function VoiceAssistant() {
           setup: {
             model: MODEL,
             generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } },
-            systemInstruction: { parts: [{ text: "Tu es Leanna, l'assistante vocale de l'application Leanna. Réponds en français, naturellement et brièvement. Tu peux consulter les agents, démarrer une mission et lire leur historique uniquement via les outils fournis. Avant de démarrer une mission, assure-toi que l'utilisateur a clairement demandé son lancement et que l'agent ainsi que la mission sont identifiés. Ne prétends jamais qu'une mission est terminée si son statut ne le confirme pas. Ne lance aucune mission sans demande explicite." }] },
+            systemInstruction: { parts: [{ text: systemPrompt }] },
             tools: VOICE_TOOLS,
             inputAudioTranscription: {},
             outputAudioTranscription: {},
