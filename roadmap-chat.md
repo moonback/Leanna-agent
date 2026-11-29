@@ -17,7 +17,7 @@
 - **Phase 0 / lot 1 :** états explicites des réponses, identifiants de requête/exécution, filtrage des événements tardifs, distinction des erreurs et des réponses vides, conservation du résultat final et de `finishReason`.
 - **Annulation :** la demande d'arrêt reste en attente de confirmation du runtime ; l'interface ne repasse plus prématurément à l'état inactif. Pour les agents, une demande faite avant la réception du `runId` est mise en attente.
 - **Tests ajoutés :** transitions du cycle de vie, deltas tardifs, événements terminaux tardifs, réponse vide et classification/masquage des erreurs.
-- **Validation :** les commandes `pnpm typecheck`, `pnpm test` et `pnpm build` restent à exécuter dans un environnement de développement ; elles ne sont pas déclarées validées par cette livraison.
+- **Validation :** `pnpm typecheck`, `pnpm test` et `pnpm build` ne sont pas validés localement. Le run CI initial (#280) s'est terminé en échec avant le démarrage des étapes du job (`steps: []`) ; le run CI précédent sur `master` (#279) présente le même symptôme. La compilation et les tests restent donc à confirmer.
 
 ---
 
