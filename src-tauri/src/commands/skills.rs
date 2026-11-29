@@ -1,4 +1,4 @@
-use std::{fs, path::{Path, PathBuf}};
+use std::{collections::HashMap, fs, path::{Path, PathBuf}};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use crate::core::error::{AppError, AppResult};
@@ -17,6 +17,10 @@ pub struct Skill {
     pub skill_md: String,
     pub resources: Vec<String>,
     pub managed: bool,
+    pub version: String,
+    pub category: String,
+    pub dependencies: Vec<String>,
+    pub enabled: bool,
 }
 
 fn skill_roots(app: &AppHandle) -> Vec<PathBuf> {
@@ -44,7 +48,23 @@ fn frontmatter_value<'a>(frontmatter: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-fn read_skill_dir(root: &Path, dir: &Path) -> AppResult<Option<Skill>> {
+fn skill_state_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|p| p.join("skills-state.json"))
+}
+
+fn enabled_state(app: &AppHandle) -> HashMap<String, bool> {
+    skill_state_path(app).and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default()
+}
+
+fn save_enabled_state(app: &AppHandle, state: &HashMap<String, bool>) -> AppResult<()> {
+    let path = skill_state_path(app).ok_or_else(|| AppError::Validation("Dossier de configuration indisponible.".into()))?;
+    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+    let raw = serde_json::to_string_pretty(state).map_err(|e| AppError::Validation(e.to_string()))?;
+    fs::write(path, raw).map_err(|e| AppError::Validation(format!("Enregistrement des préférences Skills: {e}")))
+}
+
+fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>) -> AppResult<Option<Skill>> {
     let name = dir.file_name().and_then(|v| v.to_str()).unwrap_or_default();
     if !valid_name(name) { return Ok(None); }
     let canonical_root = match fs::canonicalize(root) { Ok(v) => v, Err(_) => return Ok(None) };
@@ -64,13 +84,20 @@ fn read_skill_dir(root: &Path, dir: &Path) -> AppResult<Option<Skill>> {
     } else { ("", raw.clone()) };
     let declared_name = frontmatter_value(frontmatter, "name").unwrap_or(name);
     let description = frontmatter_value(frontmatter, "description").unwrap_or("Aucune description").to_string();
+    let version = frontmatter_value(frontmatter, "version").unwrap_or("1.0.0").to_string();
+    let category = frontmatter_value(frontmatter, "category").unwrap_or("general").to_string();
+    let dependencies = frontmatter_value(frontmatter, "dependencies")
+        .map(|v| v.trim_matches(|c| c == '[' || c == ']').split(',')
+            .map(|x| x.trim().trim_matches('"').trim_matches('\''))
+            .filter(|x| !x.is_empty()).map(str::to_string).collect()).unwrap_or_default();
     if !valid_name(declared_name) || description.len() > 1000 {
         return Err(AppError::Validation(format!("Métadonnées invalides pour le Skill {name}.")));
     }
     let mut resources = Vec::new();
     collect_resources(&canonical_dir, &canonical_dir, &mut resources, 0)?;
     resources.sort();
-    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false }))
+    let enabled = state.get(declared_name).copied().unwrap_or(true);
+    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false, version, category, dependencies, enabled }))
 }
 
 fn collect_resources(root: &Path, current: &Path, out: &mut Vec<String>, depth: usize) -> AppResult<()> {
@@ -92,6 +119,7 @@ fn collect_resources(root: &Path, current: &Path, out: &mut Vec<String>, depth: 
 
 fn discover(app: &AppHandle) -> AppResult<Vec<Skill>> {
     let mut found = Vec::new();
+    let state = enabled_state(app);
     let managed_root = app.path().app_config_dir().ok().map(|p| p.join("skills"));
     for root in skill_roots(app) {
         if !root.is_dir() { continue; }
@@ -99,7 +127,7 @@ fn discover(app: &AppHandle) -> AppResult<Vec<Skill>> {
         for entry in entries {
             let entry = entry.map_err(|e| AppError::Validation(format!("Découverte des Skills: {e}")))?;
             if !entry.file_type().map_err(|e| AppError::Validation(e.to_string()))?.is_dir() { continue; }
-            if let Some(mut skill) = read_skill_dir(&root, &entry.path())? {
+            if let Some(mut skill) = read_skill_dir(&root, &entry.path(), &state)? {
                 skill.managed = managed_root.as_deref() == Some(root.as_path());
                 if !found.iter().any(|s: &Skill| s.name.eq_ignore_ascii_case(&skill.name)) { found.push(skill); }
             }
@@ -111,6 +139,16 @@ fn discover(app: &AppHandle) -> AppResult<Vec<Skill>> {
 
 #[tauri::command]
 pub fn skills_list(app: AppHandle) -> AppResult<Vec<Skill>> { discover(&app) }
+
+#[tauri::command]
+pub fn skills_set_enabled(name: String, enabled: bool, app: AppHandle) -> AppResult<Skill> {
+    if !valid_name(&name) { return Err(AppError::Validation("Nom de Skill invalide.".into())); }
+    let skill = skills_get(name.clone(), app.clone())?;
+    let mut state = enabled_state(&app);
+    state.insert(skill.name.clone(), enabled);
+    save_enabled_state(&app, &state)?;
+    skills_get(skill.name, app)
+}
 
 #[tauri::command]
 pub fn skills_get(name: String, app: AppHandle) -> AppResult<Skill> {
@@ -138,7 +176,7 @@ pub fn skills_read_resource(name: String, relative_path: String, app: AppHandle)
 }
 
 pub(crate) fn activation_context(app: &AppHandle, mission: &str) -> String {
-    let skills = match discover(app) { Ok(v) => v, Err(_) => return String::new() };
+    let skills = match discover(app) { Ok(v) => v.into_iter().filter(|s| s.enabled).collect::<Vec<_>>(), Err(_) => return String::new() };
     let mission_words: Vec<String> = mission.to_lowercase().split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.len() > 2).map(str::to_string).collect();
     let mut ranked: Vec<(usize, Skill)> = skills.into_iter().filter_map(|skill| {
@@ -191,7 +229,7 @@ pub fn skills_import(source_path: String, app: AppHandle) -> AppResult<Skill> {
     let source = fs::canonicalize(&source_path).map_err(|e| AppError::Validation(format!("Dossier source inaccessible: {e}")))?;
     if !source.is_dir() { return Err(AppError::Validation("La source doit être un dossier.".into())); }
     let source_parent = source.parent().ok_or_else(|| AppError::Validation("Dossier source invalide.".into()))?;
-    let skill = read_skill_dir(source_parent, &source)?.ok_or_else(|| AppError::Validation("Le dossier doit contenir un SKILL.md valide.".into()))?;
+    let skill = read_skill_dir(source_parent, &source, &enabled_state(&app))?.ok_or_else(|| AppError::Validation("Le dossier doit contenir un SKILL.md valide.".into()))?;
     let root = app.path().app_config_dir().map_err(|e| AppError::Validation(e.to_string()))?.join("skills");
     fs::create_dir_all(&root).map_err(|e| AppError::Validation(e.to_string()))?;
     let destination = root.join(&skill.name);
@@ -201,7 +239,7 @@ pub fn skills_import(source_path: String, app: AppHandle) -> AppResult<Skill> {
         let _ = fs::remove_dir_all(&destination);
         return Err(error);
     }
-    let mut imported = read_skill_dir(&root, &destination)?.ok_or_else(|| AppError::Validation("Le Skill importé est invalide.".into()))?;
+    let mut imported = read_skill_dir(&root, &destination, &enabled_state(&app))?.ok_or_else(|| AppError::Validation("Le Skill importé est invalide.".into()))?;
     imported.managed = true;
     Ok(imported)
 }
