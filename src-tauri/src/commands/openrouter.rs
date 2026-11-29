@@ -325,6 +325,11 @@ pub async fn openrouter_chat(
     state: State<'_, OpenRouterState>,
     db: State<'_, Database>,
 ) -> AppResult<ChatResult> {
+    if request_id.is_empty() || request_id.len() > 64 {
+        return Err(AppError::Validation("request_id invalide".into()));
+    }
+    validate_model_id(&model)?;
+    validate_chat(&messages, temperature, max_tokens)?;
     let key = api_key()?;
     openrouter_chat_runtime(request_id, model, messages, temperature, max_tokens, on_event, state.inner(), db.inner(), key).await
 }
