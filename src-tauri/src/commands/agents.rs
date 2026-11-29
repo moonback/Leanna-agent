@@ -110,7 +110,7 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
   if started.elapsed().as_secs()>=a.timeout_secs as u64{final_status="failed".into();failure=Some("Timeout de l'agent.".into());break}
   let _=on_event.send(RunEvent::Step{run_id:run.clone(),step,status:"reasoning".into(),message:format!("Itération {step}/{}",a.max_iterations)});
   sqlx::query("UPDATE agent_runs SET iterations=? WHERE id=?").bind(step as i64).bind(&run).execute(&db.pool).await?;
-  let req=ChatRequest{model:&a.model_id,messages:&messages,temperature:Some(a.temperature),max_tokens:Some(a.max_tokens),stream:true,tools:if tool_defs.is_empty(){None}else{Some(&tool_defs)},tool_choice:if tool_defs.is_empty(){None}else{Some("auto")}};
+  let req=ChatRequest{model:&a.model_id,messages:&messages,temperature:Some(a.temperature),max_tokens:Some(a.max_tokens),stream:true,tools:if tool_defs.is_empty(){None}else{Some(tool_defs.as_slice())},tool_choice:if tool_defs.is_empty(){None}else{Some("auto")}};
   let mut attempt=0u32;
   let outcome=loop {
    let result=tokio::time::timeout(std::time::Duration::from_secs(a.timeout_secs as u64).saturating_sub(started.elapsed()),or.client.chat_stream(&key,&req,&control.cancel,|delta|{let _=on_event.send(RunEvent::Delta{run_id:run.clone(),text:delta.into()});})).await;
