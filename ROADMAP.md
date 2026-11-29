@@ -119,7 +119,7 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 ### A. Expérience utilisateur et ergonomie
 
 1. **Centre de notifications** : regrouper les alertes des agents, demandes d'approbation, erreurs et tâches terminées.
-2. **Recherche globale** : rechercher simultanément dans les agents, conversations, missions, outils et mémoires.
+2. **Recherche globale** : rechercher simultanément dans les agents, conversations, missions, outils et mémoires. Implémentation en cours sur `feat/global-search` (PR #12, draft) ; non intégrée à `master` et validations à exécuter.
 3. **Raccourcis clavier personnalisables** : démarrer, arrêter, rechercher et naviguer sans souris.
 4. **Tableau de bord personnalisable** : déplacer, masquer et redimensionner les widgets.
 5. **Thèmes avancés** : proposer plusieurs palettes, un thème système et des réglages de contraste.
