@@ -7,6 +7,7 @@ use crate::core::error::{AppError, AppResult};
 
 const SERVICE: &str = "com.leanna.desktop";
 pub const OPENROUTER_API_KEY: &str = "openrouter-api-key";
+pub const GEMINI_API_KEY: &str = "gemini-live-api-key";
 
 fn entry(name: &str) -> AppResult<Entry> {
     Entry::new(SERVICE, name).map_err(map_err)
