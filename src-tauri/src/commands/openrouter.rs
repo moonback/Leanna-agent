@@ -448,10 +448,10 @@ mod tests {
     async fn registered_chat_cancellation_interrupts_an_active_provider_stream() {
         let (_server, client) = mock_client("data: [DONE]\\n\\n", Duration::from_secs(10)).await;
         let streams = Arc::new(Mutex::new(StreamRegistry::default()));
-        let messages = vec![msg("user", "hello")];
-        let request = ChatRequest { model: "test/model", messages: &messages, temperature: None, max_tokens: None, stream: true, tools: None, tool_choice: None };
         let streams_for_task = streams.clone();
         let task = tokio::spawn(async move {
+            let messages = vec![msg("user", "hello")];
+            let request = ChatRequest { model: "test/model", messages: &messages, temperature: None, max_tokens: None, stream: true, tools: None, tool_choice: None };
             run_registered_chat(&client, &streams_for_task, "active-cancel", "test-key", &request, CancellationToken::new(), |_| {}).await
         });
         tokio::time::sleep(Duration::from_millis(100)).await;
