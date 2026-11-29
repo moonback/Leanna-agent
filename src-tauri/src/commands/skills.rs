@@ -160,7 +160,10 @@ fn read_skill_dir(root: &Path, dir: &Path, state: &HashMap<String, bool>, approv
     let version = frontmatter_value(frontmatter, "version").unwrap_or("1.0.0").to_string();
     let category = frontmatter_value(frontmatter, "category").unwrap_or("general").to_string();
     let dependencies = parse_dependencies(frontmatter);
-    let permissions: Vec<String> = parse_manifest_list(frontmatter, "permissions").into_iter().filter(|p| ALLOWED_SKILL_PERMISSIONS.contains(&p.as_str())).collect();
+    let permissions = parse_manifest_list(frontmatter, "permissions");
+    if permissions.iter().any(|p| !ALLOWED_SKILL_PERMISSIONS.contains(&p.as_str())) {
+        return Err(AppError::Validation(format!("Permission non reconnue dans le Skill {name}.")));
+    }
     let approved_permissions = approvals.get(declared_name).cloned().unwrap_or_default().into_iter().filter(|p| permissions.contains(p)).collect();
     if !valid_name(declared_name) || description.len() > 1000 {
         return Err(AppError::Validation(format!("Métadonnées invalides pour le Skill {name}.")));
@@ -387,7 +390,11 @@ pub async fn skills_import_github(repository_url: String, app: AppHandle) -> App
     let response = client.get(&tree_url).send().await.map_err(|e| AppError::Validation(format!("Lecture GitHub impossible: {e}")))?;
     if !response.status().is_success() { return Err(AppError::Validation(format!("GitHub a répondu {}.", response.status()))); }
     let tree: serde_json::Value = response.json().await.map_err(|e| AppError::Validation(format!("Arborescence GitHub invalide: {e}")))?;
+    if tree.get("truncated").and_then(|v| v.as_bool()).unwrap_or(false) {
+        return Err(AppError::Validation("Arborescence GitHub trop volumineuse pour être importée de façon sûre.".into()));
+    }
     let entries = tree.get("tree").and_then(|v| v.as_array()).ok_or_else(|| AppError::Validation("Arborescence Git invalide.".into()))?;
+    if entries.len() > 10_000 { return Err(AppError::Validation("Dépôt GitHub trop volumineux.".into())); }
     let prefix = prefix.trim_matches('/');
     let skill_prefix = if prefix.is_empty() { String::new() } else { format!("{prefix}/") };
     let skill_md_path = format!("{skill_prefix}SKILL.md");
@@ -416,6 +423,7 @@ pub async fn skills_import_github(repository_url: String, app: AppHandle) -> App
             let raw_url = format!("https://raw.githubusercontent.com/{owner}/{repo}/{reference}/{path}");
             let response = client.get(raw_url).send().await.map_err(|e| AppError::Validation(format!("Téléchargement de {relative}: {e}")))?;
             if !response.status().is_success() { return Err(AppError::Validation(format!("Téléchargement de {relative}: HTTP {}.", response.status()))); }
+            if response.content_length().unwrap_or(0) > 5 * 1024 * 1024 { return Err(AppError::Validation("Un fichier du Skill dépasse la limite de 5 Mo.".into())); }
             let bytes = response.bytes().await.map_err(|e| AppError::Validation(format!("Lecture de {relative}: {e}")))?;
             total = total.saturating_add(bytes.len() as u64);
             if total > 5 * 1024 * 1024 { return Err(AppError::Validation("Un Skill importé ne peut pas dépasser 5 Mo.".into())); }
@@ -433,4 +441,31 @@ pub async fn skills_import_github(repository_url: String, app: AppHandle) -> App
     }.await;
     if result.is_err() { let _ = fs::remove_dir_all(&staging_root); }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_inline_and_block_dependencies() {
+        let block = "name: demo\ndependencies:\n  - alpha\n  - beta\n";
+        assert_eq!(parse_dependencies(block), vec!["alpha", "beta"]);
+        let inline = "name: demo\ndependencies: [alpha, \"beta\"]\n";
+        assert_eq!(parse_dependencies(inline), vec!["alpha", "beta"]);
+    }
+
+    #[test]
+    fn parses_declared_permissions() {
+        let manifest = "permissions:\n  - filesystem.read\n  - network\n";
+        assert_eq!(parse_manifest_list(manifest, "permissions"), vec!["filesystem.read", "network"]);
+    }
+
+    #[test]
+    fn rejects_unsafe_remote_path_segments() {
+        assert!(valid_remote_segment("react-expert"));
+        assert!(!valid_remote_segment(".."));
+        assert!(!valid_remote_segment("../outside"));
+        assert!(!valid_remote_segment("folder/name"));
+    }
 }
