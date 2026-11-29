@@ -92,7 +92,6 @@ pub async fn memory_search(
             return Err(AppError::Validation("Type de mémoire invalide.".into()));
         }
     }
-    let pattern = format!("%{}%", needle.to_lowercase());
     let rows = sqlx::query(
         "SELECT id,agent_id,kind,key,content,run_id,created_at,updated_at
          FROM memory_entries WHERE agent_id=? AND (? IS NULL OR kind=?)
@@ -102,7 +101,6 @@ pub async fn memory_search(
     .bind(&agent_id).bind(&kind).bind(&kind).bind(needle.to_lowercase()).bind(needle.to_lowercase())
     .bind(limit.unwrap_or(100).clamp(1, 500))
     .fetch_all(&db.pool).await?;
-    let _ = pattern;
     Ok(rows.into_iter().map(from_row).collect())
 }
 
