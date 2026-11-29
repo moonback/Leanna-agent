@@ -12,6 +12,8 @@ import { SettingsPage } from "@/pages/settings";
 import { ToolsPage } from "@/pages/tools";
 import { SecurityPage } from "@/pages/security";
 import { ActivityPage } from "@/pages/activity";
+import { MemoryPage } from "@/pages/memory";
+import { MonitorPage } from "@/pages/monitor";
 
 const IMPLEMENTED: Record<string, ReactNode> = {
   "/": <DashboardPage />,
@@ -20,6 +22,8 @@ const IMPLEMENTED: Record<string, ReactNode> = {
   "/tools": <ToolsPage />,
   "/security": <SecurityPage />,
   "/activity": <ActivityPage />,
+  "/memory": <MemoryPage />,
+  "/monitor": <MonitorPage />,
   "/settings": <SettingsPage />,
 };
 

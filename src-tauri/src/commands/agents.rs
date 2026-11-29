@@ -46,6 +46,18 @@ pub async fn agents_create(input:AgentInput,db:State<'_,Database>)->AppResult<Ag
  sqlx::query("INSERT INTO agents(id,name,description,system_prompt,model_id,temperature,max_tokens,timeout_secs,max_iterations,budget_usd) VALUES(?,?,?,?,?,?,?,?,?,?)")
  .bind(&id).bind(input.name.trim()).bind(&input.description).bind(&input.system_prompt).bind(&input.model_id).bind(input.temperature).bind(input.max_tokens as i64).bind(input.timeout_secs as i64).bind(input.max_iterations as i64).bind(input.budget_usd).execute(&db.pool).await?;
  sqlx::query("INSERT INTO agent_permissions(agent_id, max_iterations, timeout_secs, budget_usd) VALUES(?,?,?,?)").bind(&id).bind(input.max_iterations as i64).bind(input.timeout_secs as i64).bind(input.budget_usd).execute(&db.pool).await?;
+ let defaults:Option<String>=sqlx::query_scalar("SELECT value FROM application_settings WHERE key='permissions.defaults'").fetch_optional(&db.pool).await?;
+ if let Some(raw)=defaults {
+  if let Ok(v)=serde_json::from_str::<serde_json::Value>(&raw) {
+   let read=v.get("fsRead").and_then(|x|x.as_bool()).unwrap_or(false);
+   let write=v.get("fsWrite").and_then(|x|x.as_bool()).unwrap_or(false);
+   let delete=v.get("fsDelete").and_then(|x|x.as_bool()).unwrap_or(false);
+   let network=v.get("networkEnabled").and_then(|x|x.as_bool()).unwrap_or(false);
+   let approval=v.get("approvalMode").and_then(|x|x.as_str()).filter(|x|["manual","auto","deny"].contains(x)).unwrap_or("manual");
+   sqlx::query("UPDATE agent_permissions SET fs_read=?,fs_write=?,fs_delete=?,network_enabled=?,approval_mode=? WHERE agent_id=?")
+    .bind(read as i64).bind(write as i64).bind(delete as i64).bind(network as i64).bind(approval).bind(&id).execute(&db.pool).await?;
+  }
+ }
  audit::record(&db.pool,"agent.created",Outcome::Success,Some(&id),json!({})).await?; load(&db.pool,&id).await
 }
 #[tauri::command]
@@ -100,6 +112,8 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
  let control=Control{cancel:CancellationToken::new(),paused:Arc::new(AtomicBool::new(false))};
  state.runs.lock().map_err(|_|AppError::Validation("État runtime indisponible".into()))?.insert(run.clone(),control.clone());
  let _=sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content) VALUES(?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind(0i64).bind("user").bind(&mission).execute(&db.pool).await?;
+ sqlx::query("INSERT INTO memory_entries(id,agent_id,kind,key,content,run_id) VALUES(?,?, 'mission','mission',?,?)")
+  .bind(uuid::Uuid::new_v4().to_string()).bind(&agent_id).bind(&mission).bind(&run).execute(&db.pool).await?;
  let enabled_tools:Vec<String>=sqlx::query_scalar("SELECT r.tool_id FROM tool_registry r JOIN agent_tools a ON a.tool_id=r.tool_id WHERE r.enabled=1 AND a.agent_id=? AND a.policy='allowed' ORDER BY r.tool_id").bind(&agent_id).fetch_all(&db.pool).await?;
  let tool_defs=crate::tools::registry::tool_definitions(&enabled_tools);
  let started=Instant::now(); let mut messages=vec![
@@ -135,6 +149,10 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
   let assistant=ChatMessage{role:"assistant".into(),content:out.content.clone(),tool_calls:if calls.is_empty(){None}else{Some(calls.clone())},tool_call_id:None,name:None};
   let call_json=if calls.is_empty(){None}else{Some(serde_json::to_string(&calls).unwrap_or_else(|_|"[]".into()))};
   sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content,tool_calls) VALUES(?,?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind(messages.len() as i64).bind("assistant").bind(&out.content).bind(call_json).execute(&db.pool).await?;
+  if !out.content.trim().is_empty() {
+   sqlx::query("INSERT INTO memory_entries(id,agent_id,kind,key,content,run_id) VALUES(?,?, 'conversation',NULL,?,?)")
+    .bind(uuid::Uuid::new_v4().to_string()).bind(&agent_id).bind(&out.content).bind(&run).execute(&db.pool).await?;
+  }
   messages.push(assistant);
   if !calls.is_empty() {
    let _=on_event.send(RunEvent::Step{run_id:run.clone(),step,status:"tools".into(),message:format!("Exécution de {} appel(s) d'outil",calls.len())});
@@ -147,6 +165,8 @@ pub async fn agents_run(agent_id:String,mission:String,on_event:Channel<RunEvent
     let result_text=serde_json::to_string(&result).unwrap_or_else(|_|"{\"error\":\"Résultat indisponible\"}".into());
     let tool_message=ChatMessage{role:"tool".into(),content:result_text.clone(),tool_calls:None,tool_call_id:Some(call.id.clone()),name:Some(call.function.name.clone())};
     sqlx::query("INSERT INTO agent_messages(id,run_id,seq,role,content,tool_call_id) VALUES(?,?,?,?,?,?)").bind(uuid::Uuid::new_v4().to_string()).bind(&run).bind((messages.len()) as i64).bind("tool").bind(&result_text).bind(&call.id).execute(&db.pool).await?;
+    sqlx::query("INSERT INTO memory_entries(id,agent_id,kind,key,content,run_id) VALUES(?,?, 'conversation',NULL,?,?)")
+     .bind(uuid::Uuid::new_v4().to_string()).bind(&agent_id).bind(&result_text).bind(&run).execute(&db.pool).await?;
     messages.push(tool_message);
    }
    if step==a.max_iterations {final_status="failed".into();failure=Some("Nombre maximal d'itérations atteint après un appel d'outil.".into());break}

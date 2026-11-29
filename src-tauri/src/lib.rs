@@ -6,7 +6,7 @@ pub mod openrouter;
 pub mod security;
 pub mod tools;
 use tauri::Manager;
-use commands::{agents as ag, openrouter as or, tools as tl, security as sec};
+use commands::{agents as ag, openrouter as or, tools as tl, security as sec, memory as mem, monitor as mon, settings as set};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
  tauri::Builder::default().setup(|app| {
@@ -25,6 +25,9 @@ pub fn run() {
   ag::agents_list,ag::agents_create,ag::agents_update,ag::agents_duplicate,ag::agents_delete,
   ag::agents_run,ag::agents_pause,ag::agents_resume,ag::agents_stop,ag::agents_history,
   tl::tools_list,tl::tools_set_registry_enabled,tl::tools_set_agent_enabled,tl::tools_get_permissions,tl::tools_set_permissions,
-  sec::security_pending_approvals,sec::security_approve_once,sec::security_reject,sec::security_revoke_permissions,sec::security_activity,sec::security_run_timeline,sec::security_stop_all
+  sec::security_pending_approvals,sec::security_approve_once,sec::security_reject,sec::security_revoke_permissions,sec::security_activity,sec::security_run_timeline,sec::security_stop_all,
+  mem::memory_list,mem::memory_search,mem::memory_create,mem::memory_update,mem::memory_delete,
+  mon::monitor_snapshot,mon::monitor_usage,
+  set::settings_get,set::settings_set,set::database_backup_create,set::database_backup_list
  ]).run(tauri::generate_context!()).expect("error while running Leanna");
 }
