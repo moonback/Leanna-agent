@@ -15,6 +15,7 @@ export const agents={
  schedule:(input:{agentId:string;mission:string;scheduledAt:string})=>call<ScheduledMission>("agents_schedule_create",{input}),
  schedules:()=>call<ScheduledMission[]>("agents_schedule_list"),
  claimDue:()=>call<Array<{id:string;agentId:string;mission:string}>>("agents_schedule_claim_due"),
+ recoverSchedules:()=>call<void>("agents_schedule_recover"),
  finishSchedule:(scheduleId:string,runId:string|null,success:boolean)=>call<void>("agents_schedule_finish",{scheduleId,runId,success}),
  cancelSchedule:(scheduleId:string)=>call<void>("agents_schedule_cancel",{scheduleId}),
  run:(agentId:string,mission:string,onEvent:(event:RunEvent)=>void)=>{
