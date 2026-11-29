@@ -2,7 +2,7 @@ export type ChatMessageStatus = "pending" | "streaming" | "completed" | "cancell
 
 export interface ChatMessageLifecycle {
   id: string;
-  requestId: string;
+  requestId?: string;
   content: string;
   status: ChatMessageStatus;
   error?: ChatRequestError;
