@@ -26,7 +26,7 @@ permissions:
 
 ## Installation et activation
 
-La page `/skills` prend en charge l'import depuis un dossier local et l'installation depuis un dépôt GitHub public. Pour GitHub, utiliser une URL de dépôt avec le fichier `SKILL.md` à sa racine, ou une URL de dossier au format `https://github.com/owner/repository/tree/branch/path/to/skill`.
+La page `/skills` permet de créer un Skill personnalisé avec son nom, sa description, sa version, sa catégorie et ses instructions Markdown. Elle prend aussi en charge l'import depuis un dossier local et l'installation depuis un dépôt GitHub public. Pour GitHub, utiliser une URL de dépôt avec le fichier `SKILL.md` à sa racine, ou une URL de dossier au format `https://github.com/owner/repository/tree/branch/path/to/skill`.
 
 L'import GitHub utilise l'API GitHub et les fichiers bruts HTTPS. Il refuse les liens symboliques et fichiers spéciaux, limite l'arborescence à 10 000 entrées, l'installation à 100 fichiers et 5 Mo, et valide les chemins avant écriture. Les branches dont le nom contient un slash ne sont pas encore prises en charge dans les URL de dossier.
 
