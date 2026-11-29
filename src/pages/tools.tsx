@@ -28,8 +28,8 @@ export function ToolsPage(){
  const [explorerTruncated,setExplorerTruncated]=useState(false);
  const [preview,setPreview]=useState<Awaited<ReturnType<typeof toolsService.explorerPreview>>|null>(null);
  const explorerRoot=draft.allowedDirs.includes(selectedExplorerRoot)?selectedExplorerRoot:(draft.allowedDirs[0]??"");
- const loadExplorer=useCallback(async(path:string)=>{if(!agentId)return;try{const result=await toolsService.explorerList(agentId,path);setExplorerPath(result.path);setExplorerEntries(result.entries);setExplorerTruncated(result.truncated);setPreview(null);}catch(error){toast.error("Exploration impossible",{description:String(error)});}},[agentId]);
- const openPreview=useCallback(async(path:string)=>{if(!agentId)return;try{setPreview(await toolsService.explorerPreview(agentId,path));}catch(error){toast.error("Aperçu impossible",{description:String(error)});}},[agentId]);
+ const loadExplorer=useCallback(async(path:string)=>{if(!agentId)return;setExplorerPath(path);setExplorerEntries([]);setPreview(null);try{const result=await toolsService.explorerList(agentId,path);setExplorerPath(result.path);setExplorerEntries(result.entries);setExplorerTruncated(result.truncated);setPreview(null);}catch(error){toast.error("Exploration impossible",{description:String(error)});}},[agentId]);
+ const openPreview=useCallback(async(path:string)=>{if(!agentId)return;setPreview(null);try{setPreview(await toolsService.explorerPreview(agentId,path));}catch(error){toast.error("Aperçu impossible",{description:String(error)});}},[agentId]);
 
  useEffect(()=>{const firstAgent=agents.data?.[0];if(!agentId&&firstAgent)setAgentId(firstAgent.id)},[agents.data,agentId]);
  useEffect(()=>{if(api.permissions.data)setDraft(api.permissions.data)},[api.permissions.data]);
