@@ -111,7 +111,7 @@ async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,exec
  }
  let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM tool_executions WHERE run_id=? AND id<>?").bind(run_id).bind(execution_id).fetch_one(pool).await?;
  if count>=max_actions{return Err(AppError::Validation("Limite d'actions de l'agent atteinte.".into()))}
- if execute==0 && !d.permissions.is_empty(){return Err(AppError::Validation("Permission d'exécution des outils refusée.".into()))}
+ if execute==0{return Err(AppError::Validation("Permission d'exécution des outils refusée.".into()))}
  for permission in d.permissions {match *permission{
   "fs_read" if read==0=>return Err(AppError::Validation("Permission de lecture de fichiers refusée.".into())),
   "fs_write"=>{
