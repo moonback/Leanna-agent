@@ -119,3 +119,7 @@ Le frontend communique avec le backend via les commandes IPC Tauri. Les accès s
 ## Contribution
 
 Avant de proposer une modification, exécuter les vérifications frontend et Rust pertinentes. Toute nouvelle évolution de schéma doit passer par une migration SQL additive. Les changements de sécurité doivent conserver le principe du refus par défaut et être couverts par des tests.
+
+## Skills — compétences spécialisées
+
+Leanna peut découvrir et activer des Skills à la demande. Placez chaque Skill dans `.leanna/skills/<nom>/SKILL.md` depuis le répertoire de travail, ou dans le dossier `skills/` de la configuration locale de Leanna. Les métadonnées `name` et `description` du frontmatter servent à la découverte et à l'activation automatique selon la mission. Les ressources complémentaires sont consultables via les commandes IPC Skills. Les scripts ne sont pas exécutés automatiquement. Voir [la documentation des Skills](docs/skills.md) pour les emplacements, l'API et les limites de sécurité.
