@@ -17,7 +17,7 @@ export function ModelsPage() {
       <div className="space-y-1">
         <h2 className="text-xl font-semibold tracking-tight">{t("Modèles")}</h2>
         <p className="text-sm text-muted-foreground">
-          Catalogue OpenRouter récupéré en direct. Choisissez vos favoris et le modèle par défaut des agents.
+          {t("Catalogue OpenRouter récupéré en direct. Choisissez vos favoris et le modèle par défaut des agents.")}
         </p>
       </div>
       <ApiKeyCard />
