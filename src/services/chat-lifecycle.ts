@@ -47,7 +47,10 @@ export function settleChatMessage<T extends ChatMessageLifecycle>(
 
 export function classifyChatError(error: unknown): ChatRequestError {
   const raw = error instanceof Error ? error.message : String(error);
-  const normalized = raw.toLowerCase();
+  const code = typeof error === "object" && error !== null && "code" in error
+    ? String((error as { code?: unknown }).code ?? "")
+    : "";
+  const normalized = `${code} ${raw}`.toLowerCase();
   let category: ChatErrorCategory = "unknown";
   let message = "La requête n'a pas pu aboutir.";
 
