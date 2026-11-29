@@ -1,6 +1,8 @@
 use std::{net::IpAddr, path::Path};
 use serde::{Deserialize,Serialize};
 use serde_json::{json,Value};
+use sha2::{Digest,Sha256};
+use crate::audit::{self,Outcome};
 use tauri::State;
 use crate::{core::error::{AppError,AppResult},database::Database,tools::{registry::{descriptor,registry,ToolDescriptor},ToolContext}};
 
@@ -105,9 +107,17 @@ async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,exec
  if count>=max_actions{return Err(AppError::Validation("Limite d'actions de l'agent atteinte.".into()))}
  for permission in d.permissions {match *permission{"fs_read" if read==0=>return Err(AppError::Validation("Permission de lecture de fichiers refusée.".into())),"fs_write" if write==0=>return Err(AppError::Validation("Permission d'écriture de fichiers refusée.".into())),"network" if network==0=>return Err(AppError::Validation("Permission réseau refusée.".into())),_=>{}}}
  let ctx=ToolContext{allowed_dirs:serde_json::from_str(&dirs).unwrap_or_default(),allowed_domains:serde_json::from_str(&domains).unwrap_or_default(),allowed_methods:serde_json::from_str(&methods).unwrap_or_else(|_|vec!["GET".into()])};
+ if d.risk_level=="critical"{audit::record(pool,"tool.critical_blocked",Outcome::Denied,Some(agent_id),json!({"runId":run_id,"tool":d.id})).await?;return Err(AppError::Validation("Risque CRITICAL : refusé par défaut.".into()))}
  if approval_mode=="deny"{return Err(AppError::Validation("Les outils sont bloqués par le mode de sécurité de l'agent.".into()))}
  if approval_mode=="manual"{
   sqlx::query("UPDATE tool_executions SET status='awaiting_approval',error='Approbation manuelle requise' WHERE id=?").bind(execution_id).execute(pool).await?;
+  let canonical=serde_json::to_string(args).map_err(|_|AppError::Validation("Paramètres invalides.".into()))?;
+  let mut hasher=Sha256::new();hasher.update(d.id.as_bytes());hasher.update(b"\n");hasher.update(canonical.as_bytes());let hash=format!("{:x}",hasher.finalize());
+  let action=args.get("operation").and_then(Value::as_str).unwrap_or(d.name);
+  let paths=args.get("path").and_then(Value::as_str).map(|p|vec![p]).unwrap_or_default();
+  sqlx::query("INSERT INTO approval_requests(id,run_id,agent_id,tool_execution_id,tool_id,action,params,params_hash,affected_paths,risk_level,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(uuid::Uuid::new_v4().to_string()).bind(run_id).bind(agent_id).bind(execution_id).bind(d.id).bind(action).bind(&canonical).bind(hash).bind(serde_json::to_string(&paths).unwrap_or_else(|_|"[]".into())).bind(d.risk_level).bind("Approbation manuelle requise pour cette action précise").execute(pool).await?;
+  audit::record(pool,"tool.approval_requested",Outcome::Info,Some(agent_id),json!({"runId":run_id,"tool":d.id,"riskLevel":d.risk_level})).await?;
   return Err(AppError::Validation("Approbation manuelle requise ; l'outil n'a pas été exécuté.".into()))
  }
  sqlx::query("UPDATE tool_executions SET status='running' WHERE id=?").bind(execution_id).execute(pool).await?;
