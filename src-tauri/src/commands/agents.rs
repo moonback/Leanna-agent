@@ -258,8 +258,10 @@ pub async fn agents_schedule_recover(db:State<'_,Database>)->AppResult<()>{
 
 #[cfg(test)]
 mod cancellation_finalization_tests {
- use super::{honor_late_cancellation, run_agent_provider_step};
+ use super::{honor_late_cancellation, run_agent_provider_step, RunEvent};
  use crate::openrouter::{OpenRouterClient, types::{ChatMessage, ChatRequest}};
+ use tauri::ipc::{Channel, InvokeResponseBody};
+ use std::sync::{Arc, Mutex};
  use std::time::Duration;
  use tokio_util::sync::CancellationToken;
  use wiremock::{matchers::{method, path}, Mock, MockServer, ResponseTemplate};
@@ -338,6 +340,39 @@ mod cancellation_finalization_tests {
   assert!(outcome.cancelled);
  }
 
+
+ #[test]
+ fn run_channel_delivers_ordered_events_and_cancelled_finalization() {
+  let received = Arc::new(Mutex::new(Vec::<String>::new()));
+  let sink = received.clone();
+  let channel = Channel::<RunEvent>::new(move |body| {
+   if let InvokeResponseBody::Json(json) = body {
+    sink.lock().unwrap().push(json);
+   }
+   Ok(())
+  });
+
+  channel.send(RunEvent::Step {
+   run_id: "run-1".into(), step: 1, status: "reasoning".into(), message: "start".into()
+  }).unwrap();
+  channel.send(RunEvent::Delta { run_id: "run-1".into(), text: "partial".into() }).unwrap();
+
+  let mut status = "completed".to_string();
+  honor_late_cancellation(&mut status, true);
+  channel.send(RunEvent::Finished {
+   run_id: "run-1".into(), status, cost_usd: 0.0, error: None
+  }).unwrap();
+
+  let received = received.lock().unwrap();
+  assert_eq!(received.len(), 3);
+  let events: Vec<serde_json::Value> = received.iter()
+   .map(|json| serde_json::from_str(json).unwrap())
+   .collect();
+  assert_eq!(events[0]["type"], "step");
+  assert_eq!(events[1]["type"], "delta");
+  assert_eq!(events[2]["type"], "finished");
+  assert_eq!(events[2]["status"], "cancelled");
+ }
 
  #[test]
  fn cancellation_requested_after_provider_completion_wins_before_finished_event() {
