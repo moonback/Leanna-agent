@@ -157,8 +157,8 @@ pub async fn gemini_live_create_token() -> AppResult<GeminiLiveToken> {
     eprintln!("[Gemini Live] Réponse HTTP reçue : status={}", status.as_u16());
     if !status.is_success() {
         // Google renvoie ici le détail utile (code, message et raison). Ne jamais journaliser la clé API.
-        let diagnostic = if response_text.len() > 4000 {
-            format!("{}…[tronqué]", &response_text[..response_text.floor_char_boundary(4000)])
+        let diagnostic = if response_text.chars().count() > 4000 {
+            format!("{}…[tronqué]", response_text.chars().take(4000).collect::<String>())
         } else {
             response_text.clone()
         };
