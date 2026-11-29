@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "@/lib/i18n";
 import { globalSearch, type GlobalSearchCategory, type GlobalSearchResult } from "@/services/global-search";
 
+const normalizeSearch = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+
 type SearchOption = {
   key: string;
   title: string;
@@ -66,7 +68,7 @@ export function GlobalSearch() {
     });
     const sections: SearchOption[] = NAV_ITEMS
       .filter((item) => !q || [item.label, item.description, t(item.label), t(item.description)]
-        .some((value) => value.toLowerCase().includes(q)))
+        .some((value) => normalizeSearch(value).includes(normalizeSearch(q))))
       .map((item) => ({
         key: `section:${item.path}`,
         title: t(item.label),
