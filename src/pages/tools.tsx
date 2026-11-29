@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useCallback,useEffect,useState} from "react";
 import {useTranslation} from "@/lib/i18n";
 import {FolderPlus,Shield,RefreshCw,Trash2,FolderOpen,FileText,ChevronUp} from "lucide-react";
 import {toast} from "sonner";
@@ -28,12 +28,12 @@ export function ToolsPage(){
  const [explorerTruncated,setExplorerTruncated]=useState(false);
  const [preview,setPreview]=useState<Awaited<ReturnType<typeof toolsService.explorerPreview>>|null>(null);
  const explorerRoot=draft.allowedDirs.includes(selectedExplorerRoot)?selectedExplorerRoot:(draft.allowedDirs[0]??"");
- const loadExplorer=async(path:string)=>{if(!agentId)return;try{const result=await toolsService.explorerList(agentId,path);setExplorerPath(result.path);setExplorerEntries(result.entries);setExplorerTruncated(result.truncated);setPreview(null);}catch(error){toast.error("Exploration impossible",{description:String(error)});}};
- const openPreview=async(path:string)=>{if(!agentId)return;try{setPreview(await toolsService.explorerPreview(agentId,path));}catch(error){toast.error("Aperçu impossible",{description:String(error)});}};
+ const loadExplorer=useCallback(async(path:string)=>{if(!agentId)return;try{const result=await toolsService.explorerList(agentId,path);setExplorerPath(result.path);setExplorerEntries(result.entries);setExplorerTruncated(result.truncated);setPreview(null);}catch(error){toast.error("Exploration impossible",{description:String(error)});}},[agentId]);
+ const openPreview=useCallback(async(path:string)=>{if(!agentId)return;try{setPreview(await toolsService.explorerPreview(agentId,path));}catch(error){toast.error("Aperçu impossible",{description:String(error)});}},[agentId]);
 
  useEffect(()=>{const firstAgent=agents.data?.[0];if(!agentId&&firstAgent)setAgentId(firstAgent.id)},[agents.data,agentId]);
  useEffect(()=>{if(api.permissions.data)setDraft(api.permissions.data)},[api.permissions.data]);
- useEffect(()=>{if(agentId&&draft.fsRead&&explorerRoot)void loadExplorer(explorerRoot);else{setExplorerPath("");setExplorerEntries([]);setPreview(null);}},[agentId,draft.fsRead,explorerRoot]);
+ useEffect(()=>{if(agentId&&draft.fsRead&&explorerRoot)void loadExplorer(explorerRoot);else{setExplorerPath("");setExplorerEntries([]);setPreview(null);}},[agentId,draft.fsRead,explorerRoot,loadExplorer]);
  const patch=(p:Partial<AgentToolPermissions>)=>setDraft(v=>({...v,...p}));
  const toggleMethod=(method:string)=>patch({allowedMethods:draft.allowedMethods.includes(method)?draft.allowedMethods.filter(x=>x!==method):[...draft.allowedMethods,method]});
  return <div className="space-y-6">
@@ -86,13 +86,14 @@ export function ToolsPage(){
    <div><h3 className="font-semibold">Explorateur de fichiers</h3><p className="text-xs text-muted-foreground">Navigation limitée aux dossiers autorisés. Aperçu texte limité à 256 Kio ; les liens et fichiers non pris en charge sont ignorés.</p></div>
    <Card className="space-y-3 p-4">
     {!draft.fsRead||!explorerRoot?<p className="text-sm text-muted-foreground">Activez la lecture et ajoutez au moins un dossier autorisé pour utiliser l'explorateur.</p>:<>
-     <div className="space-y-2"><Label>Dossier racine</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={explorerRoot} onChange={e=>{setSelectedExplorerRoot(e.target.value);void loadExplorer(e.target.value);}}>{draft.allowedDirs.map(dir=><option key={dir} value={dir}>{dir}</option>)}</select></div><div className="flex flex-wrap items-center gap-2"><code className="min-w-0 flex-1 break-all text-xs">{explorerPath||explorerRoot}</code><Button type="button" size="sm" variant="outline" disabled={!explorerPath||explorerPath===explorerRoot} onClick={()=>{const parent=explorerPath.replace(/[\\/][^\\/]+$/,"");void loadExplorer(parent||explorerRoot);}}><ChevronUp/> Parent</Button><Button type="button" size="sm" variant="outline" onClick={()=>void loadExplorer(explorerPath||explorerRoot)}><RefreshCw/> Actualiser</Button></div>
+     <div className="space-y-2"><Label>Dossier racine</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={explorerRoot} onChange={e=>setSelectedExplorerRoot(e.target.value)}>{draft.allowedDirs.map(dir=><option key={dir} value={dir}>{dir}</option>)}</select></div><div className="flex flex-wrap items-center gap-2"><code className="min-w-0 flex-1 break-all text-xs">{explorerPath||explorerRoot}</code><Button type="button" size="sm" variant="outline" disabled={!explorerPath||explorerPath===explorerRoot} onClick={()=>{const parent=explorerPath.replace(/[\\/][^\\/]+$/,"");void loadExplorer(parent||explorerRoot);}}><ChevronUp/> Parent</Button><Button type="button" size="sm" variant="outline" onClick={()=>void loadExplorer(explorerPath||explorerRoot)}><RefreshCw/> Actualiser</Button></div>
      {explorerEntries.length===0?<p className="text-xs text-muted-foreground">Dossier vide ou non chargé.</p>:<ul className="max-h-64 space-y-1 overflow-auto">{explorerEntries.map(entry=>{const sep=(explorerPath||explorerRoot).includes("\\")?"\\":"/";const child=(explorerPath||explorerRoot).replace(/[\\/]$/,"")+sep+entry.name;return <li key={child}><div className="flex items-center gap-2 rounded-md border px-2 py-1.5"><span className="min-w-0 flex-1 truncate text-sm">{entry.kind==="directory"?"Dossier":"Fichier"} · {entry.name}</span><span className="text-xs text-muted-foreground">{entry.kind==="file"?Math.ceil(entry.size/1024)+" Kio":""}</span>{entry.kind==="directory"?<Button type="button" size="sm" variant="outline" onClick={()=>void loadExplorer(child)}><FolderOpen/> Ouvrir</Button>:entry.kind==="file"?<Button type="button" size="sm" variant="outline" onClick={()=>void openPreview(child)}><FileText/> Aperçu</Button>:null}</div></li>})}</ul>}
      {explorerTruncated&&<p className="text-xs text-muted-foreground">Affichage limité aux 200 premières entrées.</p>}
      {preview&&<div className="space-y-2 border-t pt-3"><div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{preview.name} · {preview.extension.toUpperCase()}</span><Button type="button" size="sm" variant="ghost" onClick={()=>setPreview(null)}>Fermer</Button></div><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-xs">{preview.content}</pre></div>}
     </>}
    </Card>
   </section>}
+  <p className="text-xs text-muted-foreground">La permission « Exécution des outils » autorise uniquement les outils déclarés et activés. Elle n’ajoute aucun shell ni exécution de code arbitraire.</p>
   <Card className="space-y-2 p-4"><div className="flex items-center gap-2 font-medium"><Shield className="size-4"/> Garanties d'exécution</div><ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground"><li>Aucun shell, exécutable, eval ou chargement de code arbitraire.</li><li>Chaque appel passe par le registre, le schéma JSON, les permissions et le quota de l'agent.</li><li>Les exécutions et leurs résultats sont persistés dans SQLite.</li><li>Les requêtes HTTP utilisent une liste de domaines, un contrôle DNS/IP et aucun suivi de redirection.</li></ul></Card>
  </div>;
 }
