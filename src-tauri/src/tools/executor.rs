@@ -1,6 +1,6 @@
 use std::{fs, net::{IpAddr, ToSocketAddrs}, path::{Component, Path, PathBuf}, time::Duration};
 use futures_util::StreamExt;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use crate::core::error::{AppError, AppResult};
 use super::{calculator, registry::{descriptor, ToolDescriptor}};
 
