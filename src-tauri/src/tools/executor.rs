@@ -111,14 +111,17 @@ fn text_search(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     } Ok(json!({"matches":matches,"filesScanned":scanned}))
 }
 fn is_public(ip:IpAddr)->bool{match ip{
-    IpAddr::V4(v)=>!(v.is_private()||v.is_loopback()||v.is_link_local()||v.is_broadcast()||v.is_unspecified()||v.is_multicast()||v.octets()[0]==0||v.octets()[0]>=224||v.octets()[0]==100&& (64..=127).contains(&v.octets()[1])||v.octets()[0]==192&&v.octets()[1]==0&&v.octets()[2]==0),
-    IpAddr::V6(v)=>!(v.is_loopback()||v.is_unspecified()||v.is_multicast()||v.is_unicast_link_local()||(v.segments()[0]&0xfe00)==0xfc00||v.to_ipv4_mapped().is_some_and(|v4|!is_public(IpAddr::V4(v4))))
+    IpAddr::V4(v)=>!(v.is_private()||v.is_loopback()||v.is_link_local()||v.is_broadcast()||v.is_unspecified()||v.is_multicast()||v.octets()[0]==0||v.octets()[0]>=224||v.octets()[0]==100&& (64..=127).contains(&v.octets()[1])||v.octets()[0]==192&&v.octets()[1]==0&&v.octets()[2]==0||v.octets()[0]==192&&v.octets()[1]==0&&v.octets()[2]==2||v.octets()[0]==198&&(v.octets()[1]==18||v.octets()[1]==19||v.octets()[1]==51&&v.octets()[2]==100)||v.octets()[0]==203&&v.octets()[1]==0&&v.octets()[2]==113),
+    IpAddr::V6(v)=>!(v.is_loopback()||v.is_unspecified()||v.is_multicast()||v.is_unicast_link_local()||(v.segments()[0]&0xfe00)==0xfc00||(v.segments()[0]==0x2001&&v.segments()[1]==0x0db8)||(v.segments()[0]==0x0064&&v.segments()[1]==0xff9b)||v.to_ipv4_mapped().is_some_and(|v4|!is_public(IpAddr::V4(v4))))
 }}
 async fn http_request(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let url=reqwest::Url::parse(args["url"].as_str().unwrap_or_default()).map_err(|_|AppError::Validation("URL invalide.".into()))?;
     if !matches!(url.scheme(),"http"|"https")||url.username()!=""||url.password().is_some(){return Err(AppError::Validation("Seules les URL HTTP(S) sans identifiants sont acceptées.".into()))}
     let host=url.host_str().ok_or_else(||AppError::Validation("Hôte manquant.".into()))?.to_ascii_lowercase();
-    if host=="localhost"||host.ends_with(".localhost")||host.parse::<IpAddr>().is_ok()||!ctx.allowed_domains.iter().any(|d|{let d=d.trim().trim_start_matches("*.").to_ascii_lowercase();host==d||host.ends_with(&format!(".{d}"))}){return Err(AppError::Validation("Domaine non autorisé pour cet agent.".into()))}
+    if host=="localhost"||host.ends_with(".localhost")||host.parse::<IpAddr>().is_ok()||!ctx.allowed_domains.iter().any(|entry|{
+        let entry=entry.trim().to_ascii_lowercase();
+        if let Some(domain)=entry.strip_prefix("*."){host.ends_with(&format!(".{domain}"))}else{host==entry}
+    }){return Err(AppError::Validation("Domaine non autorisé pour cet agent.".into()))}
     let method=args["method"].as_str().unwrap_or("GET").to_uppercase();
     if !ctx.allowed_methods.iter().any(|m|m.eq_ignore_ascii_case(&method)){return Err(AppError::Validation("Méthode HTTP non autorisée.".into()))}
     let port=url.port_or_known_default().filter(|p|*p>0).ok_or_else(||AppError::Validation("Port invalide.".into()))?;
