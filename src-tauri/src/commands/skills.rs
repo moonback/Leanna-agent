@@ -15,7 +15,7 @@ pub struct Skill {
     pub description: String,
     pub path: String,
     pub skill_md: String,
-    pub resources: Vec<String>,
+    pub resources: Vec<String>,\n    pub managed: bool,
 }
 
 fn skill_roots(app: &AppHandle) -> Vec<PathBuf> {
@@ -67,7 +67,7 @@ fn read_skill_dir(root: &Path, dir: &Path) -> AppResult<Option<Skill>> {
     let mut resources = Vec::new();
     collect_resources(&canonical_dir, &canonical_dir, &mut resources, 0)?;
     resources.sort();
-    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources }))
+    Ok(Some(Skill { name: declared_name.to_string(), description, path: canonical_dir.to_string_lossy().to_string(), skill_md: body, resources, managed: false }))
 }
 
 fn collect_resources(root: &Path, current: &Path, out: &mut Vec<String>, depth: usize) -> AppResult<()> {
@@ -89,7 +89,7 @@ fn collect_resources(root: &Path, current: &Path, out: &mut Vec<String>, depth: 
 
 fn discover(app: &AppHandle) -> AppResult<Vec<Skill>> {
     let mut found = Vec::new();
-    for root in skill_roots(app) {
+    let managed_root = app.path().app_config_dir().ok().map(|p| p.join("skills"));\n    for root in skill_roots(app) {
         if !root.is_dir() { continue; }
         let entries = fs::read_dir(&root).map_err(|e| AppError::Validation(format!("Découverte des Skills: {e}")))?;
         for entry in entries {
@@ -190,7 +190,7 @@ pub fn skills_import(source_path: String, app: AppHandle) -> AppResult<Skill> {
         let _ = fs::remove_dir_all(&destination);
         return Err(error);
     }
-    read_skill_dir(&root, &destination)?.ok_or_else(|| AppError::Validation("Le Skill importé est invalide.".into()))
+    let mut imported = read_skill_dir(&root, &destination)?.ok_or_else(|| AppError::Validation("Le Skill importé est invalide.".into()))?;\n    imported.managed = true;\n    Ok(imported)
 }
 
 #[tauri::command]
