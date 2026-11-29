@@ -29,5 +29,5 @@ pub fn registry() -> Vec<ToolDescriptor> {
 }
 pub fn descriptor(id:&str)->Option<ToolDescriptor>{registry().into_iter().find(|t|t.id==id)}
 pub fn tool_definitions(enabled:&[String])->Vec<ToolDefinition>{
-    registry().into_iter().filter(|d|d.enabled&&enabled.iter().any(|id|id==d.id)).map(|d|ToolDefinition{kind:"function",function:ToolFunction{name:d.id,description:d.description,parameters:d.parameters}}).collect()
+    registry().into_iter().filter(|d|d.enabled&&enabled.iter().any(|id|id.as_str()==d.id)).map(|d|ToolDefinition{kind:"function",function:ToolFunction{name:d.id,description:d.description,parameters:d.parameters}}).collect()
 }
