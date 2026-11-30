@@ -36,6 +36,16 @@ pub async fn init(path: PathBuf) -> AppResult<Database> {
     Ok(Database { pool, path })
 }
 
+/// Opens the application database and applies all process-restart recovery steps.
+pub async fn initialize_for_startup(path: PathBuf) -> AppResult<Database> {
+    let db = init(path).await?;
+    sqlx::query("UPDATE scheduled_missions SET status='scheduled', started_at=NULL WHERE status='running'")
+        .execute(&db.pool)
+        .await?;
+    recover_interrupted_runs(&db.pool).await?;
+    Ok(db)
+}
+
 /// Mark agent runs left active or paused by a previous process as interrupted on startup.
 pub async fn recover_interrupted_runs(pool: &SqlitePool) -> AppResult<u64> {
     let mut tx = pool.begin().await?;
@@ -223,4 +233,47 @@ mod tests {
         assert_eq!(agent_status, "idle");
         assert_eq!(recover_interrupted_runs(&db.pool).await.unwrap(), 0);
     }
+    #[tokio::test]
+    async fn startup_initialization_recovers_all_interrupted_database_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(DB_FILE_NAME);
+        let db = init(path.clone()).await.unwrap();
+
+        exec(&db, "INSERT INTO agents (id, name, model_id, status) VALUES ('startup-agent', 'Startup agent', 'm', 'running')").await.unwrap();
+        exec(&db, "INSERT INTO agent_runs (id, agent_id, mission, model_id, status) VALUES ('startup-run', 'startup-agent', 'interrupted mission', 'm', 'running')").await.unwrap();
+        exec(&db, "INSERT INTO scheduled_missions (id, agent_id, mission, scheduled_at, status, started_at) VALUES ('startup-schedule', 'startup-agent', 'scheduled mission', '2099-01-01T00:00:00Z', 'running', '2026-01-01T00:00:00Z')").await.unwrap();
+
+        // Simulate process exit: only the persistent SQLite file survives.
+        db.pool.close().await;
+
+        let db = initialize_for_startup(path).await.unwrap();
+
+        let run: (String, Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT status, error, finished_at FROM agent_runs WHERE id='startup-run'",
+        ).fetch_one(&db.pool).await.unwrap();
+        assert_eq!(run.0, "failed");
+        assert!(run.1.unwrap().contains("Application fermée"));
+        assert!(run.2.is_some());
+
+        let agent_status: String = sqlx::query_scalar(
+            "SELECT status FROM agents WHERE id='startup-agent'",
+        ).fetch_one(&db.pool).await.unwrap();
+        assert_eq!(agent_status, "idle");
+
+        let scheduled: (String, Option<String>) = sqlx::query_as(
+            "SELECT status, started_at FROM scheduled_missions WHERE id='startup-schedule'",
+        ).fetch_one(&db.pool).await.unwrap();
+        assert_eq!(scheduled.0, "scheduled");
+        assert_eq!(scheduled.1, None);
+
+        // Startup recovery is idempotent.
+        db.pool.close().await;
+        let db = initialize_for_startup(dir.path().join(DB_FILE_NAME)).await.unwrap();
+        let status: String = sqlx::query_scalar(
+            "SELECT status FROM agent_runs WHERE id='startup-run'",
+        ).fetch_one(&db.pool).await.unwrap();
+        assert_eq!(status, "failed");
+    }
+
+
 }

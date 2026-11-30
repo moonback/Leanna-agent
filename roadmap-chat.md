@@ -2,14 +2,14 @@
 
 > **Statut :** route dédiée `/chat` implémentée ; les autres évolutions de la roadmap restent à réaliser  
 > **Périmètre :** espace de discussion autonome sur une route dédiée, séparée du dashboard, avec chat OpenRouter et lancement de missions d'agents  
-> **Branche de référence :** `feature/chat-phase-0-integration-recovery` (travaux Phase 0)  
+> **Branche de référence :** `feature/chat-phase-0-startup-recovery` (travaux Phase 0)  
 > **Objectif :** faire évoluer le chat actuel en un véritable espace de travail fiable, lisible, configurable et extensible, sans fragiliser le runtime des agents.
 
 ## Suivi d'implémentation
 
 | Phase | État | Branche |
 |---|---|---|
-| Phase 0 — Fiabiliser le socle | En cours — récupération, persistance et cycles runtime validés sur Windows ; wrappers IPC Webview et scénario complet redémarrage desktop encore à couvrir | `feature/chat-phase-0-integration-recovery` |
+| Phase 0 — Fiabiliser le socle | En cours — récupération et build desktop validés sur Windows ; wrappers IPC Webview et scénario complet redémarrage desktop encore à couvrir | `feature/chat-phase-0-startup-recovery` |
 | Phases 1 à 5 | À commencer | — |
 
 ### Journal de livraison
@@ -23,6 +23,7 @@
 - **CI GitHub :** le run #283 échoue avant l'exécution des étapes du job (`steps: null`), comme les runs précédents #280 et #279. Aucun échec TypeScript/test/build n'est donc remonté par ces runs ; la validation locale reste verte.
 - **Phase 0 / lot récupération et intégration runtime :** au démarrage, les exécutions agent restées `running` ou `paused` sont clôturées comme interrompues et les agents repassent à `idle` ; les tests SQLite couvrent l'idempotence et la fermeture/réouverture de la même base. L'historique local valide les entrées, limite les données à 100 messages et convertit les réponses assistant `pending`/`streaming` retrouvées après redémarrage en erreurs d'interruption en conservant le contenu partiel. Les tests de persistance couvrent les données absentes/corrompues, les entrées invalides, la récupération et la limite d'historique. La commande d'annulation OpenRouter mémorise une demande arrivée avant l'enregistrement du flux et ignore les demandes après clôture. Le client SSE vérifie l'annulation entre événements décodés, y compris lorsqu'un paquet réseau contient plusieurs événements. Les cycles injectables `openrouter_chat_runtime` et `run_agent_runtime` sont désormais exercés avec SQLite temporaire, provider Wiremock et vrai `tauri::ipc::Channel` : succès et persistance, annulation avant démarrage provider, pendant le flux après un delta, et après fin provider juste avant l'événement `finished`. Les fonctions testées sont les mêmes cycles de vie appelés par les commandes, mais les wrappers `#[tauri::command]` ne sont pas invoqués depuis une Webview et le processus desktop complet n'est pas redémarré dans ces tests. Le stockage local est tolérant aux erreurs d'accès/quotas du navigateur.
 - **Validation locale Windows confirmée :** `pnpm typecheck` réussi ; `pnpm test` réussi (5 fichiers, 49 tests) ; `pnpm build` réussi (2 474 modules transformés ; avertissement Vite non bloquant sur le bundle principal de 580,67 kB) ; `pnpm test:rust` réussi après les derniers ajouts (86 tests, 0 échec ; inclut les 7 tests d'intégration `openrouter_chat_runtime` et `run_agent_runtime`).
+- **Phase 0 / initialisation de démarrage :** extraction de `database::initialize_for_startup`, désormais utilisée par `run()`, pour regrouper ouverture/migrations SQLite, remise en file des missions planifiées interrompues et récupération des runs actifs. Un test de redémarrage couvre ces trois états sur le même fichier SQLite et l'idempotence. **Validation utilisateur Windows sur la PR #33 :** `pnpm test:rust` réussi (87 tests, 0 échec) ; `pnpm tauri build` réussi, avec génération de l'installeur NSIS x64 (4,52 MiB).
 
 ---
 
