@@ -10,7 +10,7 @@ use crate::{
     },
     core::error::{AppError, AppResult},
     database::Database,
-    openrouter::types::{ChatMessage, ChatRequest, ToolCall, ToolDefinition, ToolFunction},
+    openrouter::types::{ChatMessage, ChatRequest, ToolDefinition, ToolFunction},
     security::secrets::{self, OPENROUTER_API_KEY},
 };
 
@@ -184,10 +184,12 @@ pub async fn leanna_agent_chat(
     let defs=definitions();
     let mut history=messages;
     let token=CancellationToken::new();
+    let started=state.streams.lock().map_err(|_|AppError::Validation("État des flux indisponible".into()))?.start(request_id.clone(),token.clone())?;
+    if !started { return Ok(ChatResult{content:String::new(),finish_reason:None,usage:None,cost_usd:None,cost_estimated:false,cancelled:true}); }
     let mut aggregate=ChatResult{content:String::new(),finish_reason:None,usage:None,cost_usd:None,cost_estimated:false,cancelled:false};
     for turn in 0..8 {
         let request=ChatRequest{model:&model,messages:&history,temperature,max_tokens,stream:true,tools:Some(&defs),tool_choice:Some("auto")};
-        let outcome=openrouter::run_registered_chat(&state.client,&state.streams,&request_id,&key,&request,token.clone(),|delta|{
+        let outcome=state.client.chat_stream(&key,&request,&token,|delta|{
             let _=on_event.send(ChatStreamEvent::Delta{text:delta.to_string()});
             aggregate.content.push_str(delta);
         }).await?;
@@ -207,6 +209,7 @@ pub async fn leanna_agent_chat(
         }
         if turn==7 { return Err(AppError::Validation("Leanna a atteint la limite de 8 cycles d'outils. Relancez avec un objectif plus ciblé.".into())); }
     }
+    state.streams.lock().map_err(|_|AppError::Validation("État des flux indisponible".into()))?.finish(&request_id);
     if let Some(usage)=aggregate.usage.as_ref() {
         sqlx::query("INSERT INTO usage_records(id,model_id,prompt_tokens,completion_tokens,cost_usd) VALUES(?,?,?,?,?)")
             .bind(uuid::Uuid::new_v4().to_string()).bind(&model).bind(usage.prompt_tokens as i64)
