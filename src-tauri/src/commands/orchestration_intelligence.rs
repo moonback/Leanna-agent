@@ -9,6 +9,7 @@ use crate::{
   openrouter::{OpenRouterClient, types::{ChatMessage, ChatRequest}},
   security::secrets::{self, OPENROUTER_API_KEY},
   commands::openrouter::OpenRouterState,
+  orchestrator::{PlannedTask, validate_dag},
 };
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -78,7 +79,7 @@ pub async fn orchestrator_propose_revision(
 ) -> AppResult<RevisionSnapshot> {
   let status: Option<String> = sqlx::query_scalar("SELECT status FROM orchestration_runs WHERE id=?")
     .bind(&orchestration_id).fetch_optional(&db.pool).await?;
-  if status.as_deref() != Some("running") && status.as_deref() != Some("failed") {
+  if status.as_deref() != Some("running") && status.as_deref() != Some("failed") && status.as_deref() != Some("completed") {
     return Err(AppError::Validation("La révision est disponible uniquement après le démarrage du plan.".into()));
   }
   let rows = sqlx::query(
@@ -110,6 +111,8 @@ pub async fn orchestrator_propose_revision(
     &json!({"orchestrationId":orchestration_id,"tasks":tasks}).to_string()
   ).await?;
   let proposal: RevisionProposal = parse_json(&raw)?;
+  let dag: Vec<PlannedTask> = proposal.tasks.iter().map(|task| PlannedTask { id: task.id.clone(), depends_on: task.depends_on.clone() }).collect();
+  validate_dag(&dag)?;
   if proposal.tasks.is_empty() || proposal.tasks.len() > 100 || proposal.rationale.len() > 4000 {
     return Err(AppError::Validation("Proposition de révision hors limites.".into()));
   }
