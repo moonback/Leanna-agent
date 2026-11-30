@@ -193,7 +193,7 @@ async fn playwright_session(args:&Value,ctx:&ToolContext,interactive:bool,search
     };
     let mut domains=ctx.allowed_domains.clone();if search{domains.push("html.duckduckgo.com".into());}
     if host=="localhost"||host.ends_with(".localhost")||host.parse::<IpAddr>().is_ok()||!domains.iter().any(|entry|{let e=entry.to_ascii_lowercase();if let Some(d)=e.strip_prefix("*."){host.ends_with(&format!(".{d}"))}else{host==e}}){return Err(AppError::Validation("Domaine non autorisé pour cet agent.".into()))}
-    let port=parsed.port_or_known_default().unwrap_or(443);
+    let port=if search {443} else {reqwest::Url::parse(url).ok().and_then(|u|u.port_or_known_default()).unwrap_or(443)};
     let addresses=tokio::task::spawn_blocking({let host=host.clone();move|| (host.as_str(),port).to_socket_addrs().map(|a|a.collect::<Vec<_>>())}).await.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?;
     if addresses.is_empty()||addresses.iter().any(|a|!is_public(a.ip())){return Err(AppError::Validation("Adresse IP privée ou réservée bloquée.".into()))}
     let actions=if search {vec![json!({"type":"search","query":args["query"]})]} else if interactive {args["actions"].as_array().cloned().ok_or_else(||AppError::Validation("Actions navigateur invalides.".into()))?} else {vec![json!({"type":"goto","url":url}),json!({"type":"read"})]};
