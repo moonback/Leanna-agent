@@ -6,15 +6,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Agent } from "@/types/agents";
+import type { AgentTeam } from "@/types/teams";
 import { orchestrator } from "@/services/orchestrator";
 import type { OrchestrationEvent, OrchestrationPlan, OrchestrationStrategy, OrchestrationTaskInput } from "@/services/orchestrator";
 
 type DraftTask = { id: string; title: string; instructions: string; agentId: string; dependsOnPrevious: boolean };
 const newTask = (): DraftTask => ({ id: crypto.randomUUID(), title: "", instructions: "", agentId: "", dependsOnPrevious: false });
 
-export function OrchestrationPanel({ agents }: { agents: Agent[] }) {
+export function OrchestrationPanel({ agents, teams }: { agents: Agent[]; teams: AgentTeam[] }) {
   const [objective, setObjective] = useState("");
   const [strategy, setStrategy] = useState<OrchestrationStrategy>("hybrid");
+  const [teamId, setTeamId] = useState("");
+  const selectedTeam = teams.find(team => team.id === teamId);
   const [tasks, setTasks] = useState<DraftTask[]>([newTask()]);
   const [plan, setPlan] = useState<OrchestrationPlan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -22,8 +25,8 @@ export function OrchestrationPanel({ agents }: { agents: Agent[] }) {
 
   const updateTask = (id: string, patch: Partial<DraftTask>) => setTasks(current => current.map(task => task.id === id ? { ...task, ...patch } : task));
   const create = async () => {
-    const valid = tasks.filter(task => task.title.trim() && task.agentId);
-    if (!objective.trim() || valid.length === 0) { toast.error("Indiquez un objectif et au moins une tâche affectée à un agent."); return; }
+    const valid = tasks.filter(task => task.title.trim() && (teamId || task.agentId));
+    if (!objective.trim() || valid.length === 0) { toast.error("Indiquez un objectif, une équipe ou affectez chaque tâche à un agent."); return; }
     const payload: OrchestrationTaskInput[] = valid.map((task, index) => {
       const previousTask = valid[index - 1];
       return {
@@ -36,7 +39,7 @@ export function OrchestrationPanel({ agents }: { agents: Agent[] }) {
     });
     setBusy(true);
     try {
-      const created = await orchestrator.createPlan({ objective: objective.trim(), strategy, tasks: payload });
+      const created = await orchestrator.createPlan({ objective: objective.trim(), strategy, teamId: teamId || null, tasks: payload });
       setPlan(created);
       setEvents([]);
       toast.success("Plan d'orchestration créé");
@@ -69,16 +72,17 @@ export function OrchestrationPanel({ agents }: { agents: Agent[] }) {
         <div className="space-y-1.5"><Label>Objectif global</Label><Textarea value={objective} onChange={event => setObjective(event.target.value)} placeholder="Décrivez le résultat attendu..." rows={2} /></div>
         <div className="space-y-1.5"><Label>Stratégie</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={strategy} onChange={event => setStrategy(event.target.value as OrchestrationStrategy)}><option value="hybrid">Hybride</option><option value="sequential">Séquentielle</option><option value="parallel">Parallèle</option></select></div>
       </div>
+      <div className="space-y-1.5"><Label>Équipe (facultatif)</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={teamId} onChange={event => setTeamId(event.target.value)}><option value="">Aucune équipe — affectation individuelle</option>{teams.map(team => <option key={team.id} value={team.id}>{team.name} · {team.members.length} agent(s)</option>)}</select>{selectedTeam && <p className="text-xs text-muted-foreground">{selectedTeam.objective || "Objectif d'équipe non défini"}. Les tâches sans agent explicite seront distribuées aux membres dans leur ordre d'équipe.</p>}</div>
       <div className="space-y-3">
         {tasks.map((task, index) => <div key={task.id} className="grid gap-2 rounded-lg border border-border p-3 md:grid-cols-2">
           <div className="space-y-1.5"><Label>Tâche {index + 1}</Label><Input value={task.title} onChange={event => updateTask(task.id, { title: event.target.value })} placeholder="Ex. Rechercher les solutions existantes" /></div>
-          <div className="space-y-1.5"><Label>Agent</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={task.agentId} onChange={event => updateTask(task.id, { agentId: event.target.value })}><option value="">Choisir un agent</option>{agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></div>
+          <div className="space-y-1.5"><Label>Agent</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={task.agentId} onChange={event => updateTask(task.id, { agentId: event.target.value })}><option value="">{selectedTeam ? "Affectation automatique par l’équipe" : "Choisir un agent"}</option>{(selectedTeam ? agents.filter(agent => selectedTeam.members.some(member => member.agentId === agent.id)) : agents).map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></div>
           <div className="space-y-1.5 md:col-span-2"><Label>Instructions spécifiques (facultatif)</Label><Textarea value={task.instructions} onChange={event => updateTask(task.id, { instructions: event.target.value })} placeholder="Précisez le livrable de cette tâche..." rows={2} /></div>
           {index > 0 && <label className="flex items-center gap-2 text-xs text-muted-foreground md:col-span-2"><input type="checkbox" checked={task.dependsOnPrevious} onChange={event => updateTask(task.id, { dependsOnPrevious: event.target.checked })} /> Dépend de la tâche précédente</label>}
           {tasks.length > 1 && <div className="md:col-span-2"><Button type="button" variant="ghost" size="sm" onClick={() => setTasks(current => current.filter(item => item.id !== task.id))}>Supprimer cette tâche</Button></div>}
         </div>)}
       </div>
-      <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => setTasks(current => [...current, newTask()])}>Ajouter une tâche</Button><Button type="button" onClick={create} disabled={busy || !objective.trim() || !tasks.some(task => task.title.trim() && task.agentId)}>Créer le plan</Button></div>
+      <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => setTasks(current => [...current, newTask()])}>Ajouter une tâche</Button><Button type="button" onClick={create} disabled={busy || !objective.trim() || !tasks.some(task => task.title.trim() && (teamId || task.agentId))}>Créer le plan</Button></div>
     </Card>
     {plan && <Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><div className="font-medium">Plan {plan.id.slice(0, 8)}</div><p className="text-xs text-muted-foreground">{plan.strategy} · {plan.tasks.length} tâche(s) · état : {plan.status}</p></div><Button onClick={start} disabled={busy || plan.status !== "planned"}>{busy ? "Exécution..." : "Démarrer l'orchestration"}</Button></div>
