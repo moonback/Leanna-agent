@@ -52,7 +52,7 @@ Le principe architectural est de garder les opérations sensibles côté Rust : 
 - Rendu Markdown contrôlé : titres, listes, tableaux, liens HTTP(S) et blocs de code.
 - Copie d'un message ou d'un bloc de code.
 - Possibilité de dialoguer avec Leanna ou de cibler un agent existant.
-- Le chat principal peut créer, modifier et exécuter des agents via les fonctions internes de Leanna, en respectant les permissions et validations du backend.
+- Le chat principal peut créer, modifier et exécuter des agents via les fonctions internes de Leanna, avec validation des entrées et permissions restrictives par défaut.
 
 **Limite actuelle :** les conversations du Chat Workspace sont stockées côté navigateur, séparément de la base SQLite des missions et agents. Le choix du modèle par conversation, les paramètres de génération et la stratégie de contexte restent à finaliser. Voir [roadmap-chat.md](roadmap-chat.md).
 
