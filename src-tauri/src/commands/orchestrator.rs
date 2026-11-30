@@ -158,7 +158,14 @@ pub async fn orchestrator_start(
    if pending>0 {sqlx::query("UPDATE orchestration_runs SET status='failed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&orchestration_id).execute(&db.pool).await?;return Err(AppError::Validation("Des tâches restent bloquées car leurs dépendances ne sont pas terminées.".into()))}
    break
   }
-  if ready.iter().any(|t|t.agent_id.is_none()){sqlx::query("UPDATE orchestration_runs SET status='failed' WHERE id=?").bind(&orchestration_id).execute(&db.pool).await?;return Err(AppError::Validation("Chaque tâche prête doit être affectée à un agent.".into()))}
+  if ready.iter().any(|t|t.agent_id.is_none()){
+   for task in ready.iter().filter(|t|t.agent_id.is_none()) {
+    let message="Aucun agent affecté à cette tâche.";
+    set_task_status(&db,&orchestration_id,&task.id,"failed",None,Some(message)).await?;
+    let _=sink.send(OrchestrationEvent::TaskFinished{orchestration_id:orchestration_id.clone(),task_id:task.id.clone(),status:"failed".into(),run_id:None,result:None,error:Some(message.into())});
+   }
+   return Err(AppError::Validation("Chaque tâche prête doit être affectée à un agent.".into()))
+  }
   if strategy=="sequential"{ready.truncate(1)}else{
    let mut seen=std::collections::HashSet::new();
    ready.retain(|t|t.agent_id.as_ref().map_or(false,|id|seen.insert(id.clone())));
