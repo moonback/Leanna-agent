@@ -141,10 +141,19 @@ pub async fn orchestrator_apply_revision(
   let run_status: String = sqlx::query_scalar("SELECT status FROM orchestration_runs WHERE id=?").bind(&run_id).fetch_one(&db.pool).await?;
   if run_status == "running" { return Err(AppError::Validation("Attendez la fin de l’exécution avant d’appliquer la révision.".into())); }
   let proposal: RevisionProposal = parse_json(&raw)?;
+  let team_id: Option<String> = sqlx::query_scalar("SELECT team_id FROM orchestration_runs WHERE id=?").bind(&run_id).fetch_one(&db.pool).await?;
   let mut tx = db.pool.begin().await?;
   for task in proposal.tasks {
     if task.id.trim().is_empty() || task.title.trim().is_empty() || task.title.len()>500 || task.instructions.len()>20000 || task.verification_criteria.len()>4000 {
       return Err(AppError::Validation("Tâche proposée invalide.".into()));
+    }
+    let agent_id = task.agent_id.as_deref().ok_or_else(|| AppError::Validation("Chaque tâche révisée doit être affectée à un agent.".into()))?;
+    let agent_exists: Option<String> = sqlx::query_scalar("SELECT id FROM agents WHERE id=?").bind(agent_id).fetch_optional(&mut *tx).await?;
+    if agent_exists.is_none() { return Err(AppError::Validation(format!("Agent inconnu : {agent_id}"))); }
+    if let Some(team_id) = team_id.as_deref() {
+      let member: Option<String> = sqlx::query_scalar("SELECT agent_id FROM agent_team_members WHERE team_id=? AND agent_id=?")
+        .bind(team_id).bind(agent_id).fetch_optional(&mut *tx).await?;
+      if member.is_none() { return Err(AppError::Validation(format!("L’agent {agent_id} ne fait pas partie de l’équipe associée."))); }
     }
     let existing: Option<String> = sqlx::query_scalar("SELECT status FROM orchestration_tasks WHERE id=? AND orchestration_id=?")
       .bind(&task.id).bind(&run_id).fetch_optional(&mut *tx).await?;
