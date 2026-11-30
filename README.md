@@ -85,7 +85,7 @@ Les artefacts sont générés dans `src-tauri/target/release/bundle/` selon les 
 src/
   app/                 Providers, routage et navigation
   components/          Composants UI partagés
-  pages/               Pages Agents, Tools, Security, Activity,
+  pages/               Pages Chat, Agents, Tools, Security, Activity,
                        Memory, Monitor, Statistics et Settings
   services/            Accès frontend au backend via IPC Tauri
   hooks/ types/ lib/   Hooks, contrats TypeScript et utilitaires
