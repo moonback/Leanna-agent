@@ -91,8 +91,11 @@ Le moteur d'outils utilise un registre central, des paramètres validés, des pe
 | Calculator | Calcul arithmétique via un analyseur dédié, sans `eval` |
 | Date & Time | Obtenir la date et l'heure UTC |
 | HTTP Request | Requête HTTP vers un domaine explicitement autorisé |
+| Browser Search | Recherche Web via DuckDuckGo et extraction des résultats |
+| Browser Read | Navigation Playwright et extraction de page sur les domaines autorisés |
+| Browser Interact | Clic, saisie et défilement dans une session Playwright éphémère, avec approbation en mode sensible |
 
-La page Outils permet de configurer les outils, les permissions par agent et les dossiers locaux autorisés. L'explorateur intégré fournit une navigation limitée au périmètre autorisé et un aperçu de fichiers texte pris en charge.
+La page Outils permet de configurer les outils, les permissions par agent, les domaines réseau autorisés et les dossiers locaux. Le mode d'approbation « sensible » laisse passer les lectures à faible risque et soumet les actions à risque à l'approbation. L'explorateur intégré fournit une navigation limitée au périmètre autorisé et un aperçu de fichiers texte pris en charge.
 
 ### Sécurité et permissions
 
@@ -199,6 +202,7 @@ Les versions exactes des dépendances sont définies dans `package.json`, `pnpm-
 Environnement de développement ciblé : **Windows 10/11**.
 
 - Node.js compatible avec la version de Vite du projet.
+- Pour la navigation web : Playwright et Chromium installés séparément (voir `docs/web-automation-orchestration.md`).
 - pnpm.
 - Rust stable et toolchain MSVC.
 - Visual Studio Build Tools avec les composants C++ nécessaires.
@@ -237,6 +241,12 @@ pnpm dev
 4. Choisir le modèle par défaut et gérer les favoris depuis le catalogue.
 
 La clé est stockée côté backend via le gestionnaire de secrets du système. Ne jamais la committer, l'inclure dans un rapport de bug ou l'écrire dans les logs.
+
+### Navigation web et orchestration
+
+La navigation utilise un sidecar Playwright contrôlé par Rust. Les outils de recherche et de lecture sont classés à faible risque ; les interactions (clic/saisie/défilement) sont classées à risque élevé. Les domaines, les permissions réseau, les limites d'actions et les approbations sont vérifiés côté backend. Les pages sont des données non fiables : elles ne peuvent pas redéfinir les instructions de l'agent.
+
+Le planificateur hybride persiste les missions, tâches et dépendances et expose les tâches prêtes à exécuter. Cette tranche ne lance pas encore automatiquement les agents ni ne fusionne leurs résultats : l'API permet de construire cette couche sans coupler l'orchestrateur au mode vocal.
 
 ### Gemini Live
 
