@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Mic, MicOff, Radio, Square, Volume2, X } from "lucide-react";
+import { Activity, AudioLines, Bot, CheckCircle2, Mic, MicOff, Radio, Square, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -287,56 +287,88 @@ export function VoiceAssistant() {
 
   return (
     <>
-      <Button size="sm" variant="outline" className="gap-2" aria-label="Afficher le panneau vocal Leanna" onClick={() => setOpen(value => !value)}>
-        <Mic className="size-4" /> <span className="hidden sm:inline">Mode vocal</span>
+      <Button
+        size="sm"
+        variant={connected ? "default" : "outline"}
+        className={connected ? "relative gap-2 border-emerald-500/30 bg-emerald-600 text-white shadow-sm hover:bg-emerald-700" : "gap-2"}
+        aria-label={open ? "Masquer le panneau vocal Leanna" : "Afficher le panneau vocal Leanna"}
+        onClick={() => setOpen(value => !value)}
+      >
+        {connected ? <><span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-70" /><span className="relative inline-flex size-2 rounded-full bg-white" /></span><span className="hidden sm:inline">En conversation</span><span className="sm:hidden">Live</span></> : connecting ? <><AudioLines className="size-4 animate-pulse" /><span className="hidden sm:inline">Connexion…</span></> : <><Mic className="size-4" /><span className="hidden sm:inline">Mode vocal</span></>}
       </Button>
-      {open && createPortal(<aside className="fixed inset-y-0 right-0 z-[10000] flex w-[min(560px,calc(100vw-1rem))] flex-col border-l bg-background shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b p-4">
-          <div className="min-w-0">
-            <h2 className="flex items-center gap-2 text-base font-semibold"><Radio className="size-5 text-primary" /> Leanna · Mode vocal</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Conversation temps réel avec Gemini 3.8 Live. Demandez à Leanna de lancer une mission ou de consulter les agents.</p>
-          </div>
-          <Button size="icon" variant="ghost" aria-label="Masquer le panneau vocal" title="Masquer le panneau vocal" onClick={() => setOpen(false)}><X className="size-4" /></Button>
-        </div>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        {!status.data?.configured ? (
-          <div className="rounded-lg border border-dashed p-5 text-center">
-            <MicOff className="mx-auto mb-2 size-6 text-muted-foreground" />
-            <p className="text-sm font-medium">Clé Gemini non configurée</p>
-            <p className="mt-1 text-xs text-muted-foreground">Ajoutez votre clé Google AI Studio pour activer le mode vocal.</p>
-            <Button asChild className="mt-3"><NavLink to="/settings" onClick={() => setOpen(false)}>Ouvrir les paramètres</NavLink></Button>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between rounded-lg border p-3">
-            <div className="flex items-center gap-2 text-sm"><span className={"size-2 rounded-full " + (connected ? "bg-emerald-500" : connecting ? "bg-amber-500" : "bg-muted-foreground")} />{connected ? "Connecté · écoute active" : connecting ? "Connexion…" : "Prêt à démarrer"}</div>
-            <Badge variant={connected ? "default" : "outline"}>{MODEL.replace("models/", "")}</Badge>
-          </div>
-        )}
-        <div className="grid gap-3 md:grid-cols-[1.2fr_0.8fr]">
-          <div className="min-w-0 rounded-lg border">
-            <div className="flex items-center gap-2 border-b px-3 py-2 text-sm font-medium"><Volume2 className="size-4" /> Conversation</div>
-            <ScrollArea className="h-64 p-3">
-              <div className="space-y-3">
-                {lines.map(line => <div key={line.id} className={"text-sm " + (line.role === "user" ? "text-right" : "")}><span className="mb-1 block text-[10px] uppercase tracking-wide text-muted-foreground">{line.role === "user" ? "Vous" : line.role === "assistant" ? "Leanna" : "Système"}</span><p className={"inline-block max-w-[95%] whitespace-pre-wrap rounded-xl px-3 py-2 " + (line.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted")}>{line.text}</p></div>)}
-                {!lines.length && <p className="py-12 text-center text-xs text-muted-foreground">La conversation apparaîtra ici.</p>}
-              </div>
-            </ScrollArea>
-          </div>
-          <div className="rounded-lg border">
-            <div className="flex items-center gap-2 border-b px-3 py-2 text-sm font-medium"><Activity className="size-4" /> Missions pilotées</div>
-            <ScrollArea className="h-64 p-3">
-              <div className="space-y-3">
-                {missions.map((mission, index) => <div key={index} className="rounded-md border p-2"><div className="flex items-center justify-between gap-2"><p className="truncate text-xs font-semibold">{mission.agent}</p><Badge variant={mission.status === "completed" ? "default" : mission.status === "failed" ? "destructive" : "outline"}>{mission.status}</Badge></div><p className="mt-1 line-clamp-3 text-xs text-muted-foreground">{mission.mission}</p><p className="mt-2 text-[11px] text-muted-foreground">{mission.detail}</p></div>)}
-                {!missions.length && <p className="py-12 text-center text-xs text-muted-foreground">Aucune mission lancée pendant cette session.</p>}
-              </div>
-            </ScrollArea>
-          </div>
-        </div>
+      {open && createPortal(
+        <div className="fixed inset-0 z-[10000] flex justify-end bg-slate-950/35 backdrop-blur-[2px]" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
+          <aside className="flex h-full w-full max-w-[680px] flex-col overflow-hidden border-l bg-background shadow-2xl animate-in slide-in-from-right duration-300">
+            <div className="relative shrink-0 overflow-hidden border-b bg-gradient-to-br from-primary/10 via-background to-violet-500/10 px-5 pb-5 pt-5">
+              <div className="absolute -right-12 -top-20 size-56 rounded-full bg-primary/10 blur-3xl" />
+              <div className="relative flex items-start justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20"><AudioLines className="size-5" /></div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold tracking-tight">Leanna <span className="font-normal text-muted-foreground">· Vocal</span></h2><Badge variant="outline" className="gap-1 border-primary/20 bg-background/70 text-[10px]">GEMINI LIVE</Badge></div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">Votre espace de conversation et de pilotage des agents</p>
+                  </div>
                 </div>
-        <div className="flex justify-end border-t p-4">
-          {!connected ? <Button onClick={() => void start()} disabled={connecting || !status.data?.configured}><Mic /> Démarrer l'écoute</Button> : <Button variant="destructive" onClick={stop}><Square /> Arrêter</Button>}
-        </div>
-      </aside>, document.body)}
+                <Button size="icon" variant="ghost" aria-label="Masquer le panneau" title="Masquer — la conversation continue" onClick={() => setOpen(false)}><X className="size-4" /></Button>
+              </div>
+              <div className="relative mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background/75 px-3.5 py-3 shadow-sm backdrop-blur">
+                <div className="flex items-center gap-2.5">
+                  <span className={"relative flex size-2.5 rounded-full " + (connected ? "bg-emerald-500" : connecting ? "animate-pulse bg-amber-500" : "bg-muted-foreground/50")}>{connected && <span className="absolute inset-0 animate-ping rounded-full bg-emerald-500/60" />}</span>
+                  <div><p className="text-sm font-medium">{connected ? "Leanna est à l’écoute" : connecting ? "Connexion en cours…" : "Session vocale inactive"}</p><p className="text-[11px] text-muted-foreground">{connected ? "Micro actif · vous pouvez parler naturellement" : connecting ? "Préparation du microphone et de Gemini" : "Démarrez une session pour commencer"}</p></div>
+                </div>
+                <Badge variant={connected ? "default" : "secondary"} className="font-mono text-[10px]">{MODEL.replace("models/", "")}</Badge>
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+              {!status.data?.configured ? (
+                <div className="rounded-2xl border border-dashed bg-muted/20 p-8 text-center">
+                  <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-muted"><MicOff className="size-5 text-muted-foreground" /></div>
+                  <p className="font-semibold">Gemini n’est pas configuré</p>
+                  <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">Ajoutez votre clé Google AI Studio dans les paramètres pour activer la conversation vocale.</p>
+                  <Button asChild className="mt-4"><NavLink to="/settings" onClick={() => setOpen(false)}>Configurer Gemini</NavLink></Button>
+                </div>
+              ) : null}
+
+              <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+                <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+                  <div className="flex items-center gap-2"><div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><Volume2 className="size-4" /></div><div><h3 className="text-sm font-semibold">Conversation</h3><p className="text-[11px] text-muted-foreground">{lines.length} message{lines.length > 1 ? "s" : ""}</p></div></div>
+                  {connected && <Badge className="gap-1 bg-emerald-600 text-[10px] text-white"><Radio className="size-3" /> LIVE</Badge>}
+                </div>
+                <div className="max-h-[min(42vh,440px)] min-h-44 space-y-4 overflow-y-auto p-4">
+                  {!lines.length ? <div className="flex min-h-36 flex-col items-center justify-center text-center"><div className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-muted"><Bot className="size-5 text-muted-foreground" /></div><p className="text-sm font-medium">Votre échange apparaîtra ici</p><p className="mt-1 max-w-xs text-xs text-muted-foreground">Lancez l’écoute puis parlez à Leanna pour piloter vos agents à la voix.</p></div> : lines.map(line => (
+                    <div key={line.id} className={"flex gap-2.5 " + (line.role === "user" ? "flex-row-reverse" : "flex-row")}>
+                      <div className={"mt-1 flex size-7 shrink-0 items-center justify-center rounded-full " + (line.role === "user" ? "bg-primary text-primary-foreground" : line.role === "assistant" ? "bg-violet-500/15 text-violet-600" : "bg-muted text-muted-foreground")}>{line.role === "user" ? <span className="text-[10px] font-semibold">VO</span> : line.role === "assistant" ? <Bot className="size-3.5" /> : <Radio className="size-3.5" />}</div>
+                      <div className={"min-w-0 max-w-[85%] " + (line.role === "user" ? "text-right" : "text-left")}><p className="mb-1 px-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{line.role === "user" ? "Vous" : line.role === "assistant" ? "Leanna" : "Système"}</p><p className={"whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed " + (line.role === "user" ? "rounded-tr-sm bg-primary text-primary-foreground" : line.role === "assistant" ? "rounded-tl-sm bg-muted" : "rounded-xl border border-dashed bg-background text-xs text-muted-foreground")}>{line.text}</p></div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+                <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+                  <div className="flex items-center gap-2"><div className="flex size-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600"><Activity className="size-4" /></div><div><h3 className="text-sm font-semibold">Missions des agents</h3><p className="text-[11px] text-muted-foreground">Activité déclenchée par la conversation</p></div></div>
+                  <Badge variant="secondary">{missions.length}</Badge>
+                </div>
+                <div className="space-y-2.5 p-3 sm:p-4">
+                  {!missions.length ? <div className="py-6 text-center"><CheckCircle2 className="mx-auto mb-2 size-5 text-muted-foreground/50" /><p className="text-sm text-muted-foreground">Aucune mission pour le moment</p><p className="mt-1 text-xs text-muted-foreground">Demandez à Leanna de lancer une tâche sur un agent.</p></div> : missions.map((mission, index) => (
+                    <div key={index} className="rounded-xl border bg-muted/20 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold">{mission.agent}</p><Badge variant={mission.status === "completed" ? "default" : mission.status === "failed" ? "destructive" : "outline"}>{mission.status === "running" ? "En cours" : mission.status === "completed" ? "Terminée" : mission.status === "failed" ? "Échec" : mission.status}</Badge></div>
+                      <p className="mt-2 text-sm leading-relaxed">{mission.mission}</p><p className="mt-2 border-t pt-2 text-xs text-muted-foreground">{mission.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t bg-background/95 px-4 py-3.5 backdrop-blur sm:px-5">
+              <p className="text-[11px] text-muted-foreground">{connected ? "Vous pouvez masquer ce panneau sans interrompre l’échange." : "Le microphone sera demandé au démarrage."}</p>
+              {!connected ? <Button onClick={() => void start()} disabled={connecting || !status.data?.configured} className="gap-2"><Mic className="size-4" />{connecting ? "Connexion…" : "Démarrer la conversation"}</Button> : <Button variant="destructive" onClick={stop} className="gap-2"><Square className="size-3.5" />Terminer la conversation</Button>}
+            </div>
+          </aside>
+        </div>,
+        document.body
+      )}
     </>
   );
 }
