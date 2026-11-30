@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { agents } from "@/services/agents";
+import { settings } from "@/services/settings";
 
 export function createQueryClient() {
   return new QueryClient({
@@ -11,6 +12,19 @@ export function createQueryClient() {
       queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 5_000 },
     },
   });
+}
+
+function AppearanceInitializer() {
+  useEffect(() => {
+    let active = true;
+    void settings.get().then((preferences) => {
+      if (active) document.documentElement.classList.toggle("dark", preferences["appearance.theme"] === "dark");
+    }).catch(() => {
+      if (active) document.documentElement.classList.remove("dark");
+    });
+    return () => { active = false; };
+  }, []);
+  return null;
 }
 
 function ScheduledMissionRunner() {
@@ -49,6 +63,7 @@ export function AppProviders({ client, children }: { client: QueryClient; childr
   return (
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={300}>
+        <AppearanceInitializer />
         <ScheduledMissionRunner />
         {children}
         <Toaster position="bottom-right" />

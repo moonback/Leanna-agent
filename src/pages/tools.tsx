@@ -48,8 +48,8 @@ export function ToolsPage(){
  },[draft]);
  const patch=(p:Partial<AgentToolPermissions>)=>setDraft(v=>({...v,...p}));
  const toggleMethod=(method:string)=>patch({allowedMethods:draft.allowedMethods.includes(method)?draft.allowedMethods.filter(x=>x!==method):[...draft.allowedMethods,method]});
- return <div className="space-y-6">
-  <div className="page-heading"><div><h2 className="text-xl font-semibold">{t("Tools")}</h2><p className="text-sm text-muted-foreground">{t("Registre central et permissions par agent. Toute permission est refusée par défaut.")}</p></div><Button variant="outline" size="sm" onClick={()=>{void api.list.refetch();void api.permissions.refetch()}}><RefreshCw/> {t("Actualiser")}</Button></div>
+ return <div className="space-y-7">
+  <div className="page-heading"><div><div className="mb-2 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.15em] text-primary"><Shield className="size-3.5"/> Contrôle et sécurité</div><h2 className="text-xl font-semibold tracking-tight">{t("Tools")}</h2><p className="text-sm text-muted-foreground">{t("Registre central et permissions par agent. Toute permission est refusée par défaut.")}</p></div><Button variant="outline" size="sm" onClick={()=>{void api.list.refetch();void api.permissions.refetch()}}><RefreshCw/> {t("Actualiser")}</Button></div>
   <Card className="space-y-3 p-4">
    <div><Label>{t("Agent à configurer")}</Label><select className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm" value={agentId??""} onChange={e=>setAgentId(e.target.value||null)}><option value="">{t("Sélectionner un agent")}</option>{(agents.data??[]).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
    {!agents.data?.length&&<p className="text-sm text-muted-foreground">Créez un agent dans Agents pour configurer ses outils.</p>}
