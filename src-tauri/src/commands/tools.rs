@@ -64,7 +64,7 @@ pub async fn tools_get_permissions(agent_id:String,db:State<'_,Database>)->AppRe
 #[tauri::command]
 pub async fn tools_set_permissions(agent_id:String,permissions:AgentToolPermissions,db:State<'_,Database>)->AppResult<()>{
  if permissions.max_actions==0||permissions.max_actions>1000||permissions.max_iterations==0||permissions.max_iterations>50||permissions.timeout_secs==0||permissions.timeout_secs>86400||!permissions.budget_usd.is_finite()||permissions.budget_usd<0.0||permissions.budget_usd>10000.0{return Err(AppError::Validation("La limite d'actions doit être comprise entre 1 et 1000.".into()))}
- if !["manual","auto","deny"].contains(&permissions.approval_mode.as_str()){return Err(AppError::Validation("Mode d'approbation invalide.".into()))}
+ if !["manual","sensitive","auto","deny"].contains(&permissions.approval_mode.as_str()){return Err(AppError::Validation("Mode d'approbation invalide.".into()))}
  if permissions.allowed_dirs.len()>50||permissions.allowed_domains.len()>100||permissions.allowed_methods.len()>5{return Err(AppError::Validation("Trop de dossiers, domaines ou méthodes autorisés.".into()))}
  let mut dirs=Vec::new();
  for d in &permissions.allowed_dirs {
@@ -143,7 +143,7 @@ async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,exec
  let ctx=ToolContext{allowed_dirs:serde_json::from_str(&dirs).unwrap_or_default(),allowed_domains:serde_json::from_str(&domains).unwrap_or_default(),allowed_methods:serde_json::from_str(&methods).unwrap_or_else(|_|vec!["GET".into()])};
  if d.risk_level=="critical"{audit::record_with_risk(pool,"tool.critical_blocked",Outcome::Denied,Some(agent_id),Some("critical"),json!({"runId":run_id,"tool":d.id})).await?;return Err(AppError::Validation("Risque CRITICAL : refusé par défaut.".into()))}
  if approval_mode=="deny"{return Err(AppError::Validation("Les outils sont bloqués par le mode de sécurité de l'agent.".into()))}
- if approval_mode=="manual"{
+ if approval_mode=="manual" || (approval_mode=="sensitive" && d.risk_level!="low"){
   sqlx::query("UPDATE tool_executions SET status='awaiting_approval',error='Approbation manuelle requise' WHERE id=?").bind(execution_id).execute(pool).await?;
   let canonical=serde_json::to_string(args).map_err(|_|AppError::Validation("Paramètres invalides.".into()))?;
   let mut hasher=Sha256::new();hasher.update(d.id.as_bytes());hasher.update(b"\n");hasher.update(canonical.as_bytes());let hash=format!("{:x}",hasher.finalize());
