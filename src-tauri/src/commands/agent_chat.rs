@@ -105,7 +105,7 @@ fn input_from(value: &Value) -> AppResult<AgentInput> {
 async fn execute_tool(
     name: &str, args: &Value, app: &AppHandle, db: &Database,
     or: &OpenRouterState, agents_state: &AgentsState, key: &str,
-    on_event: &Channel<ChatStreamEvent>,
+    cancel: &CancellationToken, on_event: &Channel<ChatStreamEvent>,
 ) -> AppResult<Value> {
     match name {
         "agents_list" => {
@@ -159,9 +159,16 @@ async fn execute_tool(
             if mission.len()>100_000 { return Err(AppError::Validation("Mission trop longue.".into())); }
             let skill_context = crate::commands::skills::activation_context(app,&mission);
             let sink = on_event.clone();
+            let cancel_run=cancel.clone();
+            let active_runs=&agents_state.runs;
             let channel = Channel::<RunEvent>::new(move |body| {
                 if let tauri::ipc::InvokeResponseBody::Json(raw)=body {
                     if let Ok(event)=serde_json::from_str::<Value>(&raw) {
+                        if cancel_run.is_cancelled() {
+                            if let Some(run_id)=event.get("runId").and_then(Value::as_str) {
+                                if let Ok(runs)=active_runs.lock() { if let Some(control)=runs.get(run_id) { control.cancel.cancel(); } }
+                            }
+                        }
                         if event.get("type").and_then(Value::as_str)==Some("delta") {
                             if let Some(text)=event.get("text").and_then(Value::as_str) {
                                 let _=sink.send(ChatStreamEvent::Delta{text:text.to_string()});
@@ -174,7 +181,7 @@ async fn execute_tool(
             let run_id = agents::run_agent_runtime(id.clone(),mission,channel,db,&or.client,agents_state,key.to_string(),skill_context).await?;
             let (status,error):(String,Option<String>)=sqlx::query_as("SELECT status,error FROM agent_runs WHERE id=?").bind(&run_id).fetch_one(&db.pool).await?;
             let result:Option<String>=sqlx::query_scalar("SELECT content FROM agent_messages WHERE run_id=? AND role='assistant' ORDER BY seq DESC LIMIT 1").bind(&run_id).fetch_optional(&db.pool).await?;
-            Ok(json!({"agentId":id,"runId":run_id,"status":status,"result":result.unwrap_or_default(),"error":error}))
+            Ok(json!({"agentId":id,"runId":run_id,"status":status,"result":result.unwrap_or_default(),"error":error,"cancelled":cancel.is_cancelled()}))
         }
         _ => Err(AppError::NotFound(format!("Fonction interne inconnue : {name}"))),
     }
@@ -221,8 +228,9 @@ pub async fn leanna_agent_chat(
         }
         history.push(ChatMessage{role:"assistant".into(),content:outcome.content,tool_calls:Some(outcome.tool_calls.clone()),tool_call_id:None,name:None});
         for call in outcome.tool_calls {
+            if token.is_cancelled() { aggregate.cancelled=true; break; }
             let args=parse_args(&call.function.arguments)?;
-            let result=execute_tool(&call.function.name,&args,&app,&db,&state,&agents_state,&key,&on_event).await;
+            let result=execute_tool(&call.function.name,&args,&app,&db,&state,&agents_state,&key,&token,&on_event).await;
             let body=match result { Ok(value)=>value, Err(error)=>json!({"error":error.to_string(),"success":false}) };
             history.push(ChatMessage{role:"tool".into(),content:body.to_string(),tool_calls:None,tool_call_id:Some(call.id),name:Some(call.function.name)});
         }
