@@ -20,8 +20,21 @@ function isAllowedHost(host, allowed) {
   });
 }
 function isPublicIp(value) {
-  if (net.isIP(value) === 4) { const p=value.split('.').map(Number); return !(p[0]===0||p[0]===10||p[0]===127||p[0]>=224||(p[0]===169&&p[1]===254)||(p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)); }
-  if (net.isIP(value) === 6) { const v=value.toLowerCase(); return v==='::1' ? false : !(v.startsWith('fc')||v.startsWith('fd')||v.startsWith('fe8')||v.startsWith('fe9')||v.startsWith('fea')||v.startsWith('feb')||v.startsWith('::ffff:127.')||v==='::'); }
+  if (net.isIP(value) === 4) {
+    const p=value.split('.').map(Number);
+    return !(p[0]===0||p[0]===10||p[0]===127||p[0]>=224||
+      (p[0]===100&&p[1]>=64&&p[1]<=127)||(p[0]===169&&p[1]===254)||
+      (p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)||
+      (p[0]===192&&p[1]===0)||(p[0]===192&&p[1]===88&&p[2]===99)||
+      (p[0]===198&&(p[1]===18||p[1]===19))||(p[0]===198&&p[1]===51&&p[2]===100)||
+      (p[0]===203&&p[1]===0&&p[2]===113));
+  }
+  if (net.isIP(value) === 6) {
+    const v=value.toLowerCase();
+    if (v.startsWith('::ffff:')) return isPublicIp(v.slice(7));
+    const first=parseInt(v.split(':')[0] || '0',16);
+    return (first & 0xe000)===0x2000 && !v.startsWith('2001:db8:');
+  }
   return false;
 }
 function checkedUrl(raw, allowed) {
