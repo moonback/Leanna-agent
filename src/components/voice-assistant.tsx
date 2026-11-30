@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { NavLink } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Mic, MicOff, Radio, Square, Volume2, X } from "lucide-react";
@@ -289,7 +290,7 @@ export function VoiceAssistant() {
       <Button size="sm" variant="outline" className="gap-2" aria-label="Afficher le panneau vocal Leanna" onClick={() => setOpen(value => !value)}>
         <Mic className="size-4" /> <span className="hidden sm:inline">Mode vocal</span>
       </Button>
-      {open && <aside className="fixed inset-y-0 right-0 z-50 flex w-[min(560px,calc(100vw-1rem))] flex-col border-l bg-background shadow-2xl">
+      {open && createPortal(<aside className="fixed inset-y-0 right-0 z-[10000] flex w-[min(560px,calc(100vw-1rem))] flex-col border-l bg-background shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b p-4">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-base font-semibold"><Radio className="size-5 text-primary" /> Leanna · Mode vocal</h2>
@@ -335,7 +336,7 @@ export function VoiceAssistant() {
         <div className="flex justify-end border-t p-4">
           {!connected ? <Button onClick={() => void start()} disabled={connecting || !status.data?.configured}><Mic /> Démarrer l'écoute</Button> : <Button variant="destructive" onClick={stop}><Square /> Arrêter</Button>}
         </div>
-      </aside>}
+      </aside>, document.body)}
     </>
   );
 }
