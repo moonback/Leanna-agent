@@ -347,42 +347,40 @@ export function ChatWorkspace() {
   };
 
   return (
-    <section data-request-state={requestState} className="mx-auto flex min-h-[min(760px,calc(100vh-9rem))] w-full max-w-7xl flex-col">
-      <header className="flex min-h-12 flex-nowrap items-center justify-between gap-2 border-b border-border/70 px-1 py-2">
+    <section data-request-state={requestState} className="mx-auto flex min-h-[min(760px,calc(100vh-11rem))] w-full max-w-5xl flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-1 pb-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
             {selectedAgent ? <Bot className="size-5" /> : <Sparkles className="size-5" />}
           </div>
           <div className="min-w-0">
-            <h3 className="truncate text-[13px] font-semibold leading-4">{selectedAgent?.name ?? "Leanna"}</h3>
-            <p className="truncate text-[11px] leading-4 text-muted-foreground">{selectedAgent ? "Agent · Mission personnalisée" : ai.data?.defaultModel ?? "Assistant IA"}</p>
+            <h3 className="truncate text-sm font-semibold">{selectedAgent?.name ?? "Leanna"}</h3>
+            <p className="truncate text-xs text-muted-foreground">{selectedAgent ? "Agent · Mission personnalisée" : ai.data?.defaultModel ?? "Assistant IA"}</p>
           </div>
           <Badge variant={selectedAgent ? "secondary" : ai.data?.configured && ai.data.defaultModel ? "outline" : "destructive"} className="hidden sm:inline-flex">
             {selectedAgent ? "Agent" : ai.data?.configured && ai.data.defaultModel ? "En ligne" : "À configurer"}
           </Badge>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex items-center gap-2">
           <label className="sr-only" htmlFor="chat-target">Choisir un assistant</label>
-          <select id="chat-target" aria-label="Assistant ou agent" className="h-8 max-w-[190px] rounded-lg border border-border/70 bg-background px-2.5 text-xs outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" value={target} onChange={(event) => setTarget(event.target.value)} disabled={busy}>
+          <select id="chat-target" aria-label="Assistant ou agent" className="h-9 max-w-[210px] rounded-xl border border-border/70 bg-background px-3 text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" value={target} onChange={(event) => setTarget(event.target.value)} disabled={busy}>
             <option value="leanna">Leanna · OpenRouter</option>
             {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
           </select>
-          <Button asChild size="icon" variant="ghost" className="size-8" aria-label="Gérer les agents" title="Gérer les agents">
+          <Button asChild size="icon" variant="ghost" aria-label="Gérer les agents" title="Gérer les agents">
             <Link to="/agents"><Bot /></Link>
           </Button>
-          <Button asChild size="icon" variant="ghost" className="size-8" aria-label="Paramètres des modèles" title="Paramètres des modèles">
+          <Button asChild size="icon" variant="ghost" aria-label="Paramètres des modèles" title="Paramètres des modèles">
             <Link to="/models"><Settings2 /></Link>
           </Button>
-          <Button size="icon" variant="ghost" className="size-8" aria-label="Créer une conversation" title="Nouvelle conversation" onClick={newConversation} disabled={busy}>
+          <Button size="icon" variant="ghost" aria-label="Créer une conversation" title="Nouvelle conversation" onClick={newConversation} disabled={busy}>
             <Plus />
           </Button>
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 pt-3 lg:grid-cols-[minmax(0,1fr)_260px]">
-        <main className="flex min-h-0 min-w-0 flex-col">
-      <div className="flex-1 overflow-y-auto px-1 py-6 sm:px-5">
+      <section aria-label="Gestion des conversations" className="space-y-2 border-b border-border/50 px-1 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[180px] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -512,57 +510,6 @@ export function ChatWorkspace() {
           <Link to="/agents" className="inline-flex items-center gap-1 transition-colors hover:text-foreground"><Activity className="size-3" />{runningAgents.length ? `${runningAgents.length} en cours` : "Agents"}</Link>
         </div>
       </footer>
-        </main>
-
-        <aside aria-label="Historique des conversations" className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border/60 bg-card/30 lg:sticky lg:top-2 lg:max-h-[calc(100vh-12rem)]">
-          <div className="border-b border-border/60 p-3">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h4 className="text-xs font-semibold">Historique</h4>
-              <span className="text-[10px] tabular-nums text-muted-foreground">{conversations.length}</span>
-            </div>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input aria-label="Rechercher une conversation" value={conversationQuery} onChange={(event) => setConversationQuery(event.target.value)} placeholder="Rechercher…" className="h-8 w-full rounded-lg border border-border/70 bg-background pl-8 pr-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-            </div>
-            <label className="sr-only" htmlFor="chat-conversation-sort">Trier les conversations</label>
-            <select id="chat-conversation-sort" aria-label="Trier les conversations" value={conversationSort} onChange={(event) => setConversationSort(event.target.value as typeof conversationSort)} className="mt-2 h-8 w-full rounded-lg border border-border/70 bg-background px-2 text-xs">
-              <option value="recent">Plus récentes</option><option value="oldest">Plus anciennes</option><option value="title">Titre A–Z</option>
-            </select>
-          </div>
-          <nav aria-label="Conversations" className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-            {visibleConversations.map((conversation) => (
-              <div key={conversation.id} className={conversation.id === chatState.activeId ? "rounded-lg border border-primary/25 bg-primary/5 p-2" : "rounded-lg border border-transparent p-2 transition-colors hover:border-border/60 hover:bg-accent/40"}>
-                {renamingId === conversation.id ? (
-                  <div className="flex items-center gap-1">
-                    <input autoFocus aria-label="Nouveau titre de conversation" value={renameValue} maxLength={60} onChange={(event) => setRenameValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveRename(conversation.id); if (event.key === "Escape") setRenamingId(null); }} className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs" />
-                    <Button size="icon" variant="ghost" className="size-6" aria-label="Enregistrer le titre" disabled={!renameValue.trim()} onClick={() => saveRename(conversation.id)}><Check className="size-3" /></Button>
-                    <Button size="icon" variant="ghost" className="size-6" aria-label="Annuler le renommage" onClick={() => setRenamingId(null)}><X className="size-3" /></Button>
-                  </div>
-                ) : (
-                  <button type="button" onClick={() => selectConversation(conversation.id)} disabled={busy} aria-current={conversation.id === chatState.activeId ? "page" : undefined} title={conversation.title} className="block w-full truncate text-left text-xs font-medium">{conversation.title}</button>
-                )}
-                <div className="mt-1 flex items-center justify-between gap-1">
-                  <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Clock3 className="size-3" />{formatActivityDate(conversation.updatedAt)}</span>
-                  <div className="flex items-center gap-0.5">
-                    {confirmDeleteId === conversation.id ? <>
-                      <span className="text-[10px] text-destructive">Supprimer ?</span>
-                      <Button size="icon" variant="ghost" className="size-6 text-destructive" aria-label="Confirmer la suppression" onClick={() => deleteConversation(conversation.id)}><Check className="size-3" /></Button>
-                      <Button size="icon" variant="ghost" className="size-6" aria-label="Annuler la suppression" onClick={() => setConfirmDeleteId(null)}><X className="size-3" /></Button>
-                    </> : <>
-                      <Button size="icon" variant="ghost" className="size-6" aria-label={`Renommer ${conversation.title}`} title="Renommer" disabled={busy} onClick={() => beginRename(conversation.id, conversation.title)}><Pencil className="size-3" /></Button>
-                      <Button size="icon" variant="ghost" className="size-6 text-muted-foreground hover:text-destructive" aria-label={`Supprimer ${conversation.title}`} title="Supprimer" disabled={busy} onClick={() => { setConfirmDeleteId(conversation.id); setRenamingId(null); }}><Trash2 className="size-3" /></Button>
-                    </>}
-                  </div>
-                </div>
-              </div>
-            ))}
-            {!visibleConversations.length && <p className="px-2 py-4 text-xs text-muted-foreground">Aucune conversation correspondante.</p>}
-          </nav>
-          <div className="border-t border-border/60 p-2">
-            <Button onClick={newConversation} disabled={busy} variant="outline" size="sm" className="h-8 w-full justify-start gap-2 text-xs"><Plus className="size-3.5" />Nouvelle conversation</Button>
-          </div>
-        </aside>
-      </div>
     </section>
   );
 }
