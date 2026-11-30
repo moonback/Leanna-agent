@@ -14,19 +14,10 @@ import type { ChatMessage } from "@/types/openrouter";
 import type { RunEvent } from "@/types/agents";
 import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRequest, type ChatRequestState } from "@/services/chat-lifecycle";
 import { parseChatHistory, serializeChatHistory, type ChatHistoryEntry } from "@/services/chat-persistence";
+import { persistChatDraft, readChatDraft } from "@/services/chat-draft";
 
 type ChatEntry = ChatHistoryEntry;
 const STORAGE_KEY = "leanna.home-chat.v1";
-const DRAFT_STORAGE_KEY = "leanna.chat-draft.v1";
-
-function readDraft(): string {
-  try {
-    return localStorage.getItem(DRAFT_STORAGE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
 function readHistory(): ChatEntry[] {
   try {
     return parseChatHistory(localStorage.getItem(STORAGE_KEY));
@@ -39,7 +30,7 @@ export function ChatWorkspace() {
   const ai = useOpenRouterStatus();
   const agentQuery = useAgents();
   const [history, setHistory] = useState<ChatEntry[]>(readHistory);
-  const [draft, setDraft] = useState<string>(readDraft);
+  const [draft, setDraft] = useState<string>(readChatDraft);
   const [target, setTarget] = useState("leanna");
   const [busy, setBusy] = useState(false);
   const [runStatus, setRunStatus] = useState("");
@@ -65,12 +56,7 @@ export function ChatWorkspace() {
   }, [history]);
 
   useEffect(() => {
-    try {
-      if (draft) localStorage.setItem(DRAFT_STORAGE_KEY, draft);
-      else localStorage.removeItem(DRAFT_STORAGE_KEY);
-    } catch {
-      // Draft persistence is best-effort; typing and sending must remain available.
-    }
+    persistChatDraft(draft);
   }, [draft]);
 
   const addEntry = (entry: ChatEntry) => setHistory((current) => [...current, entry].slice(-100));
