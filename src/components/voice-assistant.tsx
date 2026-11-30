@@ -6,7 +6,6 @@ import { Activity, AudioLines, Bot, CheckCircle2, Mic, MicOff, Radio, Square, Vo
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { call } from "@/services/ipc";
 import { agents } from "@/services/agents";
 import { settings, DEFAULT_VOICE_SYSTEM_PROMPT } from "@/services/settings";
