@@ -93,7 +93,7 @@ pub async fn agents_create(input:AgentInput,db:State<'_,Database>)->AppResult<Ag
  validate(&input)?; let id=uuid::Uuid::new_v4().to_string();
  sqlx::query("INSERT INTO agents(id,name,description,system_prompt,model_id,temperature,max_tokens,timeout_secs,max_iterations,budget_usd) VALUES(?,?,?,?,?,?,?,?,?,?)")
  .bind(&id).bind(input.name.trim()).bind(&input.description).bind(&input.system_prompt).bind(&input.model_id).bind(input.temperature).bind(input.max_tokens as i64).bind(input.timeout_secs as i64).bind(input.max_iterations as i64).bind(input.budget_usd).execute(&db.pool).await?;
- sqlx::query("INSERT INTO agent_permissions(agent_id, max_iterations, timeout_secs, budget_usd) VALUES(?,?,?,?)").bind(&id).bind(input.max_iterations as i64).bind(input.timeout_secs as i64).bind(input.budget_usd).execute(&db.pool).await?;
+ sqlx::query("INSERT INTO agent_permissions(agent_id, max_iterations, timeout_secs, budget_usd, approval_mode) VALUES(?,?,?,?, 'sensitive')").bind(&id).bind(input.max_iterations as i64).bind(input.timeout_secs as i64).bind(input.budget_usd).execute(&db.pool).await?;
  let defaults:Option<String>=sqlx::query_scalar("SELECT value FROM application_settings WHERE key='permissions.defaults'").fetch_optional(&db.pool).await?;
  if let Some(raw)=defaults {
   if let Ok(v)=serde_json::from_str::<serde_json::Value>(&raw) {
