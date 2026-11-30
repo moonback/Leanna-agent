@@ -15,7 +15,7 @@ pub struct AgentToolPermissions {
  pub fs_read:bool,pub fs_write:bool,pub fs_create:bool,pub fs_modify:bool,pub fs_delete:bool,pub execute_enabled:bool,pub network_enabled:bool,pub allowed_dirs:Vec<String>,
  pub allowed_domains:Vec<String>,pub allowed_methods:Vec<String>,pub max_actions:u32,pub max_iterations:u32,pub timeout_secs:u32,pub budget_usd:f64,pub approval_mode:String,
 }
-impl Default for AgentToolPermissions {fn default()->Self{Self{fs_read:false,fs_write:false,fs_create:false,fs_modify:false,fs_delete:false,execute_enabled:false,network_enabled:false,allowed_dirs:vec![],allowed_domains:vec![],allowed_methods:vec!["GET".into()],max_actions:50,max_iterations:10,timeout_secs:300,budget_usd:1.0,approval_mode:"manual".into()}}}
+impl Default for AgentToolPermissions {fn default()->Self{Self{fs_read:false,fs_write:false,fs_create:false,fs_modify:false,fs_delete:false,execute_enabled:false,network_enabled:false,allowed_dirs:vec![],allowed_domains:vec![],allowed_methods:vec!["GET".into()],max_actions:50,max_iterations:10,timeout_secs:300,budget_usd:1.0,approval_mode:"sensitive".into()}}}
 
 pub(crate) fn ensure_tool_execution_enabled(enabled:bool)->AppResult<()>{
  if !enabled{return Err(AppError::Validation("Permission d'exécution des outils refusée.".into()))}
