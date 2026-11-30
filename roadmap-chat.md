@@ -16,7 +16,7 @@
 ### Journal de livraison
 
 - **Validation Windows / PR #34 :** `pnpm typecheck` réussi ; `pnpm test` réussi (5 fichiers, 49 tests) ; `pnpm build` réussi. Avertissement Vite non bloquant sur le bundle principal de 580,67 kB. Le test manuel de conservation du brouillon après navigation reste à effectuer.
-- **Phase 1 / lot composer (en cours) :** le stockage du brouillon est isolé dans `src/services/chat-draft.ts` ; restauration, sauvegarde, suppression et erreurs/quota sont couverts par `chat-draft.test.ts`. Le composant reste utilisable si le stockage est indisponible. Les tests ajoutés doivent encore être exécutés sur Windows ; le parcours manuel `/chat` → autre page → `/chat` reste à valider.
+- **Phase 1 / lot composer (en cours) :** le stockage du brouillon est isolé dans `src/services/chat-draft.ts` ; restauration, sauvegarde, suppression et erreurs/quota sont couverts par `chat-draft.test.ts`. Le parcours manuel `/chat` → autre page → `/chat` a été confirmé fonctionnel. Ajout d'une action de copie du contenu complet des messages via l'API Clipboard, avec gestion des erreurs et tests dédiés (`chat-clipboard.test.ts`). Les nouveaux tests doivent encore être exécutés sur Windows.
 
 - **Phase 0 / lot 2 (en cours) :** ajout et intégration dans `ChatWorkspace` d’une machine à états explicite pour les requêtes (`idle`, `starting`, `active`, `cancellation_requested`, `completed`, `cancelled`, `failed`). Les transitions sont synchronisées avec les deltas, les événements `step`/`finished` et les retours des demandes d’arrêt ; un arrêt refusé ramène la requête à l’état actif. Les tests unitaires couvrent les transitions valides et invalides, l’annulation avant réception du `runId` et la reprise après refus. Les tests d’intégration OpenRouter/agents, les scénarios de fermeture et les validations complètes restent à faire.
 
@@ -183,9 +183,9 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [ ] Vérifier que l'accès direct à `/chat` fonctionne après lancement et après rechargement de l'application.
 - [x] Afficher le chat et l'état de configuration OpenRouter avec un lien vers `/models` lorsque le fournisseur n'est pas configuré.
 - [x] Définir un titre de page cohérent avec les conventions du projet.
-- [ ] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
+- [x] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
 - [ ] Vérifier les liens entrants vers les agents et les modèles depuis le chat.
-- [ ] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
+- [x] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
 
 **Critères d'acceptation**
 
@@ -200,7 +200,7 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [ ] Ajouter un rendu Markdown sûr pour les réponses assistant.
 - [ ] Prendre en charge les blocs de code avec coloration syntaxique.
 - [ ] Ajouter un bouton de copie par bloc de code.
-- [ ] Ajouter une action pour copier le contenu complet d'un message.
+- [x] Ajouter une action pour copier le contenu complet d'un message.
 - [ ] Préserver les retours à la ligne, listes, tableaux et liens.
 - [ ] Ajouter un indicateur visuel de génération.
 - [ ] Ajouter des timestamps lisibles et éventuellement une date de séparation.
@@ -251,7 +251,7 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [ ] Ajouter un rendu Markdown sûr pour les réponses assistant.
 - [ ] Prendre en charge les blocs de code avec coloration syntaxique.
 - [ ] Ajouter un bouton de copie par bloc de code.
-- [ ] Ajouter une action pour copier le contenu complet d'un message.
+- [x] Ajouter une action pour copier le contenu complet d'un message.
 - [ ] Préserver les retours à la ligne, listes, tableaux et liens.
 - [ ] Ajouter un indicateur visuel de génération.
 - [ ] Ajouter des timestamps lisibles et éventuellement une date de séparation.
