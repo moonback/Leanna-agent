@@ -91,6 +91,7 @@ export function VoiceAssistant() {
   }, []);
 
   useEffect(() => () => stop(), [stop]);
+  useEffect(() => { if (!voiceEnabled) stop(); }, [voiceEnabled, stop]);
 
   const playAudio = useCallback((base64: string) => {
     const context = audioContext.current;
