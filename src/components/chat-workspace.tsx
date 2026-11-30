@@ -26,14 +26,19 @@ type DraftUpdate = string | ((current: string) => string);
 function readInitialChatState() {
   const saved = readChatConversations();
   const conversations = saved.length ? saved : [createChatConversation([], readChatDraft())];
-  return { conversations, activeId: conversations[0].id };
+  const firstConversation = conversations[0];
+  if (!firstConversation) {
+    const fallback = createChatConversation([], readChatDraft());
+    return { conversations: [fallback], activeId: fallback.id };
+  }
+  return { conversations, activeId: firstConversation.id };
 }
 
 export function ChatWorkspace() {
   const ai = useOpenRouterStatus();
   const agentQuery = useAgents();
   const [chatState, setChatState] = useState(readInitialChatState);
-  const activeConversation = chatState.conversations.find((conversation) => conversation.id === chatState.activeId) ?? chatState.conversations[0];
+  const activeConversation = chatState.conversations.find((conversation) => conversation.id === chatState.activeId) ?? chatState.conversations[0] ?? createChatConversation();
   const conversations = chatState.conversations;
   const history = activeConversation.messages;
   const draft = activeConversation.draft;
@@ -311,7 +316,7 @@ export function ChatWorkspace() {
           <Button asChild size="icon" variant="ghost" aria-label="Paramètres des modèles" title="Paramètres des modèles">
             <Link to="/models"><Settings2 /></Link>
           </Button>
-          <Button size="icon" variant="ghost" aria-label="Nouvelle conversation" title="Nouvelle conversation" onClick={newConversation} disabled={busy}>
+          <Button size="icon" variant="ghost" aria-label="Créer une conversation" title="Nouvelle conversation" onClick={newConversation} disabled={busy}>
             <Plus />
           </Button>
         </div>
