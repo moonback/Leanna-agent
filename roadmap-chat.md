@@ -10,7 +10,7 @@ Dernière mise à jour : 2026-11-30
 | Phase | État | Livrable / reste principal |
 |---|---|---|
 | Phase 0 — Fiabilité du socle | Partiellement validée | États de requête, annulation, récupération SQLite et tests runtime intégrés ; wrappers IPC en WebView et scénario complet de fermeture/redémarrage Windows encore à couvrir |
-| Phase 1 — Espace de chat et conversations | <badge>Terminée</badge> | PR #34 fusionnée dans `master` le 2026-11-30 |
+| Phase 1 — Espace de chat et conversations | Terminée | PR #34 fusionnée dans `master` le 2026-11-30 |
 | Phase 2 — Modèle et contexte | À commencer | Choix du modèle et paramètres par conversation, estimation et maîtrise du contexte |
 | Phase 3 — Missions d'agents intégrées | À commencer | Progression, logs, coûts, actions et historique des runs dans le chat |
 | Phase 4 — Productivité | À planifier | Pièces jointes contrôlées, prompts favoris, export et recherche avancée |
