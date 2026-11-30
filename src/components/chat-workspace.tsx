@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowUp, Bot, MessageSquare, Plus, Settings2, Sparkles, Square } from "lucide-react";
+import { Activity, ArrowUp, Bot, MessageSquare, Plus, Settings2, Sparkles, Square, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,15 @@ import { parseChatHistory, serializeChatHistory, type ChatHistoryEntry } from "@
 
 type ChatEntry = ChatHistoryEntry;
 const STORAGE_KEY = "leanna.home-chat.v1";
+const DRAFT_STORAGE_KEY = "leanna.chat-draft.v1";
+
+function readDraft(): string {
+  try {
+    return localStorage.getItem(DRAFT_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 function readHistory(): ChatEntry[] {
   try {
@@ -30,7 +39,7 @@ export function ChatWorkspace() {
   const ai = useOpenRouterStatus();
   const agentQuery = useAgents();
   const [history, setHistory] = useState<ChatEntry[]>(readHistory);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState<string>(readDraft);
   const [target, setTarget] = useState("leanna");
   const [busy, setBusy] = useState(false);
   const [runStatus, setRunStatus] = useState("");
@@ -54,6 +63,15 @@ export function ChatWorkspace() {
       bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
     }
   }, [history]);
+
+  useEffect(() => {
+    try {
+      if (draft) localStorage.setItem(DRAFT_STORAGE_KEY, draft);
+      else localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // Draft persistence is best-effort; typing and sending must remain available.
+    }
+  }, [draft]);
 
   const addEntry = (entry: ChatEntry) => setHistory((current) => [...current, entry].slice(-100));
 
@@ -342,11 +360,14 @@ export function ChatWorkspace() {
               <span className="hidden sm:inline">Entrée pour envoyer · Maj + Entrée pour une nouvelle ligne</span>
               {runningAgents.length > 0 && <span className="inline-flex items-center gap-1.5"><span className="size-1.5 animate-pulse rounded-full bg-success" />{runningAgents.length} agent{runningAgents.length > 1 ? "s" : ""} actif{runningAgents.length > 1 ? "s" : ""}</span>}
             </div>
-            {busy ? (
+            <div className="flex items-center gap-2">
+              {draft && !busy && <Button onClick={() => setDraft("")} variant="ghost" size="icon" className="size-9 rounded-xl" aria-label="Effacer le brouillon" title="Effacer le brouillon"><X className="size-4" /></Button>}
+              {busy ? (
               <Button onClick={() => void stop()} variant="destructive" size="icon" className="size-9 rounded-xl" aria-label="Arrêter la génération" disabled={cancelling}><Square className="size-4" /></Button>
             ) : (
               <Button onClick={() => void send()} size="icon" className="size-9 rounded-xl" aria-label="Envoyer le message" disabled={!draft.trim()}><ArrowUp className="size-4" /></Button>
-            )}
+              )}
+            </div>
           </div>
         </div>
         <div className="mx-auto mt-2 flex max-w-3xl items-center justify-between px-2 text-[10px] text-muted-foreground/70">
