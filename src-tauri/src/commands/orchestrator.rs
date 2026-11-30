@@ -112,11 +112,11 @@ pub async fn orchestrator_create_plan(mut input:PlanInput,db:State<'_,Database>)
 pub async fn orchestrator_get_plan(orchestration_id:String,db:State<'_,Database>)->AppResult<PlanSnapshot>{
  let run:Option<(String,String,String,Option<String>)>=sqlx::query_as("SELECT objective,strategy,status,team_id FROM orchestration_runs WHERE id=?").bind(&orchestration_id).fetch_optional(&db.pool).await?;
  let Some((objective,strategy,status,team_id))=run else{return Err(AppError::NotFound("Plan d'orchestration introuvable.".into()))};
- let rows=sqlx::query("SELECT id,agent_id,title,instructions,status,result,error,position FROM orchestration_tasks WHERE orchestration_id=? ORDER BY position").bind(&orchestration_id).fetch_all(&db.pool).await?;
+ let rows=sqlx::query("SELECT id,agent_id,title,instructions,status,result,error,position,verification_criteria,verification_status,verification_result FROM orchestration_tasks WHERE orchestration_id=? ORDER BY position").bind(&orchestration_id).fetch_all(&db.pool).await?;
  use sqlx::Row;
  let mut tasks=Vec::new();
  for row in rows {let id:String=row.get("id");let deps:Vec<String>=sqlx::query_scalar("SELECT depends_on_task_id FROM orchestration_dependencies WHERE task_id=? ORDER BY depends_on_task_id").bind(&id).fetch_all(&db.pool).await?;
- tasks.push(serde_json::json!({"id":id,"agentId":row.get::<Option<String>,_>("agent_id"),"title":row.get::<String,_>("title"),"instructions":row.get::<String,_>("instructions"),"status":row.get::<String,_>("status"),"result":row.get::<Option<String>,_>("result"),"error":row.get::<Option<String>,_>("error"),"position":row.get::<i64,_>("position"),"dependsOn":deps}));}
+ tasks.push(serde_json::json!({"id":id,"agentId":row.get::<Option<String>,_>("agent_id"),"title":row.get::<String,_>("title"),"instructions":row.get::<String,_>("instructions"),"status":row.get::<String,_>("status"),"result":row.get::<Option<String>,_>("result"),"error":row.get::<Option<String>,_>("error"),"position":row.get::<i64,_>("position"),"dependsOn":deps,"verificationCriteria":row.get::<String,_>("verification_criteria"),"verificationStatus":row.get::<String,_>("verification_status"),"verificationResult":row.get::<Option<String>,_>("verification_result")}));}
  Ok(PlanSnapshot{id:orchestration_id,objective,strategy,status,team_id,tasks})
 }
 
