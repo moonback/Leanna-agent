@@ -75,8 +75,11 @@ describe("Leanna shell", () => {
     const conversationNav = screen.getByRole("navigation", { name: "Conversations" });
     const conversationTabs = within(conversationNav).getAllByRole("button", { name: "Nouvelle conversation" });
     expect(conversationTabs).toHaveLength(2);
+    // The recent-first sort puts the newly created (active) conversation first.
+    const previousConversation = conversationTabs.find((tab) => tab.getAttribute("aria-current") !== "page");
+    expect(previousConversation).toBeDefined();
 
-    await user.click(conversationTabs[0]!);
+    await user.click(previousConversation!);
     expect(composer).toHaveValue("Brouillon du premier chat");
   });
 
