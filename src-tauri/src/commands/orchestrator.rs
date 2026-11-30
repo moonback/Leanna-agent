@@ -48,17 +48,20 @@ pub async fn orchestrator_get_plan(orchestration_id:String,db:State<'_,Database>
 /// the current parallel batch; sequential mode returns only the first ready task.
 #[tauri::command]
 pub async fn orchestrator_ready_tasks(orchestration_id:String,db:State<'_,Database>)->AppResult<Vec<Value>>{
- let plan=orchestrator_get_plan(orchestration_id,db).await?;
+ let strategy:Option<String>=sqlx::query_scalar("SELECT strategy FROM orchestration_runs WHERE id=?").bind(&orchestration_id).fetch_optional(&db.pool).await?;
+ let strategy=strategy.ok_or_else(||AppError::NotFound("Plan d'orchestration introuvable.".into()))?;
+ let rows=sqlx::query("SELECT id,agent_id,title,instructions,status,result,error,position FROM orchestration_tasks WHERE orchestration_id=? AND status='pending' ORDER BY position").bind(&orchestration_id).fetch_all(&db.pool).await?;
+ use sqlx::Row;
  let mut ready=Vec::new();
- for task in plan.tasks.iter().filter(|t|t["status"]=="pending") {
-  let deps=t["dependsOn"].as_array().cloned().unwrap_or_default();
+ for row in rows {
+  let id:String=row.get("id");
+  let deps:Vec<String>=sqlx::query_scalar("SELECT depends_on_task_id FROM orchestration_dependencies WHERE task_id=? ORDER BY depends_on_task_id").bind(&id).fetch_all(&db.pool).await?;
   let mut complete=true;
-  for dep in deps {let status:Option<String>=sqlx::query_scalar("SELECT status FROM orchestration_tasks WHERE id=?").bind(dep.as_str().unwrap_or("")).fetch_optional(&db.pool).await?;if status.as_deref()!=Some("completed"){complete=false;break}}
-  if complete {ready.push(task.clone());if plan.strategy=="sequential"{break}}
+  for dep in &deps {let status:Option<String>=sqlx::query_scalar("SELECT status FROM orchestration_tasks WHERE id=? AND orchestration_id=?").bind(dep).bind(&orchestration_id).fetch_optional(&db.pool).await?;if status.as_deref()!=Some("completed"){complete=false;break}}
+  if complete {ready.push(serde_json::json!({"id":id,"agentId":row.get::<Option<String>,_>("agent_id"),"title":row.get::<String,_>("title"),"instructions":row.get::<String,_>("instructions"),"status":row.get::<String,_>("status"),"result":row.get::<Option<String>,_>("result"),"error":row.get::<Option<String>,_>("error"),"position":row.get::<i64,_>("position"),"dependsOn":deps}));if strategy=="sequential"{break}}
  }
  Ok(ready)
 }
-
 #[tauri::command]
 pub async fn orchestrator_update_task(orchestration_id:String,task_id:String,status:String,result:Option<String>,error:Option<String>,db:State<'_,Database>)->AppResult<()>{
  if !["running","completed","failed","cancelled","pending"].contains(&status.as_str())||result.as_ref().is_some_and(|s|s.len()>100_000)||error.as_ref().is_some_and(|s|s.len()>4000){return Err(AppError::Validation("Mise à jour de tâche invalide.".into()))}
