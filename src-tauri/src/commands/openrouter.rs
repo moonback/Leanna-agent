@@ -31,7 +31,7 @@ impl StreamRegistry {
         self.finished.retain(|_, finished_at| finished_at.elapsed() < Duration::from_secs(60));
     }
 
-    fn start(&mut self, request_id: String, token: CancellationToken) -> AppResult<bool> {
+    pub(crate) fn start(&mut self, request_id: String, token: CancellationToken) -> AppResult<bool> {
         self.prune_pending();
         if self.active.contains_key(&request_id) || self.finished.contains_key(&request_id) {
             return Err(AppError::Validation("une requête avec cet identifiant est déjà en cours".into()));
@@ -58,7 +58,7 @@ impl StreamRegistry {
         }
     }
 
-    fn finish(&mut self, request_id: &str) {
+    pub(crate) fn finish(&mut self, request_id: &str) {
         if self.active.remove(request_id).is_some() {
             self.finished.insert(request_id.to_string(), Instant::now());
         }
@@ -156,7 +156,7 @@ pub fn validate_chat(
         return Err(AppError::Validation("1 à 200 messages attendus".into()));
     }
     for m in messages {
-        if !matches!(m.role.as_str(), "system" | "user" | "assistant") {
+        if !matches!(m.role.as_str(), "system" | "user" | "assistant" | "tool") {
             return Err(AppError::Validation(format!("rôle de message invalide : {}", m.role)));
         }
         if m.content.len() > 400_000 {
