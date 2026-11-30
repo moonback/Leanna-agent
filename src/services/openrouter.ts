@@ -24,6 +24,18 @@ export const openrouter = {
   usageSummary: () => call<UsageSummary>("get_usage_summary"),
   cancelChat: (requestId: string) => call<boolean>("openrouter_cancel_chat", { requestId }),
 
+  agentChat(params: {
+    requestId: string;
+    model: string;
+    messages: ChatMessage[];
+    temperature?: number;
+    maxTokens?: number;
+    onDelta: (text: string) => void;
+  }): Promise<ChatResult> {
+    const onEvent = new Channel<ChatStreamEvent>();
+    onEvent.onmessage = (event) => { if (event.type === "delta") params.onDelta(event.text); };
+    return call<ChatResult>("leanna_agent_chat", { requestId: params.requestId, model: params.model, messages: params.messages, temperature: params.temperature, maxTokens: params.maxTokens, onEvent });
+  },
   chat(params: {
     requestId: string;
     model: string;
