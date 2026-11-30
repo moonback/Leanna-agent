@@ -176,8 +176,8 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 ### B. Agents et orchestration
 
 11. **Agents spécialisés prêts à l'emploi** : Livré dans master (PR #10) — modèles préconfigurés pour développement, recherche, QA, documentation et analyse.
-12. **Duplication et modèles d'agents** : implémentée sur `feat/agent-cloning-teams` (PR #11), en attente d'intégration dans `master`.
-13. **Équipes d'agents** : implémentée sur `feat/agent-cloning-teams` (PR #11), en attente d'intégration dans `master`.
+12. **Duplication et modèles d'agents** : disponible dans le produit ; les permissions et dossiers autorisés ne sont pas clonés.
+13. **Équipes d'agents** : création et gestion des équipes disponibles ; l'orchestration multi-agent automatique reste à développer.
 14. **Orchestrateur multi-agents** : répartir une mission entre plusieurs agents et agréger leurs résultats.
 15. **Dépendances entre tâches** : définir un ordre d'exécution et des conditions de démarrage.
 16. **Planification visuelle des missions** : afficher les étapes, dépendances, blocages et progression sous forme de graphe.
