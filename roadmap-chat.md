@@ -10,11 +10,12 @@
 | Phase | État | Branche |
 |---|---|---|
 | Phase 0 — Fiabiliser le socle | En cours — récupération et build desktop validés sur Windows ; wrappers IPC Webview et scénario complet redémarrage desktop encore à couvrir | `feature/chat-phase-0-startup-recovery` |
-| Phase 1 — Route et expérience de chat | En cours — stockage versionné, migration et création/sélection de conversations ajoutés ; validation Windows en attente | `feature/chat-phase-1-composer-drafts` |
+| Phase 1 — Route et expérience de chat | En cours — stockage versionné, migration, création/sélection de conversations validés sur Windows ; gestion complète des conversations à poursuivre | `feature/chat-phase-1-composer-drafts` |
 | Phases 2 à 5 | À commencer | — |
 
 ### Journal de livraison
 
+- **Validation Windows / PR #34 — conversations multiples, commit `1791ed3` :** validation utilisateur confirmée : `pnpm typecheck` réussi ; `pnpm test` réussi (**9 fichiers, 74 tests, 0 échec**) ; `pnpm build` réussi (**2 478 modules transformés**). Avertissement Vite non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Les correctifs de normalisation des titres, d'état initial et de sélecteurs UI sont validés.
 - **Validation Windows / PR #34 — rendu Markdown :** validation utilisateur confirmée sur le commit `ea65fb3` : `pnpm typecheck` réussi ; `pnpm test` réussi (8 fichiers, 62 tests, 0 échec) ; `pnpm build` réussi (2 477 modules transformés). Avertissement Vite non bloquant conservé : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB.
 - **Validation Windows / PR #34 :** validation utilisateur confirmée sur le commit `3fa5108` : `pnpm typecheck` réussi ; `pnpm test` réussi (7 fichiers, 58 tests, 0 échec) ; `pnpm build` réussi (2 476 modules transformés). Vite émet uniquement un avertissement non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. L'assertion UI obsolète (`Discussion IA`) a été corrigée dans `549b31a` et la suite complète passe désormais.
 - **Validation Windows / PR #34 — tableaux et coloration Markdown :** validation utilisateur confirmée sur le commit `c6ebdba` : `pnpm typecheck` réussi ; `pnpm test` réussi (8 fichiers, 64 tests, 0 échec) ; `pnpm build` réussi (2 477 modules transformés). Avertissement Vite non bloquant conservé : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Le test du bloc de code vérifie désormais le contenu via le bouton accessible et le texte du nœud `<code>`.
