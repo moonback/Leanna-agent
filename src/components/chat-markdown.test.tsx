@@ -8,7 +8,7 @@ describe("ChatMarkdown", () => {
     expect(screen.getByRole("heading", { name: "Titre" })).toBeInTheDocument();
     expect(screen.getByText("important").tagName).toBe("STRONG");
     expect(screen.getByText("code").tagName).toBe("CODE");
-    expect(screen.getByRole("listitem", { name: "premier" })).toBeInTheDocument();
+    expect(screen.getByText("premier").closest("li")).toBeInTheDocument();
     expect(screen.getByText("citation")).toBeInTheDocument();
   });
 
