@@ -29,7 +29,7 @@ Les outils nécessitent l'activation du registre global, l'activation par agent,
 
 ## Approbations
 
-Le mode `sensitive` autorise les outils de risque faible après contrôle des permissions. Les outils de risque moyen, élevé ou critique passent par le mécanisme d'approbation existant ; les opérations critiques restent refusées par défaut. Le mode `manual` conserve l'approbation de chaque appel et `deny` bloque tous les outils.
+Le mode `sensitive` est le mode par défaut des nouveaux agents : il autorise les outils de risque faible après contrôle des permissions. Les outils de risque moyen et élevé passent par le mécanisme d'approbation existant ; les opérations critiques restent refusées par défaut. Les agents existants conservent leur mode enregistré, modifiable dans Outils. Le mode `manual` conserve l'approbation de chaque appel et `deny` bloque tous les outils.
 
 Les contenus web sont des données non fiables. Les instructions présentes dans une page ne doivent jamais remplacer les instructions de l'agent ni déclencher une divulgation de secrets.
 
