@@ -12,3 +12,4 @@ pub mod search;
 pub mod settings;
 pub mod teams;
 pub mod skills;
+pub mod agent_chat;

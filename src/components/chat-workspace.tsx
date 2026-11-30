@@ -211,7 +211,7 @@ export function ChatWorkspace() {
         .slice(-30)
         .map((item) => ({ role: item.role, content: item.content }));
       messages.push({ role: "user", content: prompt });
-      const result = await openrouter.chat({
+      const result = await openrouter.agentChat({
         requestId,
         model: ai.data!.defaultModel!,
         messages,
