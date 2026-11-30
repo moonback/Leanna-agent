@@ -24,13 +24,16 @@ export function OrchestrationPanel({ agents }: { agents: Agent[] }) {
   const create = async () => {
     const valid = tasks.filter(task => task.title.trim() && task.agentId);
     if (!objective.trim() || valid.length === 0) { toast.error("Indiquez un objectif et au moins une tâche affectée à un agent."); return; }
-    const payload: OrchestrationTaskInput[] = valid.map((task, index) => ({
-      id: task.id,
-      title: task.title.trim(),
-      instructions: task.instructions.trim(),
-      agentId: task.agentId,
-      dependsOn: task.dependsOnPrevious && index > 0 ? [valid[index - 1].id] : [],
-    }));
+    const payload: OrchestrationTaskInput[] = valid.map((task, index) => {
+      const previousTask = valid[index - 1];
+      return {
+        id: task.id,
+        title: task.title.trim(),
+        instructions: task.instructions.trim(),
+        agentId: task.agentId,
+        dependsOn: task.dependsOnPrevious && previousTask ? [previousTask.id] : [],
+      };
+    });
     setBusy(true);
     try {
       const created = await orchestrator.createPlan({ objective: objective.trim(), strategy, tasks: payload });
