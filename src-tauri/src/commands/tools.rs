@@ -17,6 +17,8 @@ pub struct AgentToolPermissions {
 }
 impl Default for AgentToolPermissions {fn default()->Self{Self{fs_read:false,fs_write:false,fs_create:false,fs_modify:false,fs_delete:false,execute_enabled:false,network_enabled:false,allowed_dirs:vec![],allowed_domains:vec![],allowed_methods:vec!["GET".into()],max_actions:50,max_iterations:10,timeout_secs:300,budget_usd:1.0,approval_mode:"sensitive".into()}}}
 
+pub(crate) fn requires_approval(mode:&str,risk:&str)->bool { mode=="manual" || (mode=="sensitive" && risk!="low") }
+
 pub(crate) fn ensure_tool_execution_enabled(enabled:bool)->AppResult<()>{
  if !enabled{return Err(AppError::Validation("Permission d'exécution des outils refusée.".into()))}
  Ok(())
@@ -143,7 +145,7 @@ async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,exec
  let ctx=ToolContext{allowed_dirs:serde_json::from_str(&dirs).unwrap_or_default(),allowed_domains:serde_json::from_str(&domains).unwrap_or_default(),allowed_methods:serde_json::from_str(&methods).unwrap_or_else(|_|vec!["GET".into()])};
  if d.risk_level=="critical"{audit::record_with_risk(pool,"tool.critical_blocked",Outcome::Denied,Some(agent_id),Some("critical"),json!({"runId":run_id,"tool":d.id})).await?;return Err(AppError::Validation("Risque CRITICAL : refusé par défaut.".into()))}
  if approval_mode=="deny"{return Err(AppError::Validation("Les outils sont bloqués par le mode de sécurité de l'agent.".into()))}
- if approval_mode=="manual" || (approval_mode=="sensitive" && d.risk_level!="low"){
+ if requires_approval(&approval_mode,d.risk_level){
   sqlx::query("UPDATE tool_executions SET status='awaiting_approval',error='Approbation manuelle requise' WHERE id=?").bind(execution_id).execute(pool).await?;
   let canonical=serde_json::to_string(args).map_err(|_|AppError::Validation("Paramètres invalides.".into()))?;
   let mut hasher=Sha256::new();hasher.update(d.id.as_bytes());hasher.update(b"\n");hasher.update(canonical.as_bytes());let hash=format!("{:x}",hasher.finalize());
@@ -209,6 +211,14 @@ pub async fn tools_select_folder() -> AppResult<Option<String>> {
 #[cfg(test)]
 mod operation_permission_tests {
  use super::*;
+ #[test]
+ fn sensitive_approval_only_prompts_for_non_low_risk_tools(){
+  assert!(!requires_approval("sensitive","low"));
+  assert!(requires_approval("sensitive","medium"));
+  assert!(requires_approval("sensitive","high"));
+  assert!(requires_approval("manual","low"));
+  assert!(!requires_approval("auto","high"));
+ }
  #[test]
  fn execution_is_denied_by_default(){
   assert!(ensure_tool_execution_enabled(false).is_err());
