@@ -68,27 +68,30 @@ export function parseChatConversations(raw: string | null): ChatConversation[] {
   if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.conversations)) return [];
 
   const seen = new Set<string>();
-  const conversations = value.conversations.filter((item): item is Record<string, unknown> =>
-    isRecord(item)
-    && typeof item.id === "string"
-    && item.id.length > 0
-    && !seen.has(item.id)
-    && typeof item.title === "string"
-    && typeof item.createdAt === "string"
-    && typeof item.updatedAt === "string"
-    && Array.isArray(item.messages)
-    && (item.draft === undefined || typeof item.draft === "string"),
-  ).map((item) => {
-    seen.add(item.id as string);
-    return {
-      id: item.id as string,
-      title: (item.title as string).trim().slice(0, MAX_TITLE_LENGTH) || "Nouvelle conversation",
-      createdAt: item.createdAt as string,
-      updatedAt: item.updatedAt as string,
+  const conversations: ChatConversation[] = [];
+  for (const item of value.conversations) {
+    if (
+      !isRecord(item)
+      || typeof item.id !== "string"
+      || item.id.length === 0
+      || seen.has(item.id)
+      || typeof item.title !== "string"
+      || typeof item.createdAt !== "string"
+      || typeof item.updatedAt !== "string"
+      || !Array.isArray(item.messages)
+      || (item.draft !== undefined && typeof item.draft !== "string")
+    ) continue;
+
+    seen.add(item.id);
+    conversations.push({
+      id: item.id,
+      title: item.title.trim().slice(0, MAX_TITLE_LENGTH) || "Nouvelle conversation",
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
       draft: typeof item.draft === "string" ? item.draft : "",
       messages: parseChatHistory(JSON.stringify(item.messages)),
-    };
-  });
+    });
+  }
 
   return conversations.slice(-MAX_CONVERSATIONS);
 }
