@@ -10,7 +10,7 @@ use crate::{
     },
     core::error::{AppError, AppResult},
     database::Database,
-    openrouter::types::{ChatMessage, ChatRequest, ToolDefinition, ToolFunction},
+    openrouter::types::{ChatMessage, ChatRequest, ToolDefinition, ToolFunction, Usage},
     security::secrets::{self, OPENROUTER_API_KEY},
 };
 
@@ -139,6 +139,7 @@ async fn execute_tool(
         "agents_update" => {
             let id = required_string(args,"agent_id")?;
             let input = input_from(args)?;
+            if input.description.len()>4000 || input.system_prompt.len()>30000 { return Err(AppError::Validation("Description ou instructions de l’agent trop longues.".into())); }
             agents::validate_agent_input(&input)?;
             let changed = sqlx::query("UPDATE agents SET name=?,description=?,system_prompt=?,model_id=?,temperature=?,max_tokens=?,timeout_secs=?,max_iterations=?,budget_usd=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
                 .bind(input.name.trim()).bind(&input.description).bind(&input.system_prompt).bind(&input.model_id)
@@ -206,7 +207,14 @@ pub async fn leanna_agent_chat(
         }).await?;
         if outcome.cancelled { aggregate.cancelled=true; break; }
         aggregate.finish_reason=outcome.finish_reason.clone();
-        if let Some(usage)=outcome.usage { aggregate.usage=Some(usage); }
+        if let Some(usage)=outcome.usage {
+            let total=aggregate.usage.get_or_insert_with(Usage::default);
+            total.prompt_tokens+=usage.prompt_tokens;
+            total.completion_tokens+=usage.completion_tokens;
+            total.total_tokens+=usage.total_tokens;
+            total.cost=match (total.cost,usage.cost) { (Some(a),Some(b))=>Some(a+b),(None,Some(b))=>Some(b),(a,None)=>a };
+            aggregate.cost_usd=total.cost;
+        }
         if outcome.tool_calls.is_empty() {
             if aggregate.content.is_empty() { aggregate.content=outcome.content; }
             break;
