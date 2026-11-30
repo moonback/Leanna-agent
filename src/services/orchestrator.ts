@@ -1,3 +1,4 @@
+import { Channel } from "@tauri-apps/api/core";
 import { call } from "@/services/ipc";
 
 export type OrchestrationStrategy = "sequential" | "parallel" | "hybrid";
@@ -7,6 +8,11 @@ export type OrchestrationTaskInput = {
   instructions?: string;
   agentId?: string | null;
   dependsOn?: string[];
+  start: (orchestrationId: string, onEvent: (event: OrchestrationEvent) => void) => {
+    const onEventChannel = new Channel<OrchestrationEvent>();
+    onEventChannel.onmessage = onEvent;
+    return call<OrchestrationPlan>("orchestrator_start", { orchestrationId, onEvent: onEventChannel });
+  },
 };
 export type OrchestrationTask = OrchestrationTaskInput & {
   status: string;
@@ -14,6 +20,11 @@ export type OrchestrationTask = OrchestrationTaskInput & {
   error: string | null;
   position?: number;
 };
+export type OrchestrationEvent =
+  | { type: "taskStarted"; orchestrationId: string; taskId: string; agentId: string }
+  | { type: "agentEvent"; orchestrationId: string; taskId: string; event: Record<string, unknown> }
+  | { type: "taskFinished"; orchestrationId: string; taskId: string; status: string; runId: string | null; result: string | null; error: string | null }
+  | { type: "planFinished"; orchestrationId: string; status: string };
 export type OrchestrationPlan = {
   id: string;
   objective: string;
