@@ -5,6 +5,7 @@ pub mod database;
 pub mod openrouter;
 pub mod security;
 pub mod tools;
+pub mod orchestrator;
 use tauri::Manager;
 use commands::{agents as ag, openrouter as or, tools as tl, security as sec, memory as mem, monitor as mon, settings as set, teams as tm, search as sr, skills as sk};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
