@@ -13,26 +13,53 @@ import { openrouter } from "@/services/openrouter";
 import type { ChatMessage } from "@/types/openrouter";
 import type { RunEvent } from "@/types/agents";
 import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRequest, type ChatRequestState } from "@/services/chat-lifecycle";
-import { parseChatHistory, serializeChatHistory, type ChatHistoryEntry } from "@/services/chat-persistence";
+import type { ChatHistoryEntry } from "@/services/chat-persistence";
 import { persistChatDraft, readChatDraft } from "@/services/chat-draft";
+import { createChatConversation, deriveChatConversationTitle, persistChatConversations, readChatConversations } from "@/services/chat-conversations";
 import { copyChatMessage } from "@/services/chat-clipboard";
 import { ChatMarkdown } from "@/components/chat-markdown";
 
 type ChatEntry = ChatHistoryEntry;
-const STORAGE_KEY = "leanna.home-chat.v1";
-function readHistory(): ChatEntry[] {
-  try {
-    return parseChatHistory(localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return [];
-  }
+type ChatHistoryUpdate = ChatEntry[] | ((current: ChatEntry[]) => ChatEntry[]);
+type DraftUpdate = string | ((current: string) => string);
+
+function readInitialChatState() {
+  const saved = readChatConversations();
+  const conversations = saved.length ? saved : [createChatConversation([], readChatDraft())];
+  return { conversations, activeId: conversations[0].id };
 }
 
 export function ChatWorkspace() {
   const ai = useOpenRouterStatus();
   const agentQuery = useAgents();
-  const [history, setHistory] = useState<ChatEntry[]>(readHistory);
-  const [draft, setDraft] = useState<string>(readChatDraft);
+  const [chatState, setChatState] = useState(readInitialChatState);
+  const activeConversation = chatState.conversations.find((conversation) => conversation.id === chatState.activeId) ?? chatState.conversations[0];
+  const conversations = chatState.conversations;
+  const history = activeConversation.messages;
+  const draft = activeConversation.draft;
+  const setHistory = (update: ChatHistoryUpdate) => {
+    setChatState((current) => ({
+      ...current,
+      conversations: current.conversations.map((conversation) => {
+        if (conversation.id !== current.activeId) return conversation;
+        const messages = typeof update === "function" ? update(conversation.messages) : update;
+        return {
+          ...conversation,
+          messages,
+          updatedAt: new Date().toISOString(),
+          title: conversation.title === "Nouvelle conversation" ? deriveChatConversationTitle(messages) : conversation.title,
+        };
+      }),
+    }));
+  };
+  const setDraft = (update: DraftUpdate) => {
+    setChatState((current) => ({
+      ...current,
+      conversations: current.conversations.map((conversation) => conversation.id === current.activeId
+        ? { ...conversation, draft: typeof update === "function" ? update(conversation.draft) : update, updatedAt: new Date().toISOString() }
+        : conversation),
+    }));
+  };
   const [target, setTarget] = useState("leanna");
   const [busy, setBusy] = useState(false);
   const [runStatus, setRunStatus] = useState("");
@@ -47,15 +74,11 @@ export function ChatWorkspace() {
   const runningAgents = agents.filter((agent) => agent.status === "running");
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, serializeChatHistory(history));
-    } catch {
-      // Chat remains usable when browser storage is unavailable or full.
-    }
+    persistChatConversations(conversations);
     if (typeof bottomRef.current?.scrollIntoView === "function") {
       bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
     }
-  }, [history]);
+  }, [conversations]);
 
   useEffect(() => {
     persistChatDraft(draft);
@@ -241,19 +264,23 @@ export function ChatWorkspace() {
     }
   };
 
-  const clearHistory = () => {
-    setHistory([]);
+  const newConversation = () => {
+    const conversation = createChatConversation();
+    setChatState((current) => ({
+      conversations: [...current.conversations, conversation].slice(-100),
+      activeId: conversation.id,
+    }));
     setActiveRunId(null);
-    activeRequestRef.current = null;
-    pendingAgentStopRef.current = false;
-    setCancelling(false);
     setRequestState("idle");
     setRunStatus("");
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Clearing in-memory state must not depend on browser storage availability.
-    }
+  };
+
+  const selectConversation = (conversationId: string) => {
+    if (busy || conversationId === chatState.activeId) return;
+    setChatState((current) => ({ ...current, activeId: conversationId }));
+    setActiveRunId(null);
+    setRequestState("idle");
+    setRunStatus("");
   };
 
   return (
@@ -284,11 +311,29 @@ export function ChatWorkspace() {
           <Button asChild size="icon" variant="ghost" aria-label="Paramètres des modèles" title="Paramètres des modèles">
             <Link to="/models"><Settings2 /></Link>
           </Button>
-          <Button size="icon" variant="ghost" aria-label="Effacer la conversation" title="Nouvelle conversation" onClick={clearHistory} disabled={!history.length || busy}>
+          <Button size="icon" variant="ghost" aria-label="Effacer la conversation" title="Nouvelle conversation" onClick={newConversation} disabled={busy}>
             <Plus />
           </Button>
         </div>
       </header>
+
+      <nav aria-label="Conversations" className="flex min-w-0 items-center gap-2 overflow-x-auto border-b border-border/50 px-1 py-2">
+        {conversations.map((conversation) => (
+          <button
+            key={conversation.id}
+            type="button"
+            onClick={() => selectConversation(conversation.id)}
+            disabled={busy}
+            aria-current={conversation.id === chatState.activeId ? "page" : undefined}
+            title={conversation.title}
+            className={conversation.id === chatState.activeId
+              ? "max-w-48 shrink-0 truncate rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary"
+              : "max-w-48 shrink-0 truncate rounded-lg px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"}
+          >
+            {conversation.title}
+          </button>
+        ))}
+      </nav>
 
       <div className="flex-1 overflow-y-auto px-1 py-7 sm:px-5">
         {!history.length ? (
