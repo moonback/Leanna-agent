@@ -8,7 +8,7 @@ Sous Windows PowerShell, installer Playwright et Chromium :
 
 ```powershell
 npm install --global playwright
-npx playwright install chromium
+playwright install chromium
 $playwrightModule = Join-Path (npm root -g) "playwright"
 [Environment]::SetEnvironmentVariable("LEANNA_PLAYWRIGHT_MODULE", $playwrightModule, "User")
 ```
@@ -42,8 +42,11 @@ La migration `0009_browser_orchestration.sql` ajoute les tables des plans, tâch
 - `orchestrator_create_plan` valide les agents, les dépendances et l'absence de cycle, puis persiste le plan ;
 - `orchestrator_get_plan` retourne l'état complet ;
 - `orchestrator_ready_tasks` retourne les tâches dont toutes les dépendances sont terminées ;
-- `orchestrator_update_task` persiste l'état et le résultat d'une tâche.
+- `orchestrator_update_task` persiste l'état et le résultat d'une tâche ;
+- `orchestrator_start` exécute le plan avec le runtime agent existant et transmet les événements au client via un canal Tauri.
 
-La stratégie `hybrid` retourne l'ensemble des tâches prêtes pour former un lot parallèle. La stratégie `sequential` ne retourne que la première tâche prête. La stratégie `parallel` partage le même calcul de disponibilité que `hybrid` ; elle permet à l'appelant de lancer tout le lot sans attendre d'autres tâches.
+La page Agents propose un constructeur de plans : objectif global, agent par tâche, instructions et dépendance optionnelle à la tâche précédente. `orchestrator_start` exécute les tâches prêtes ; le mode `sequential` lance une tâche à la fois, tandis que `hybrid` et `parallel` lancent jusqu'à quatre tâches prêtes en parallèle. Un même agent n'est jamais lancé deux fois dans un même lot. Chaque tâche conserve son état, son run agent, son dernier message assistant et son erreur éventuelle. Les événements de progression sont transmis au panneau d'orchestration.
 
-**Limite de cette première tranche :** le planificateur et le stockage sont en place, mais la boucle d'exécution qui lance automatiquement les agents, attend leurs événements, reprend après erreur et consolide les résultats n'est pas encore connectée. Le service TypeScript expose les commandes pour construire cette orchestration sans dépendre de l'assistant vocal.
+Les tâches dépendantes ne démarrent qu'après le statut `completed` de leurs prérequis. Une tâche échouée ou annulée arrête la progression du plan. Au redémarrage de l'application, les tâches et plans restés en cours sont marqués en échec plutôt que laissés indéfiniment actifs.
+
+**Limites restantes :** pas encore de pause/reprise/annulation du plan, de retry automatique ni de fusion automatique des sorties. Pour consolider, ajoutez une tâche finale affectée à un agent coordinateur et dépendante des tâches de collecte/analyse. Les équipes existantes restent distinctes du constructeur de plans.
