@@ -2,7 +2,7 @@
 
 > **Statut :** route dédiée `/chat` implémentée ; les autres évolutions de la roadmap restent à réaliser  
 > **Périmètre :** espace de discussion autonome sur une route dédiée, séparée du dashboard, avec chat OpenRouter et lancement de missions d'agents  
-> **Branche de référence :** `feature/chat-phase-0-startup-recovery` (travaux Phase 0)  
+> **Branche de référence :** `feature/chat-phase-1-composer-drafts` (travaux Phase 1 en cours)  
 > **Objectif :** faire évoluer le chat actuel en un véritable espace de travail fiable, lisible, configurable et extensible, sans fragiliser le runtime des agents.
 
 ## Suivi d'implémentation
@@ -10,9 +10,12 @@
 | Phase | État | Branche |
 |---|---|---|
 | Phase 0 — Fiabiliser le socle | En cours — récupération et build desktop validés sur Windows ; wrappers IPC Webview et scénario complet redémarrage desktop encore à couvrir | `feature/chat-phase-0-startup-recovery` |
-| Phases 1 à 5 | À commencer | — |
+| Phase 1 — Route et expérience de chat | En cours — première livraison : persistance du brouillon et action d’effacement | `feature/chat-phase-1-composer-drafts` |
+| Phases 2 à 5 | À commencer | — |
 
 ### Journal de livraison
+
+- **Phase 1 / lot composer (en cours) :** le brouillon est restauré depuis `localStorage` au montage du chat, sauvegardé à chaque modification et peut être effacé explicitement. Les erreurs/quota de stockage restent non bloquants. Cette première tranche prépare la conservation des brouillons lors des navigations ; les tests et la validation Windows restent à exécuter.
 
 - **Phase 0 / lot 2 (en cours) :** ajout et intégration dans `ChatWorkspace` d’une machine à états explicite pour les requêtes (`idle`, `starting`, `active`, `cancellation_requested`, `completed`, `cancelled`, `failed`). Les transitions sont synchronisées avec les deltas, les événements `step`/`finished` et les retours des demandes d’arrêt ; un arrêt refusé ramène la requête à l’état actif. Les tests unitaires couvrent les transitions valides et invalides, l’annulation avant réception du `runId` et la reprise après refus. Les tests d’intégration OpenRouter/agents, les scénarios de fermeture et les validations complètes restent à faire.
 
