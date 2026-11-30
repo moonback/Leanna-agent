@@ -8,7 +8,7 @@ use crate::{audit::{self, Outcome}, core::error::{AppError, AppResult}, database
 #[derive(Clone)]
 pub(crate) struct Control { pub(crate) cancel: CancellationToken, pub(crate) paused: Arc<AtomicBool> }
 #[derive(Default)]
-pub struct AgentsState { pub(crate) runs: Mutex<HashMap<String, Control>> }
+pub struct AgentsState { pub(crate) runs: Arc<Mutex<HashMap<String, Control>>> }
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct Agent {
