@@ -10,14 +10,15 @@
 | Phase | État | Branche |
 |---|---|---|
 | Phase 0 — Fiabiliser le socle | En cours — récupération et build desktop validés sur Windows ; wrappers IPC Webview et scénario complet redémarrage desktop encore à couvrir | `feature/chat-phase-0-startup-recovery` |
-| Phase 1 — Route et expérience de chat | En cours — première livraison : persistance du brouillon et action d’effacement | `feature/chat-phase-1-composer-drafts` |
+| Phase 1 — Route et expérience de chat | En cours — brouillon, copie des messages, rendu Markdown avec tableaux et coloration syntaxique validés sur Windows | `feature/chat-phase-1-composer-drafts` |
 | Phases 2 à 5 | À commencer | — |
 
 ### Journal de livraison
 
 - **Validation Windows / PR #34 — rendu Markdown :** validation utilisateur confirmée sur le commit `ea65fb3` : `pnpm typecheck` réussi ; `pnpm test` réussi (8 fichiers, 62 tests, 0 échec) ; `pnpm build` réussi (2 477 modules transformés). Avertissement Vite non bloquant conservé : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB.
 - **Validation Windows / PR #34 :** validation utilisateur confirmée sur le commit `3fa5108` : `pnpm typecheck` réussi ; `pnpm test` réussi (7 fichiers, 58 tests, 0 échec) ; `pnpm build` réussi (2 476 modules transformés). Vite émet uniquement un avertissement non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. L'assertion UI obsolète (`Discussion IA`) a été corrigée dans `549b31a` et la suite complète passe désormais.
-- **Phase 1 / rendu Markdown (tranche suivante) :** ajout du rendu des tableaux Markdown (en-têtes et cellules, défilement horizontal) et d'une coloration syntaxique légère pour les blocs de code (commentaires, chaînes, nombres, mots-clés et appels de fonction). La copie conserve le texte source exact. Deux tests UI supplémentaires couvrent les tableaux et la coloration ; validation Windows de cette tranche en attente.
+- **Validation Windows / PR #34 — tableaux et coloration Markdown :** validation utilisateur confirmée sur le commit `c6ebdba` : `pnpm typecheck` réussi ; `pnpm test` réussi (8 fichiers, 64 tests, 0 échec) ; `pnpm build` réussi (2 477 modules transformés). Avertissement Vite non bloquant conservé : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Le test du bloc de code vérifie désormais le contenu via le bouton accessible et le texte du nœud `<code>`.
+- **Phase 1 / rendu Markdown (tranche suivante) :** ajout du rendu des tableaux Markdown (en-têtes et cellules, défilement horizontal) et d'une coloration syntaxique légère pour les blocs de code (commentaires, chaînes, nombres, mots-clés et appels de fonction). La copie conserve le texte source exact. Deux tests UI supplémentaires couvrent les tableaux et la coloration ; tranche validée sur Windows.
 - **Phase 1 / lot composer (en cours) :** le stockage du brouillon est isolé dans `src/services/chat-draft.ts` ; restauration, sauvegarde, suppression et erreurs/quota sont couverts par `chat-draft.test.ts`. Le parcours manuel `/chat` → autre page → `/chat` a été confirmé fonctionnel. Ajout d'une action de copie du contenu complet des messages via l'API Clipboard, avec gestion des erreurs et tests dédiés (`chat-clipboard.test.ts`). Les nouveaux tests doivent encore être exécutés sur Windows.
 
 - **Phase 0 / lot 2 (en cours) :** ajout et intégration dans `ChatWorkspace` d’une machine à états explicite pour les requêtes (`idle`, `starting`, `active`, `cancellation_requested`, `completed`, `cancelled`, `failed`). Les transitions sont synchronisées avec les deltas, les événements `step`/`finished` et les retours des demandes d’arrêt ; un arrêt refusé ramène la requête à l’état actif. Les tests unitaires couvrent les transitions valides et invalides, l’annulation avant réception du `runId` et la reprise après refus. Les tests d’intégration OpenRouter/agents, les scénarios de fermeture et les validations complètes restent à faire.
@@ -205,7 +206,7 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [x] Ajouter un bouton de copie par bloc de code.
 - [x] Ajouter une action pour copier le contenu complet d'un message.
 - [x] Préserver les retours à la ligne, listes et liens HTTP(S) ; les liens non sûrs restent du texte.
-- [ ] Préserver les tableaux Markdown.
+- [x] Préserver les tableaux Markdown.
 - [x] Ajouter un indicateur visuel de génération (curseur animé existant).
 - [x] Afficher l'heure des messages assistant.
 - [x] Prévoir un affichage horizontalement défilant pour les blocs de code longs.
