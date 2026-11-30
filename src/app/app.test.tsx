@@ -80,6 +80,35 @@ describe("Leanna shell", () => {
     expect(composer).toHaveValue("Brouillon du premier chat");
   });
 
+  it("renames, searches, sorts, and deletes conversations with confirmation", async () => {
+    renderAt("/chat");
+    const user = userEvent.setup();
+    const composer = await screen.findByPlaceholderText("Envoyer un message à Leanna…");
+    await user.type(composer, "Texte à retrouver dans la conversation");
+    await user.click(screen.getByRole("button", { name: "Créer une conversation" }));
+    const nav = screen.getByRole("navigation", { name: "Conversations" });
+    const firstTitle = within(nav).getAllByRole("button", { name: "Nouvelle conversation" })[0]!;
+    await user.click(screen.getByRole("button", { name: "Renommer Nouvelle conversation" }));
+    const renameInput = screen.getByRole("textbox", { name: "Nouveau titre de conversation" });
+    await user.clear(renameInput);
+    await user.type(renameInput, "Projet Alpha");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le titre" }));
+    expect(within(nav).getByRole("button", { name: "Projet Alpha" })).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Rechercher une conversation" }), "Texte à retrouver");
+    expect(within(nav).getByRole("button", { name: "Projet Alpha" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("button", { name: "Nouvelle conversation" })).not.toBeInTheDocument();
+    await user.clear(screen.getByRole("textbox", { name: "Rechercher une conversation" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Trier les conversations" }), "title");
+
+    await user.click(screen.getByRole("button", { name: "Supprimer Projet Alpha" }));
+    expect(screen.getByText("Supprimer ?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirmer la suppression" }));
+    expect(within(nav).queryByRole("button", { name: "Projet Alpha" })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Envoyer un message à Leanna…")).toBeInTheDocument();
+    expect(firstTitle).toBeTruthy();
+  });
+
   it("keeps the chat workspace out of the dashboard", async () => {
     renderAt("/");
     expect(screen.queryByRole("heading", { name: "Que souhaitez-vous faire ?" })).not.toBeInTheDocument();
