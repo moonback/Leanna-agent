@@ -198,7 +198,7 @@ async fn playwright_session(args:&Value,ctx:&ToolContext,interactive:bool,search
     if addresses.is_empty()||addresses.iter().any(|a|!is_public(a.ip())){return Err(AppError::Validation("Adresse IP privée ou réservée bloquée.".into()))}
     let actions=if search {vec![json!({"type":"search","query":args["query"]})]} else if interactive {args["actions"].as_array().cloned().ok_or_else(||AppError::Validation("Actions navigateur invalides.".into()))?} else {vec![json!({"type":"goto","url":url}),json!({"type":"read"})]};
     if actions.len()>20{return Err(AppError::Validation("20 actions maximum par session.".into()))}
-    let dev_script=std::env::current_dir().map_err(AppError::Io)?.join("scripts").join("browser.cjs");
+    let dev_script=std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(std::path::Path::new(".")).join("scripts").join("browser.cjs");
     let resource_script=std::env::current_exe().ok().and_then(|p|p.parent().map(|d|d.join("resources").join("scripts").join("browser.cjs")));
     let script=resource_script.filter(|p|p.is_file()).unwrap_or(dev_script);
     if !script.is_file(){return Err(AppError::NotConfigured("Script Playwright absent. Installez les ressources navigateur et Playwright.".into()))}
