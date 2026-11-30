@@ -17,7 +17,7 @@
 
 - **Validation Windows / PR #34 — rendu Markdown :** validation utilisateur confirmée sur le commit `ea65fb3` : `pnpm typecheck` réussi ; `pnpm test` réussi (8 fichiers, 62 tests, 0 échec) ; `pnpm build` réussi (2 477 modules transformés). Avertissement Vite non bloquant conservé : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB.
 - **Validation Windows / PR #34 :** validation utilisateur confirmée sur le commit `3fa5108` : `pnpm typecheck` réussi ; `pnpm test` réussi (7 fichiers, 58 tests, 0 échec) ; `pnpm build` réussi (2 476 modules transformés). Vite émet uniquement un avertissement non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. L'assertion UI obsolète (`Discussion IA`) a été corrigée dans `549b31a` et la suite complète passe désormais.
-- **Phase 1 / rendu Markdown (première tranche) :** nouveau composant `ChatMarkdown` branché sur les réponses assistant. Il rend les titres, paragraphes, emphases, code inline, listes, citations et liens HTTP(S) ; le HTML du modèle reste du texte et les schémas de liens non sûrs ne deviennent pas cliquables. Les blocs de code clôturés ont une action de copie dédiée. Tests UI ajoutés pour le rendu, la copie, les liens sûrs et la non-exécution du HTML. La coloration syntaxique et les tableaux Markdown restent à faire ; validation Windows réussie sur la tranche actuelle.
+- **Phase 1 / rendu Markdown (tranche suivante) :** ajout du rendu des tableaux Markdown (en-têtes et cellules, défilement horizontal) et d'une coloration syntaxique légère pour les blocs de code (commentaires, chaînes, nombres, mots-clés et appels de fonction). La copie conserve le texte source exact. Deux tests UI supplémentaires couvrent les tableaux et la coloration ; validation Windows de cette tranche en attente.
 - **Phase 1 / lot composer (en cours) :** le stockage du brouillon est isolé dans `src/services/chat-draft.ts` ; restauration, sauvegarde, suppression et erreurs/quota sont couverts par `chat-draft.test.ts`. Le parcours manuel `/chat` → autre page → `/chat` a été confirmé fonctionnel. Ajout d'une action de copie du contenu complet des messages via l'API Clipboard, avec gestion des erreurs et tests dédiés (`chat-clipboard.test.ts`). Les nouveaux tests doivent encore être exécutés sur Windows.
 
 - **Phase 0 / lot 2 (en cours) :** ajout et intégration dans `ChatWorkspace` d’une machine à états explicite pour les requêtes (`idle`, `starting`, `active`, `cancellation_requested`, `completed`, `cancelled`, `failed`). Les transitions sont synchronisées avec les deltas, les événements `step`/`finished` et les retours des demandes d’arrêt ; un arrêt refusé ramène la requête à l’état actif. Les tests unitaires couvrent les transitions valides et invalides, l’annulation avant réception du `runId` et la reprise après refus. Les tests d’intégration OpenRouter/agents, les scénarios de fermeture et les validations complètes restent à faire.
@@ -200,7 +200,7 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 ### 5.2 Rendu des messages
 
 - [x] Ajouter un rendu Markdown sûr pour les réponses assistant (titres, paragraphes, emphase, code inline, listes et citations).
-- [ ] Prendre en charge les blocs de code avec coloration syntaxique.
+- [x] Prendre en charge les blocs de code avec coloration syntaxique (coloration légère intégrée, sans dépendance externe).
 - [x] Afficher les blocs de code clôturés sans interpréter leur contenu comme du HTML.
 - [x] Ajouter un bouton de copie par bloc de code.
 - [x] Ajouter une action pour copier le contenu complet d'un message.
@@ -256,7 +256,7 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [ ] Prendre en charge les blocs de code avec coloration syntaxique.
 - [ ] Ajouter un bouton de copie par bloc de code.
 - [x] Ajouter une action pour copier le contenu complet d'un message.
-- [ ] Préserver les retours à la ligne, listes, tableaux et liens.
+- [x] Préserver les retours à la ligne, listes, tableaux et liens.
 - [ ] Ajouter un indicateur visuel de génération.
 - [ ] Ajouter des timestamps lisibles et éventuellement une date de séparation.
 - [ ] Prévoir un affichage adapté aux longues réponses et aux petits écrans.
