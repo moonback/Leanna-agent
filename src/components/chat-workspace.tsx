@@ -16,6 +16,7 @@ import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRe
 import { parseChatHistory, serializeChatHistory, type ChatHistoryEntry } from "@/services/chat-persistence";
 import { persistChatDraft, readChatDraft } from "@/services/chat-draft";
 import { copyChatMessage } from "@/services/chat-clipboard";
+import { ChatMarkdown } from "@/components/chat-markdown";
 
 type ChatEntry = ChatHistoryEntry;
 const STORAGE_KEY = "leanna.home-chat.v1";
@@ -323,7 +324,10 @@ export function ChatWorkspace() {
                 )}
                 <div className={entry.role === "user" ? "max-w-[88%] rounded-3xl rounded-br-lg bg-muted px-4 py-3 text-foreground sm:px-5" : "min-w-0 max-w-[calc(100%-2.75rem)] flex-1 pt-1"}>
                   {entry.agentName && <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-primary"><Bot className="size-3.5" />{entry.agentName}</div>}
-                  {entry.content ? <p className="whitespace-pre-wrap break-words text-[14px] leading-7 sm:text-[15px]">{entry.content}</p> : entry.role === "assistant" && entry.status === "pending" || entry.role === "assistant" && entry.status === "streaming" ? <p className="text-sm text-muted-foreground">{entry.status === "pending" ? "En attente de la réponse…" : "Génération en cours…"}</p> : entry.role === "assistant" && entry.status === "completed" ? <p className="text-sm text-muted-foreground">Le modèle a terminé sans retourner de contenu.</p> : entry.role === "assistant" && entry.status === "cancelled" ? <p className="text-sm text-muted-foreground">Réponse interrompue avant réception de contenu.</p> : null}
+                  {entry.content ? entry.role === "assistant"
+                    ? <ChatMarkdown content={entry.content} onCopyCode={(code) => void copyMessage(code)} />
+                    : <p className="whitespace-pre-wrap break-words text-[14px] leading-7 sm:text-[15px]">{entry.content}</p>
+                    : entry.role === "assistant" && entry.status === "pending" || entry.role === "assistant" && entry.status === "streaming" ? <p className="text-sm text-muted-foreground">{entry.status === "pending" ? "En attente de la réponse…" : "Génération en cours…"}</p> : entry.role === "assistant" && entry.status === "completed" ? <p className="text-sm text-muted-foreground">Le modèle a terminé sans retourner de contenu.</p> : entry.role === "assistant" && entry.status === "cancelled" ? <p className="text-sm text-muted-foreground">Réponse interrompue avant réception de contenu.</p> : null}
                   {entry.role === "assistant" && (entry.status === "pending" || entry.status === "streaming") && <span className="inline-block h-4 w-1.5 animate-pulse rounded-sm bg-primary/70" />}
                   {entry.role === "assistant" && entry.error && <div role="alert" className="mt-2 rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm"><p className="font-medium text-destructive">{entry.error.message}</p><details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">Détails techniques</summary><p className="mt-1 break-words">{entry.error.technicalMessage}</p></details></div>}
                   {entry.role === "assistant" && entry.content && <p className="mt-2 text-[10px] text-muted-foreground/70">{new Date(entry.createdAt).toLocaleTimeString()}</p>}
