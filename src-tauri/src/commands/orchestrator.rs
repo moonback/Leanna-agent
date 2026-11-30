@@ -123,7 +123,7 @@ async fn execute_one_task(
   Ok(())
  });
  let skill_context=skills::activation_context(app,&mission);
- let run_id=agents::run_agent_runtime(agent_id,&mission,channel,db,client,agents_state,key.to_string(),skill_context).await?;
+ let run_id=match agents::run_agent_runtime(agent_id,&mission,channel,db,client,agents_state,key.to_string(),skill_context).await{Ok(id)=>id,Err(error)=>{let message=error.to_string();let _=set_task_status(db,orchestration_id,&task.id,"failed",None,Some(&message)).await;let _=event_sink.send(OrchestrationEvent::TaskFinished{orchestration_id:orchestration_id.into(),task_id:task.id,status:"failed".into(),run_id:None,result:None,error:Some(message)});return Err(error)}};
  let (status,error):(String,Option<String>)=sqlx::query_as("SELECT status,error FROM agent_runs WHERE id=?").bind(&run_id).fetch_one(&db.pool).await?;
  let result:Option<String>=sqlx::query_scalar("SELECT content FROM agent_messages WHERE run_id=? AND role='assistant' ORDER BY seq DESC LIMIT 1").bind(&run_id).fetch_optional(&db.pool).await?;
  let task_status=match status.as_str(){"completed"=>"completed","cancelled"=>"cancelled",_=>"failed"};
@@ -146,6 +146,7 @@ pub async fn orchestrator_start(
  loop {
   let mut ready=load_ready_tasks(&db,&orchestration_id,&strategy).await?;
   if ready.is_empty(){break}
+  if ready.iter().any(|t|t.agent_id.is_none()){sqlx::query("UPDATE orchestration_runs SET status='failed' WHERE id=?").bind(&orchestration_id).execute(&db.pool).await?;return Err(AppError::Validation("Chaque tâche prête doit être affectée à un agent.".into()))}
   if strategy=="sequential"{ready.truncate(1)}else{
    let mut seen=std::collections::HashSet::new();
    ready.retain(|t|t.agent_id.as_ref().map_or(false,|id|seen.insert(id.clone())));
