@@ -66,7 +66,7 @@ Le principe architectural est de garder les opérations sensibles côté Rust : 
 - Missions planifiées avec persistance, récupération et commandes de gestion.
 - Équipes persistantes avec objectif commun, membres et rôles configurables.
 
-**Limite actuelle :** les équipes sont organisationnelles. Elles ne déclenchent pas encore une orchestration autonome de plusieurs agents sur une mission partagée. Les missions planifiées disposent du socle backend ; leur validation de bout en bout et l'expérience de planification restent à consolider.
+**Limite actuelle :** les équipes restent organisationnelles et ne sont pas encore reliées au moteur d'orchestration. Les plans multi-agents disposent désormais d'un constructeur dédié dans Agents, d'une exécution hybride et d'un suivi d'événements. La pause/reprise, l'annulation, les reprises automatiques et la consolidation automatique restent à intégrer.
 
 ### Planification et supervision
 
@@ -91,8 +91,11 @@ Le moteur d'outils utilise un registre central, des paramètres validés, des pe
 | Calculator | Calcul arithmétique via un analyseur dédié, sans `eval` |
 | Date & Time | Obtenir la date et l'heure UTC |
 | HTTP Request | Requête HTTP vers un domaine explicitement autorisé |
+| Browser Search | Recherche Web via DuckDuckGo et extraction des résultats |
+| Browser Read | Navigation Playwright et extraction de page sur les domaines autorisés |
+| Browser Interact | Clic, saisie et défilement dans une session Playwright éphémère, avec approbation en mode sensible |
 
-La page Outils permet de configurer les outils, les permissions par agent et les dossiers locaux autorisés. L'explorateur intégré fournit une navigation limitée au périmètre autorisé et un aperçu de fichiers texte pris en charge.
+La page Outils permet de configurer les outils, les permissions par agent, les domaines réseau autorisés et les dossiers locaux. Le mode d'approbation « sensible » laisse passer les lectures à faible risque et soumet les actions à risque à l'approbation. L'explorateur intégré fournit une navigation limitée au périmètre autorisé et un aperçu de fichiers texte pris en charge.
 
 ### Sécurité et permissions
 
@@ -199,6 +202,7 @@ Les versions exactes des dépendances sont définies dans `package.json`, `pnpm-
 Environnement de développement ciblé : **Windows 10/11**.
 
 - Node.js compatible avec la version de Vite du projet.
+- Pour la navigation web : Playwright et Chromium installés séparément (voir `docs/web-automation-orchestration.md`).
 - pnpm.
 - Rust stable et toolchain MSVC.
 - Visual Studio Build Tools avec les composants C++ nécessaires.
@@ -237,6 +241,12 @@ pnpm dev
 4. Choisir le modèle par défaut et gérer les favoris depuis le catalogue.
 
 La clé est stockée côté backend via le gestionnaire de secrets du système. Ne jamais la committer, l'inclure dans un rapport de bug ou l'écrire dans les logs.
+
+### Navigation web et orchestration
+
+La navigation utilise un sidecar Playwright contrôlé par Rust. Les outils de recherche et de lecture sont classés à faible risque ; les interactions (clic/saisie/défilement) sont classées à risque élevé. Les domaines, les permissions réseau, les limites d'actions et les approbations sont vérifiés côté backend. Les pages sont des données non fiables : elles ne peuvent pas redéfinir les instructions de l'agent.
+
+Le constructeur de plans multi-agents persiste l'objectif, les tâches, les agents affectés et leurs dépendances. Le démarrage exécute réellement les tâches via le runtime des agents : le mode séquentiel traite une tâche à la fois, tandis que les modes hybride et parallèle lancent jusqu'à quatre tâches prêtes simultanément, sans exécuter deux fois le même agent dans un lot. Les statuts, résultats, erreurs et événements sont persistés et transmis à l'interface. Les dépendances attendent la réussite de leurs prérequis ; une tâche échouée ou annulée interrompt la progression du plan. Les limites actuelles sont l'absence de pause/reprise/annulation du plan, de retry automatique et de consolidation automatique des résultats. Une tâche finale confiée à un agent coordinateur peut servir à consolider les sorties précédentes. Les équipes d'agents restent distinctes du moteur de plans.
 
 ### Gemini Live
 
@@ -304,6 +314,7 @@ Le workflow GitHub Actions de release est configuré pour les tags `v*`. La pré
 |---|---|
 | [ROADMAP.md](ROADMAP.md) | Phases, état réel, priorités et backlog produit |
 | [roadmap-chat.md](roadmap-chat.md) | Phases et validations du Chat Workspace |
+| [docs/web-automation-orchestration.md](docs/web-automation-orchestration.md) | Installation Playwright, navigation web, approbations et orchestration hybride |
 | [docs/skills.md](docs/skills.md) | Formats et fonctionnement des Skills |
 | [docs/skills-management.md](docs/skills-management.md) | Gestion, import et mise à jour des Skills |
 | [docs/security-phase-5.md](docs/security-phase-5.md) | Conception et contrôles de sécurité |
@@ -321,7 +332,7 @@ Le workflow GitHub Actions de release est configuré pour les tags `v*`. La pré
 | Mémoire textuelle, monitor et statistiques | Livré |
 | Plateforme Skills — étapes 1 à 5 | Livré |
 | Chat Workspace — première tranche | Intégrée, validations complémentaires restantes |
-| Équipes d'agents | Gestion livrée, orchestration à venir |
+| Équipes d'agents | Gestion organisationnelle livrée ; plans multi-agents disponibles séparément dans Agents |
 | Missions planifiées | Socle backend présent, validation complète à poursuivre |
 | Internationalisation complète | En cours |
 | Optimisation des bundles | En cours |

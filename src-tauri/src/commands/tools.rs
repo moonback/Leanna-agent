@@ -15,7 +15,9 @@ pub struct AgentToolPermissions {
  pub fs_read:bool,pub fs_write:bool,pub fs_create:bool,pub fs_modify:bool,pub fs_delete:bool,pub execute_enabled:bool,pub network_enabled:bool,pub allowed_dirs:Vec<String>,
  pub allowed_domains:Vec<String>,pub allowed_methods:Vec<String>,pub max_actions:u32,pub max_iterations:u32,pub timeout_secs:u32,pub budget_usd:f64,pub approval_mode:String,
 }
-impl Default for AgentToolPermissions {fn default()->Self{Self{fs_read:false,fs_write:false,fs_create:false,fs_modify:false,fs_delete:false,execute_enabled:false,network_enabled:false,allowed_dirs:vec![],allowed_domains:vec![],allowed_methods:vec!["GET".into()],max_actions:50,max_iterations:10,timeout_secs:300,budget_usd:1.0,approval_mode:"manual".into()}}}
+impl Default for AgentToolPermissions {fn default()->Self{Self{fs_read:false,fs_write:false,fs_create:false,fs_modify:false,fs_delete:false,execute_enabled:false,network_enabled:false,allowed_dirs:vec![],allowed_domains:vec![],allowed_methods:vec!["GET".into()],max_actions:50,max_iterations:10,timeout_secs:300,budget_usd:1.0,approval_mode:"sensitive".into()}}}
+
+pub(crate) fn requires_approval(mode:&str,risk:&str)->bool { mode=="manual" || (mode=="sensitive" && risk!="low") }
 
 pub(crate) fn ensure_tool_execution_enabled(enabled:bool)->AppResult<()>{
  if !enabled{return Err(AppError::Validation("Permission d'exécution des outils refusée.".into()))}
@@ -56,7 +58,7 @@ pub async fn tools_set_agent_enabled(agent_id:String,tool_id:String,enabled:bool
 }
 #[tauri::command]
 pub async fn tools_get_permissions(agent_id:String,db:State<'_,Database>)->AppResult<AgentToolPermissions>{
- sqlx::query("INSERT OR IGNORE INTO agent_permissions(agent_id) VALUES(?)").bind(&agent_id).execute(&db.pool).await?;
+ sqlx::query("INSERT OR IGNORE INTO agent_permissions(agent_id,approval_mode) VALUES(?,'sensitive')").bind(&agent_id).execute(&db.pool).await?;
  let row:Option<(i64,i64,i64,i64,i64,i64,String,i64,String,String,i64,i64,i64,f64,String)>=sqlx::query_as("SELECT fs_read,fs_write,fs_create,fs_modify,fs_delete,execute_enabled,allowed_dirs,network_enabled,allowed_domains,allowed_http_methods,max_actions,max_iterations,timeout_secs,budget_usd,approval_mode FROM agent_permissions WHERE agent_id=?").bind(agent_id).fetch_optional(&db.pool).await?;
  let Some((r,w,create,modify,del,execute,dirs,n,domains,methods,max,iters,timeout,budget,approval_mode))=row else{return Err(AppError::NotFound("Permissions de l'agent introuvables.".into()))};
  Ok(AgentToolPermissions{fs_read:r!=0,fs_write:w!=0,fs_create:create!=0,fs_modify:modify!=0,fs_delete:del!=0,execute_enabled:execute!=0,allowed_dirs:serde_json::from_str(&dirs).unwrap_or_default(),network_enabled:n!=0,allowed_domains:serde_json::from_str(&domains).unwrap_or_default(),allowed_methods:serde_json::from_str(&methods).unwrap_or_else(|_|vec!["GET".into()]),max_actions:max as u32,max_iterations:iters as u32,timeout_secs:timeout as u32,budget_usd:budget,approval_mode})
@@ -64,7 +66,7 @@ pub async fn tools_get_permissions(agent_id:String,db:State<'_,Database>)->AppRe
 #[tauri::command]
 pub async fn tools_set_permissions(agent_id:String,permissions:AgentToolPermissions,db:State<'_,Database>)->AppResult<()>{
  if permissions.max_actions==0||permissions.max_actions>1000||permissions.max_iterations==0||permissions.max_iterations>50||permissions.timeout_secs==0||permissions.timeout_secs>86400||!permissions.budget_usd.is_finite()||permissions.budget_usd<0.0||permissions.budget_usd>10000.0{return Err(AppError::Validation("La limite d'actions doit être comprise entre 1 et 1000.".into()))}
- if !["manual","auto","deny"].contains(&permissions.approval_mode.as_str()){return Err(AppError::Validation("Mode d'approbation invalide.".into()))}
+ if !["manual","sensitive","auto","deny"].contains(&permissions.approval_mode.as_str()){return Err(AppError::Validation("Mode d'approbation invalide.".into()))}
  if permissions.allowed_dirs.len()>50||permissions.allowed_domains.len()>100||permissions.allowed_methods.len()>5{return Err(AppError::Validation("Trop de dossiers, domaines ou méthodes autorisés.".into()))}
  let mut dirs=Vec::new();
  for d in &permissions.allowed_dirs {
@@ -143,7 +145,7 @@ async fn authorize_execute(pool:&sqlx::SqlitePool,agent_id:&str,run_id:&str,exec
  let ctx=ToolContext{allowed_dirs:serde_json::from_str(&dirs).unwrap_or_default(),allowed_domains:serde_json::from_str(&domains).unwrap_or_default(),allowed_methods:serde_json::from_str(&methods).unwrap_or_else(|_|vec!["GET".into()])};
  if d.risk_level=="critical"{audit::record_with_risk(pool,"tool.critical_blocked",Outcome::Denied,Some(agent_id),Some("critical"),json!({"runId":run_id,"tool":d.id})).await?;return Err(AppError::Validation("Risque CRITICAL : refusé par défaut.".into()))}
  if approval_mode=="deny"{return Err(AppError::Validation("Les outils sont bloqués par le mode de sécurité de l'agent.".into()))}
- if approval_mode=="manual"{
+ if requires_approval(&approval_mode,d.risk_level){
   sqlx::query("UPDATE tool_executions SET status='awaiting_approval',error='Approbation manuelle requise' WHERE id=?").bind(execution_id).execute(pool).await?;
   let canonical=serde_json::to_string(args).map_err(|_|AppError::Validation("Paramètres invalides.".into()))?;
   let mut hasher=Sha256::new();hasher.update(d.id.as_bytes());hasher.update(b"\n");hasher.update(canonical.as_bytes());let hash=format!("{:x}",hasher.finalize());
@@ -209,6 +211,14 @@ pub async fn tools_select_folder() -> AppResult<Option<String>> {
 #[cfg(test)]
 mod operation_permission_tests {
  use super::*;
+ #[test]
+ fn sensitive_approval_only_prompts_for_non_low_risk_tools(){
+  assert!(!requires_approval("sensitive","low"));
+  assert!(requires_approval("sensitive","medium"));
+  assert!(requires_approval("sensitive","high"));
+  assert!(requires_approval("manual","low"));
+  assert!(!requires_approval("auto","high"));
+ }
  #[test]
  fn execution_is_denied_by_default(){
   assert!(ensure_tool_execution_enabled(false).is_err());

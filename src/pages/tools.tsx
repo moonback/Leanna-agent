@@ -13,7 +13,7 @@ import {useTools} from "@/hooks/use-tools";
 import {tools as toolsService,type AgentToolPermissions} from "@/services/tools";
 
 const METHODS=["GET","POST","PUT","PATCH","DELETE"];
-const empty:AgentToolPermissions={fsRead:false,fsWrite:false,fsCreate:false,fsModify:false,fsDelete:false,executeEnabled:false,networkEnabled:false,allowedDirs:[],allowedDomains:[],allowedMethods:["GET"],maxActions:50,maxIterations:10,timeoutSecs:300,budgetUsd:1,approvalMode:"manual"};
+const empty:AgentToolPermissions={fsRead:false,fsWrite:false,fsCreate:false,fsModify:false,fsDelete:false,executeEnabled:false,networkEnabled:false,allowedDirs:[],allowedDomains:[],allowedMethods:["GET"],maxActions:50,maxIterations:10,timeoutSecs:300,budgetUsd:1,approvalMode:"sensitive"};
 const riskLabel:Record<string,string>={low:"Faible",medium:"Modéré",high:"Élevé",critical:"Critique"};
 export function ToolsPage(){
  const {t}=useTranslation();
@@ -85,7 +85,7 @@ export function ToolsPage(){
     </div>
     <div className="space-y-2"><Label>{t("Méthodes HTTP autorisées")}</Label><div className="flex flex-wrap gap-4">{METHODS.map(m=><label key={m} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.allowedMethods.includes(m)} onChange={()=>toggleMethod(m)}/>{m}</label>)}</div></div>
     <div className="grid gap-4 sm:grid-cols-2">
-     <div className="space-y-1"><Label>{t("Mode d'approbation")}</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={draft.approvalMode} onChange={e=>patch({approvalMode:e.target.value as AgentToolPermissions["approvalMode"]})}><option value="manual">Manuel — appels en attente</option><option value="auto">Automatique — exécution après permissions</option><option value="deny">Refuser tous les outils</option></select><p className="text-xs text-muted-foreground">En mode manuel, aucun outil n'est exécuté avant approbation. Les demandes en attente sont consultables dans Security.</p></div>
+     <div className="space-y-1"><Label>{t("Mode d'approbation")}</Label><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={draft.approvalMode} onChange={e=>patch({approvalMode:e.target.value as AgentToolPermissions["approvalMode"]})}><option value="sensitive">Sensible — approbation des actions à risque</option><option value="manual">Manuel — approbation de chaque appel</option><option value="auto">Automatique — exécution après permissions</option><option value="deny">Refuser tous les outils</option></select><p className="text-xs text-muted-foreground">En mode sensible, les lectures à faible risque sont automatiques ; les interactions et actions à risque attendent une approbation. En mode manuel, chaque appel attend une approbation.</p></div>
      <div className="space-y-1"><Label>{t("Nombre maximal d'appels par mission")}</Label><Input type="number" min={1} max={1000} value={draft.maxActions} onChange={e=>patch({maxActions:Number(e.target.value)})}/></div>
      <div className="space-y-1"><Label>{t("Itérations maximales")}</Label><Input type="number" min={1} max={50} value={draft.maxIterations} onChange={e=>patch({maxIterations:Number(e.target.value)})}/></div>
      <div className="space-y-1"><Label>{t("Timeout maximal (secondes)")}</Label><Input type="number" min={1} max={86400} value={draft.timeoutSecs} onChange={e=>patch({timeoutSecs:Number(e.target.value)})}/></div>

@@ -155,8 +155,8 @@ fn text_search(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     } Ok(json!({"matches":matches,"filesScanned":scanned}))
 }
 fn is_public(ip:IpAddr)->bool{match ip{
-    IpAddr::V4(v)=>!(v.is_private()||v.is_loopback()||v.is_link_local()||v.is_broadcast()||v.is_unspecified()||v.is_multicast()||v.octets()[0]==0||v.octets()[0]>=224||v.octets()[0]==100&& (64..=127).contains(&v.octets()[1])||v.octets()[0]==192&&v.octets()[1]==0&&v.octets()[2]==0||v.octets()[0]==192&&v.octets()[1]==0&&v.octets()[2]==2||v.octets()[0]==198&&(v.octets()[1]==18||v.octets()[1]==19||v.octets()[1]==51&&v.octets()[2]==100)||v.octets()[0]==203&&v.octets()[1]==0&&v.octets()[2]==113),
-    IpAddr::V6(v)=>!(v.is_loopback()||v.is_unspecified()||v.is_multicast()||(v.segments()[0]&0xffc0)==0xfe80||(v.segments()[0]&0xfe00)==0xfc00||(v.segments()[0]==0x2001&&v.segments()[1]==0x0db8)||(v.segments()[0]==0x0064&&v.segments()[1]==0xff9b)||v.to_ipv4_mapped().is_some_and(|v4|!is_public(IpAddr::V4(v4))))
+    IpAddr::V4(v)=>!(v.is_private()||v.is_loopback()||v.is_link_local()||v.is_broadcast()||v.is_unspecified()||v.is_multicast()||v.octets()[0]==0||v.octets()[0]>=224||v.octets()[0]==100&& (64..=127).contains(&v.octets()[1])||v.octets()[0]==192&&v.octets()[1]==0&&v.octets()[2]==0||v.octets()[0]==192&&v.octets()[1]==88&&v.octets()[2]==99||v.octets()[0]==192&&v.octets()[1]==0&&v.octets()[2]==2||v.octets()[0]==198&&(v.octets()[1]==18||v.octets()[1]==19||v.octets()[1]==51&&v.octets()[2]==100)||v.octets()[0]==203&&v.octets()[1]==0&&v.octets()[2]==113),
+    IpAddr::V6(v)=>{let s=v.segments();(s[0]&0xe000)==0x2000&&!(s[0]==0x2001&&(s[1]<=0x01ff||s[1]==0x0db8))&&s[0]!=0x2002&&!(s[0]==0x3fff&&(s[1]&0xf000)==0)&&!v.to_ipv4_mapped().is_some_and(|v4|!is_public(IpAddr::V4(v4)))}
 }}
 async fn http_request(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let url=reqwest::Url::parse(args["url"].as_str().unwrap_or_default()).map_err(|_|AppError::Validation("URL invalide.".into()))?;
@@ -181,6 +181,39 @@ async fn http_request(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     while let Some(chunk)=response.chunk().await.map_err(|_|AppError::Validation("Lecture de la réponse HTTP impossible.".into()))?{if bytes.len()+chunk.len()>1_048_576{return Err(AppError::Validation("Réponse HTTP trop volumineuse (1 Mio max).".into()))}bytes.extend_from_slice(&chunk);}
     let body=String::from_utf8_lossy(&bytes).to_string();Ok(json!({"status":status,"body":body,"truncated":false}))
 }
+
+async fn playwright_session(args:&Value,ctx:&ToolContext,interactive:bool,search:bool)->AppResult<Value>{
+    use tokio::io::AsyncWriteExt;
+    use std::process::Stdio;
+    let url=args["url"].as_str().unwrap_or("");
+    let host=if search {"html.duckduckgo.com".to_string()} else {
+      let parsed=reqwest::Url::parse(url).map_err(|_|AppError::Validation("URL invalide.".into()))?;
+      if !matches!(parsed.scheme(),"http"|"https")||parsed.username()!=""||parsed.password().is_some(){return Err(AppError::Validation("URL HTTP(S) sans identifiants requise.".into()))}
+      parsed.host_str().unwrap_or_default().to_ascii_lowercase()
+    };
+    let mut domains=ctx.allowed_domains.clone();if search{domains.push("html.duckduckgo.com".into());}
+    if host=="localhost"||host.ends_with(".localhost")||host.parse::<IpAddr>().is_ok()||!domains.iter().any(|entry|{let e=entry.to_ascii_lowercase();if let Some(d)=e.strip_prefix("*."){host.ends_with(&format!(".{d}"))}else{host==e}}){return Err(AppError::Validation("Domaine non autorisé pour cet agent.".into()))}
+    let port=if search {443} else {reqwest::Url::parse(url).ok().and_then(|u|u.port_or_known_default()).unwrap_or(443)};
+    let addresses=tokio::task::spawn_blocking({let host=host.clone();move|| (host.as_str(),port).to_socket_addrs().map(|a|a.collect::<Vec<_>>())}).await.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?;
+    if addresses.is_empty()||addresses.iter().any(|a|!is_public(a.ip())){return Err(AppError::Validation("Adresse IP privée ou réservée bloquée.".into()))}
+    let actions=if search {vec![json!({"type":"search","query":args["query"]})]} else if interactive {args["actions"].as_array().cloned().ok_or_else(||AppError::Validation("Actions navigateur invalides.".into()))?} else {vec![json!({"type":"goto","url":url}),json!({"type":"read"})]};
+    if actions.len()>20{return Err(AppError::Validation("20 actions maximum par session.".into()))}
+    let dev_script=std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(std::path::Path::new(".")).join("scripts").join("browser.cjs");
+    let resource_script=std::env::current_exe().ok().and_then(|p|p.parent().map(|d|d.join("resources").join("scripts").join("browser.cjs")));
+    let script=resource_script.filter(|p|p.is_file()).unwrap_or(dev_script);
+    if !script.is_file(){return Err(AppError::NotConfigured("Script Playwright absent. Installez les ressources navigateur et Playwright.".into()))}
+    super::browser::validate_action_batch(&actions,interactive)?;
+    let mut child=tokio::process::Command::new("node").arg(script).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn().map_err(|_|AppError::NotConfigured("Node.js/Playwright indisponible. Installez Node.js et les navigateurs Playwright.".into()))?;
+    let payload=json!({"allowedDomains":domains,"actions":actions});
+    let input=serde_json::to_vec(&payload).map_err(|_|AppError::Validation("Paramètres navigateur invalides.".into()))?;
+    if input.len()>65536{return Err(AppError::Validation("Requête navigateur trop volumineuse.".into()))}
+    if let Some(mut stdin)=child.stdin.take(){stdin.write_all(&input).await?;}
+    let output=tokio::time::timeout(Duration::from_secs(60),child.wait_with_output()).await.map_err(|_|AppError::Validation("Délai Playwright dépassé.".into()))?.map_err(AppError::Io)?;
+    if !output.status.success(){let message=String::from_utf8_lossy(&output.stderr);return Err(AppError::Validation(format!("Playwright : {}",message.chars().take(500).collect::<String>())))}
+    if output.stdout.len()>524288{return Err(AppError::Validation("Réponse Playwright trop volumineuse.".into()))}
+    serde_json::from_slice(&output.stdout).map_err(|_|AppError::Validation("Réponse Playwright invalide.".into()))
+}
+
 pub async fn execute_tool(id:&str,args:&Value,ctx:&ToolContext)->AppResult<ToolExecutionResult>{
     let tool=descriptor(id).ok_or_else(||AppError::NotFound("Outil inconnu.".into()))?;validate_arguments(&tool,args)?;
     let start=std::time::Instant::now();
@@ -189,7 +222,10 @@ pub async fn execute_tool(id:&str,args:&Value,ctx:&ToolContext)->AppResult<ToolE
       "directory_listing"=>directory_listing(args,ctx)?,"text_search"=>text_search(args,ctx)?,
       "calculator"=>json!({"result":calculator::calculate(args["expression"].as_str().unwrap_or_default())?}),
       "date_time"=>json!({"utc":chrono::Utc::now().to_rfc3339(),"unixMs":chrono::Utc::now().timestamp_millis()}),
-      "http_request"=>http_request(args,ctx).await?,_=>return Err(AppError::NotFound("Outil inconnu.".into()))
+      "http_request"=>http_request(args,ctx).await?,
+      "browser_search"=>playwright_session(args,ctx,false,true).await?,
+      "browser_read"=>playwright_session(args,ctx,false,false).await?,
+      "browser_interact"=>playwright_session(args,ctx,true,false).await?,_=>return Err(AppError::NotFound("Outil inconnu.".into()))
     };
     Ok(ToolExecutionResult{value,duration_ms:start.elapsed().as_millis() as u64})
 }
@@ -198,7 +234,7 @@ pub async fn execute_tool(id:&str,args:&Value,ctx:&ToolContext)->AppResult<ToolE
 mod tests {
  use super::*;
  #[test] fn rejects_private_and_loopback_addresses(){
-  for ip in ["127.0.0.1","10.0.0.1","172.16.0.1","192.168.1.1","169.254.169.254","::1","fc00::1","fe80::1"] {
+  for ip in ["127.0.0.1","10.0.0.1","100.64.0.1","172.16.0.1","192.0.0.8","192.88.99.1","192.168.1.1","198.18.0.1","169.254.169.254","::1","fc00::1","fe80::1","2001:db8::1","2001:100::1","2002::1","3fff::1"] {
    assert!(!is_public(ip.parse().unwrap()),"{ip} should be blocked");
   }
   assert!(is_public("1.1.1.1".parse().unwrap()));
@@ -222,8 +258,8 @@ mod tests {
   assert!(safe_target("target.txt",&[root],false).is_ok());
   let _=fs::remove_dir_all(dir);
  }
- #[test] fn registry_exposes_eight_tools(){
-  assert_eq!(super::super::registry::registry().len(),8);
+ #[test] fn registry_exposes_eleven_tools(){
+  assert_eq!(super::super::registry::registry().len(),11);
  }
 }
 

@@ -7,7 +7,7 @@ export interface ToolDescriptor {
 export interface ToolView {descriptor:ToolDescriptor;globalEnabled:boolean;agentEnabled:boolean;config:Record<string,unknown>}
 export interface AgentToolPermissions {
   fsRead:boolean;fsWrite:boolean;fsCreate:boolean;fsModify:boolean;fsDelete:boolean;executeEnabled:boolean;networkEnabled:boolean;allowedDirs:string[];
-  allowedDomains:string[];allowedMethods:string[];maxActions:number;maxIterations:number;timeoutSecs:number;budgetUsd:number;approvalMode:"manual"|"auto"|"deny";
+  allowedDomains:string[];allowedMethods:string[];maxActions:number;maxIterations:number;timeoutSecs:number;budgetUsd:number;approvalMode:"manual"|"auto"|"deny"|"sensitive";
 }
 export interface ExplorerEntry {name:string;kind:"directory"|"file"|"other";size:number}
 export interface ExplorerListing {path:string;entries:ExplorerEntry[];truncated:boolean}

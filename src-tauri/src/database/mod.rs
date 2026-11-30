@@ -43,6 +43,8 @@ pub async fn initialize_for_startup(path: PathBuf) -> AppResult<Database> {
         .execute(&db.pool)
         .await?;
     recover_interrupted_runs(&db.pool).await?;
+    sqlx::query("UPDATE orchestration_tasks SET status='failed',error='Application fermée pendant l''exécution.',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='running'").execute(&db.pool).await?;
+    sqlx::query("UPDATE orchestration_runs SET status='failed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='running'").execute(&db.pool).await?;
     Ok(db)
 }
 
@@ -69,7 +71,7 @@ pub async fn schema_version(pool: &SqlitePool) -> AppResult<Option<i64>> {
 mod tests {
     use super::*;
 
-    const TABLES: [&str; 16] = [
+    const TABLES: [&str; 19] = [
         "agents",
         "agent_permissions",
         "agent_tools",
@@ -86,6 +88,9 @@ mod tests {
         "agent_teams",
         "agent_team_members",
         "scheduled_missions",
+        "orchestration_runs",
+        "orchestration_tasks",
+        "orchestration_dependencies",
     ];
 
     async fn temp_db() -> (tempfile::TempDir, Database) {
@@ -111,7 +116,7 @@ mod tests {
             .unwrap();
             assert_eq!(n, 1, "missing table {t}");
         }
-        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(8));
+        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(9));
         let tools: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tool_registry")
             .fetch_one(&db.pool).await.unwrap();
         assert_eq!(tools, 8);
@@ -217,7 +222,7 @@ mod tests {
         // Closing and reopening the same SQLite file simulates a process restart.
         db.pool.close().await;
         let db = init(path).await.unwrap();
-        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(8));
+        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(9));
         assert_eq!(recover_interrupted_runs(&db.pool).await.unwrap(), 1);
 
         let run: (String, Option<String>, Option<String>) = sqlx::query_as(
