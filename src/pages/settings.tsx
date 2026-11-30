@@ -39,8 +39,8 @@ export function SettingsPage(){
   const next={...permissions,[key]:value} as PermissionDefaults;
   save.mutate({key:"permissions.defaults",value:next});
  };
- return <div className="space-y-6">
-  <div className="page-heading"><div><h2 className="text-xl font-semibold tracking-tight">{t("Paramètres")}</h2><p className="text-sm text-muted-foreground">{t("Préférences locales, politique de sécurité et sauvegardes.")}</p></div></div>
+ return <div className="space-y-7">
+  <div className="page-heading"><div><div className="mb-2 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.15em] text-primary"><Database className="size-3.5"/> Configuration de l’espace</div><h2 className="text-xl font-semibold tracking-tight">{t("Paramètres")}</h2><p className="text-sm text-muted-foreground">{t("Préférences locales, politique de sécurité et sauvegardes.")}</p></div></div>
   {prefs.isError&&<ErrorState error={prefs.error} onRetry={()=>void prefs.refetch()}/>}
   <GeminiLiveSettings />
   <Card className="gap-0 p-0"><div className="flex items-center justify-between gap-4 px-5 py-4"><div className="min-w-0"><h3 className="text-sm font-semibold">Mode vocal</h3><p className="mt-1 text-xs text-muted-foreground">Afficher et autoriser l’ouverture du mode vocal depuis le header.</p></div><label className="flex shrink-0 items-center gap-2 text-sm"><input type="checkbox" checked={voiceEnabled} onChange={e=>save.mutate({key:"voice.enabled",value:e.target.checked})} aria-label="Activer le mode vocal"/> Activé</label></div></Card>
