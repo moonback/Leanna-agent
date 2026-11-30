@@ -55,6 +55,18 @@ describe("chat conversations persistence", () => {
     expect(parsed[0].id).toBe("conversation-5");
   });
 
+  it("ignores duplicate conversation identifiers", () => {
+    const duplicate = {
+      id: "same-id",
+      title: "Conversation",
+      createdAt: "2026-11-30T08:00:00.000Z",
+      updatedAt: "2026-11-30T08:00:00.000Z",
+      draft: "",
+      messages: [],
+    };
+    expect(parseChatConversations(JSON.stringify({ version: 1, conversations: [duplicate, duplicate] }))).toHaveLength(1);
+  });
+
   it("rejects malformed or unsupported storage versions", () => {
     expect(parseChatConversations(null)).toEqual([]);
     expect(parseChatConversations("{")).toEqual([]);
