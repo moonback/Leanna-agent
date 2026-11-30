@@ -69,7 +69,7 @@ pub async fn schema_version(pool: &SqlitePool) -> AppResult<Option<i64>> {
 mod tests {
     use super::*;
 
-    const TABLES: [&str; 16] = [
+    const TABLES: [&str; 20] = [
         "agents",
         "agent_permissions",
         "agent_tools",
@@ -86,6 +86,10 @@ mod tests {
         "agent_teams",
         "agent_team_members",
         "scheduled_missions",
+        "browser_sessions",
+        "orchestration_runs",
+        "orchestration_tasks",
+        "orchestration_dependencies",
     ];
 
     async fn temp_db() -> (tempfile::TempDir, Database) {
@@ -111,7 +115,7 @@ mod tests {
             .unwrap();
             assert_eq!(n, 1, "missing table {t}");
         }
-        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(8));
+        assert_eq!(schema_version(&db.pool).await.unwrap(), Some(9));
         let tools: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tool_registry")
             .fetch_one(&db.pool).await.unwrap();
         assert_eq!(tools, 8);
