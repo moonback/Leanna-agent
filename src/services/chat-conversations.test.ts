@@ -52,7 +52,7 @@ describe("chat conversations persistence", () => {
     }));
     const parsed = parseChatConversations(JSON.stringify({ version: 1, conversations: [null, ...conversations] }));
     expect(parsed).toHaveLength(100);
-    expect(parsed[0].id).toBe("conversation-5");
+    expect(parsed[0]?.id).toBe("conversation-5");
   });
 
   it("ignores duplicate conversation identifiers", () => {
