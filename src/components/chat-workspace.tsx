@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowUp, Bot, MessageSquare, Plus, Settings2, Sparkles, Square, X } from "lucide-react";
+import { Activity, ArrowUp, Bot, Copy, MessageSquare, Plus, Settings2, Sparkles, Square, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,7 @@ import type { RunEvent } from "@/types/agents";
 import { appendChatDelta, classifyChatError, settleChatMessage, transitionChatRequest, type ChatRequestState } from "@/services/chat-lifecycle";
 import { parseChatHistory, serializeChatHistory, type ChatHistoryEntry } from "@/services/chat-persistence";
 import { persistChatDraft, readChatDraft } from "@/services/chat-draft";
+import { copyChatMessage } from "@/services/chat-clipboard";
 
 type ChatEntry = ChatHistoryEntry;
 const STORAGE_KEY = "leanna.home-chat.v1";
@@ -60,6 +61,17 @@ export function ChatWorkspace() {
   }, [draft]);
 
   const addEntry = (entry: ChatEntry) => setHistory((current) => [...current, entry].slice(-100));
+
+  const copyMessage = async (message: string) => {
+    try {
+      await copyChatMessage(message);
+      toast.success("Message copié.");
+    } catch {
+      toast.error("Copie impossible", {
+        description: "Le presse-papiers n’est pas accessible. Vous pouvez sélectionner le texte manuellement.",
+      });
+    }
+  };
 
   const send = async () => {
     const prompt = draft.trim();
@@ -315,6 +327,7 @@ export function ChatWorkspace() {
                   {entry.role === "assistant" && (entry.status === "pending" || entry.status === "streaming") && <span className="inline-block h-4 w-1.5 animate-pulse rounded-sm bg-primary/70" />}
                   {entry.role === "assistant" && entry.error && <div role="alert" className="mt-2 rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm"><p className="font-medium text-destructive">{entry.error.message}</p><details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">Détails techniques</summary><p className="mt-1 break-words">{entry.error.technicalMessage}</p></details></div>}
                   {entry.role === "assistant" && entry.content && <p className="mt-2 text-[10px] text-muted-foreground/70">{new Date(entry.createdAt).toLocaleTimeString()}</p>}
+                  {entry.content && <Button onClick={() => void copyMessage(entry.content)} variant="ghost" size="icon" className="mt-1 size-7 rounded-lg text-muted-foreground" aria-label="Copier le message" title="Copier le message"><Copy className="size-3.5" /></Button>}
                 </div>
               </article>
             ))}
