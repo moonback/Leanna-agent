@@ -139,7 +139,7 @@ pub async fn orchestrator_start(
 )->AppResult<PlanSnapshot>{
  let (objective,strategy,status):(String,String,String)=sqlx::query_as("SELECT objective,strategy,status FROM orchestration_runs WHERE id=?").bind(&orchestration_id).fetch_optional(&db.pool).await?
   .ok_or_else(||AppError::NotFound("Plan d'orchestration introuvable.".into()))?;
- if status=="running"{return Err(AppError::Validation("Ce plan est déjà en cours d'exécution.".into()))}
+ if status!="planned"{return Err(AppError::Validation("Seuls les plans planifiés peuvent être démarrés.".into()))}
  let key=secrets::get(OPENROUTER_API_KEY)?.ok_or_else(||AppError::NotConfigured("Configurez la clé OpenRouter.".into()))?;
  sqlx::query("UPDATE orchestration_runs SET status='running',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&orchestration_id).execute(&db.pool).await?;
  let sink=Arc::new(on_event);
