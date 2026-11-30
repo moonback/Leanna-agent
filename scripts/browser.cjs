@@ -32,8 +32,10 @@ function isPublicIp(value) {
   if (net.isIP(value) === 6) {
     const v=value.toLowerCase();
     if (v.startsWith('::ffff:')) return isPublicIp(v.slice(7));
-    const first=parseInt(v.split(':')[0] || '0',16);
-    return (first & 0xe000)===0x2000 && !v.startsWith('2001:db8:');
+    const parts=v.split(':');
+    const first=parseInt(parts[0] || '0',16);
+    const second=parseInt(parts[1] || '0',16);
+    return (first & 0xe000)===0x2000 && !(first===0x2001 && second<=0x01ff) && first!==0x2002 && !(first===0x3fff && (second & 0xf000)===0);
   }
   return false;
 }
