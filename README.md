@@ -1,132 +1,350 @@
+<div align="center">
+
 # Leanna
 
-**Leanna** est une application desktop local-first pour créer, exécuter et superviser des agents IA autonomes. Elle repose sur Tauri, React et Rust, avec OpenRouter comme passerelle vers les modèles.
+### Votre espace de travail local-first pour les agents IA
 
-> **État du projet : phases applicatives 1 à 6 et phases Skills 1 à 5 intégrées dans `master`. La Phase 7 (stabilisation et préparation de release) reste en cours.**
-> Le produit inclut un espace de chat multi-conversations, le runtime d'agents, le moteur d'outils, les contrôles de sécurité, la mémoire locale, le suivi d'exécution et une plateforme Skills avec import, mises à jour, dépendances et évaluations locales. Voir la [roadmap](ROADMAP.md).
+**Créer · Orchestrer · Contrôler · Comprendre**
+
+Application desktop Windows construite avec **Tauri 2, React 19, TypeScript et Rust**. Leanna réunit un chat IA, des agents configurables, des outils contrôlés, une mémoire locale et une plateforme de Skills dans une interface unique.
+
+[Roadmap](ROADMAP.md) · [Roadmap Chat](roadmap-chat.md) · [Documentation](docs/)
+
+</div>
+
+---
+
+## Sommaire
+
+- [Présentation](#présentation)
+- [Fonctionnalités](#fonctionnalités)
+- [Architecture](#architecture)
+- [Stack technique](#stack-technique)
+- [Prérequis](#prérequis)
+- [Installation](#installation)
+- [Commandes de développement](#commandes-de-développement)
+- [Configuration IA](#configuration-ia)
+- [Données et sécurité](#données-et-sécurité)
+- [Structure du dépôt](#structure-du-dépôt)
+- [Tests et qualité](#tests-et-qualité)
+- [Build et distribution](#build-et-distribution)
+- [Documentation](#documentation)
+- [État du projet](#état-du-projet)
+- [Contribution](#contribution)
+
+## Présentation
+
+Leanna est une application desktop **local-first** destinée à concevoir et superviser des agents IA autonomes. L'interface React communique avec un backend Rust embarqué dans Tauri. SQLite conserve les données applicatives, tandis que les appels aux modèles sont réalisés via des fournisseurs externes configurés par l'utilisateur.
+
+Le principe architectural est de garder les opérations sensibles côté Rust : accès à la base, stockage des secrets, contrôle des permissions, exécution des outils et accès réseau. Le frontend présente les fonctionnalités et communique avec le backend par IPC Tauri.
+
+> **État au 30 novembre 2026 :** les phases applicatives 1 à 6 sont intégrées. La stabilisation et la préparation de release (phase 7) sont en cours. Le Chat Workspace, les équipes d'agents, les missions planifiées et les fonctionnalités avancées de Skills sont présents dans le dépôt. La roadmap distingue les fonctionnalités livrées des validations et évolutions encore attendues.
 
 ## Fonctionnalités
 
-- **Agents** : création, configuration et exécution de missions ; modèles spécialisés prêts à l'emploi pour le développement, la recherche, la QA, la documentation et l'analyse.
-- **Duplication d'agents** : créer un nouvel agent modifiable à partir des instructions et réglages sélectionnés d'un agent existant. Les permissions et dossiers autorisés ne sont pas copiés : ils doivent être réévalués séparément.
-- **Équipes d'agents** : créer des groupes persistants avec un objectif commun, des agents membres et un rôle défini pour chacun. Les équipes sont actuellement organisationnelles ; elles ne déclenchent pas encore d'orchestration multi-agent automatique.
-- **Chat Workspace** : espace dédié `/chat`, conversations multiples avec brouillons isolés, renommage, suppression confirmée, recherche, tri, historique local versionné, rendu Markdown sûr et copie des messages/blocs de code. Les conversations sont actuellement stockées dans le navigateur (`localStorage`) ; la persistance SQLite et le contrôle du modèle par conversation restent à étudier.
-- **Runtime IA** : appels OpenRouter en streaming, gestion des tool calls, limites de temps/itérations/budget, reprise et arrêt des exécutions.
-- **Moteur d'outils** : registre central, validation des paramètres JSON Schema, permissions, niveaux de risque et délais d'expiration. Outils intégrés pour les fichiers, la recherche, le calcul, la date/heure et les requêtes HTTP contrôlées. Les dossiers accessibles aux outils fichiers sont configurables individuellement pour chaque agent depuis la page **Outils**, via le sélecteur natif Windows.
-- **Sécurité** : approbations manuelles persistées, autorisations ponctuelles liées aux paramètres, révocation, refus des opérations critiques et arrêt global coopératif. Les permissions fichiers sont limitées aux dossiers explicitement autorisés par agent ; lecture et écriture restent soumises à leurs permissions dédiées.
-- **Mémoire locale** : mémoire de conversation, de mission et persistante par agent, avec recherche textuelle et opérations CRUD. Les données sont isolées par agent. La recherche vectorielle n'est pas encore implémentée.
-- **Execution Monitor** : suivi des exécutions, étapes, appels IA et outils, durée, tokens, coûts et erreurs.
-- **Statistiques** : agrégats par agent, modèle et jour, avec filtres de dates.
-- **Paramètres** : thème, langue, notifications, politique réseau globale, permissions par défaut et sauvegardes SQLite.
-- **Plateforme Skills** : découverte et activation à la demande de compétences spécialisées depuis `.leanna/skills/` ou le dossier local de configuration ; import de dossiers, ZIP et Skills au format Agent Skills/OpenAI-Codex ; suivi des sources GitHub et mises à jour ; déclaration et installation contrôlée de dépendances npm/pip ; notes et commentaires locaux par Skill. Les scripts importés ne sont jamais exécutés automatiquement.
+### Chat Workspace
 
-## Phase 7 — Stabilisation et préparation de release (en cours)
+- Espace de conversation dédié à l'adresse `/chat`.
+- Plusieurs conversations avec brouillons indépendants.
+- Création, renommage, suppression avec confirmation, recherche et tri.
+- Historique local versionné dans `localStorage`, avec migration de l'ancien format.
+- Streaming des réponses, annulation et gestion explicite des erreurs et interruptions.
+- Rendu Markdown contrôlé : titres, listes, tableaux, liens HTTP(S) et blocs de code.
+- Copie d'un message ou d'un bloc de code.
+- Possibilité de dialoguer avec Leanna ou de cibler un agent existant.
 
-- Internationalisation française/anglaise : dictionnaire partagé et traduction progressive de l'interface ; certains libellés de modules restent à couvrir.
-- Chargement différé des pages pour répartir le JavaScript en chunks par module.
-- CI et workflow de release Windows NSIS à vérifier sur l'environnement cible.
-- Documentation et roadmap mises à jour au fil de l'intégration.
+**Limite actuelle :** les conversations du Chat Workspace sont stockées côté navigateur, séparément de la base SQLite des missions et agents. Le choix du modèle par conversation, les paramètres de génération et la stratégie de contexte restent à finaliser. Voir [roadmap-chat.md](roadmap-chat.md).
 
-La Phase 7 n'est pas encore terminée. La gestion des dossiers locaux autorisés par agent, la duplication d'agents et les équipes d'agents sont développées ; les workflows, la traduction complète et le packaging doivent encore être validés avant toute publication.
+### Agents et missions
 
-## Stack technique
+- Création, modification, suppression et duplication d'agents.
+- Paramètres par agent : modèle, prompt système, température, tokens, durée maximale, nombre d'itérations et budget.
+- Modèles d'agents prêts à l'emploi pour le développement, la recherche, la QA, la documentation et l'analyse.
+- Exécution avec streaming des événements et des réponses.
+- Pause, reprise, arrêt, annulation et historique des missions.
+- Limites d'exécution et suivi des tokens, coûts et durées lorsque les données fournisseur sont disponibles.
+- Missions planifiées avec persistance, récupération et commandes de gestion.
+- Équipes persistantes avec objectif commun, membres et rôles configurables.
 
-- **Desktop** : Tauri 2
-- **Frontend** : React 19, TypeScript, Vite, Tailwind CSS 4
-- **Backend** : Rust
-- **Données** : SQLite via SQLx et migrations versionnées
-- **IA** : OpenRouter
-- **Tests frontend** : Vitest et React Testing Library
+**Limite actuelle :** les équipes sont organisationnelles. Elles ne déclenchent pas encore une orchestration autonome de plusieurs agents sur une mission partagée. Les missions planifiées disposent du socle backend ; leur validation de bout en bout et l'expérience de planification restent à consolider.
 
-## Prérequis
+### Planification et supervision
 
-- Windows 10/11 (environnement desktop ciblé)
-- Node.js et pnpm
-- Rust stable avec toolchain MSVC
-- Visual Studio Build Tools avec les outils C++ pour Windows
-- WebView2 Runtime
+- Vue de planification représentant une mission, ses étapes et les appels d'outils.
+- États visuels : terminée, en cours, bloquée, en échec ou en attente.
+- Execution Monitor : exécutions, étapes, durée, itérations, appels IA/outils, tokens, coûts et erreurs.
+- Historique d'activité et timeline des opérations sensibles.
+- Dashboard et statistiques agrégées par agent, modèle et jour.
+- Recherche globale dans les contenus applicatifs pris en charge.
 
-Les versions précises peuvent évoluer ; consulter les fichiers de configuration du dépôt pour les versions utilisées par le projet.
+### Outils intégrés
 
-## Installation et développement
+Le moteur d'outils utilise un registre central, des paramètres validés, des permissions explicites, des niveaux de risque et des délais d'expiration.
 
-~~~powershell
-pnpm install --frozen-lockfile
-pnpm tauri dev
-~~~
+| Outil | Fonction |
+|---|---|
+| File Reader | Lire un fichier texte dans un dossier autorisé |
+| File Writer | Créer ou modifier un fichier selon l'opération autorisée |
+| File Deleter | Supprimer un fichier avec contrôle renforcé |
+| Directory Listing | Lister le contenu d'un dossier autorisé |
+| Text Search | Rechercher du texte dans les fichiers autorisés |
+| Calculator | Calcul arithmétique via un analyseur dédié, sans `eval` |
+| Date & Time | Obtenir la date et l'heure UTC |
+| HTTP Request | Requête HTTP vers un domaine explicitement autorisé |
 
-## Vérifications
+La page Outils permet de configurer les outils, les permissions par agent et les dossiers locaux autorisés. L'explorateur intégré fournit une navigation limitée au périmètre autorisé et un aperçu de fichiers texte pris en charge.
 
-~~~powershell
-pnpm typecheck
-pnpm test
-pnpm build
-pnpm test:rust
-cargo check --manifest-path src-tauri/Cargo.toml
-~~~
+### Sécurité et permissions
 
-Pour lancer les tests Rust directement :
+- Approbations manuelles persistées et autorisations ponctuelles liées à l'outil et à ses paramètres.
+- Vérification d'empreinte SHA-256 des paramètres au moment de l'approbation.
+- Acceptation, rejet et révocation des autorisations.
+- Refus systématique des opérations classées critiques.
+- Arrêt global coopératif des missions.
+- Permissions distinctes par agent et par opération fichier : lecture, création, modification et suppression.
+- Dossiers autorisés configurables par agent ; contrôles de chemins canoniques et refus des liens symboliques/jonctions hors périmètre.
+- Politique réseau globale et restrictions des domaines/méthodes autorisés.
+- Journal d'audit et historique de sécurité.
 
-~~~powershell
-cargo test --manifest-path src-tauri/Cargo.toml
-~~~
+### Mémoire et stockage
 
-## Build desktop
+- Mémoire de conversation, de mission et persistante, isolée par agent.
+- Opérations CRUD et recherche textuelle.
+- Historique des missions, réponses assistant et résultats d'outils en base SQLite.
+- Migrations SQL versionnées.
+- Sauvegarde SQLite et consultation des sauvegardes depuis les paramètres.
 
-~~~powershell
-pnpm tauri build
-~~~
+**Limite actuelle :** la recherche mémoire est textuelle ; aucun moteur vectoriel/embedding n'est livré. La restauration réelle des sauvegardes doit faire l'objet d'une validation dédiée.
 
-Les artefacts sont générés dans `src-tauri/target/release/bundle/` selon les formats activés dans la configuration Tauri.
+### Plateforme Skills
+
+- Découverte des Skills locaux depuis `.leanna/skills/` et le répertoire de configuration local.
+- Activation à la demande et lecture des ressources associées.
+- Import depuis un dossier, une archive ZIP ou une source GitHub.
+- Contrôles sur les archives : taille/profondeur, chemins traversants, liens symboliques et fichiers spéciaux ; installation atomique.
+- Suivi des révisions GitHub, vérification des mises à jour et remplacement avec sauvegarde/rollback.
+- Déclaration des dépendances npm et pip, vérification et installation explicites.
+- Import des formats Agent Skills/OpenAI-Codex et détection de métadonnées `agents/openai.yaml`.
+- Notes et commentaires locaux par Skill et par installation.
+
+Les scripts des Skills ne sont pas exécutés automatiquement. L'installation de dépendances n'est pas un sandbox. Les évaluations actuelles sont locales : elles ne sont ni publiées ni synchronisées. La publication et la marketplace ne sont pas encore implémentées.
+
+### Assistant vocal
+
+Le dépôt inclut un assistant vocal temps réel basé sur Gemini Live, avec microphone, lecture audio et fonctions d'interaction avec les agents (liste, lancement de mission et historique). Cette fonctionnalité nécessite une clé Gemini Live configurée dans les paramètres et les autorisations micro/audio du système.
 
 ## Architecture
 
-~~~text
-src/
-  app/                 Providers, routage et navigation
-  components/          Composants UI partagés
-  pages/               Pages Chat, Agents, Tools, Security, Activity,
-                       Memory, Monitor, Statistics et Settings
-  services/            Accès frontend au backend via IPC Tauri
-  hooks/ types/ lib/   Hooks, contrats TypeScript et utilitaires
+```text
+Leanna/
+├── src/                         # Frontend React + TypeScript
+│   ├── app/                     # Application, navigation et routage
+│   ├── components/              # UI partagée, Chat Workspace, vocal
+│   ├── features/models/         # Catalogue, clé API et playground
+│   ├── hooks/                   # Hooks de données et mutations
+│   ├── layouts/                 # Layout desktop
+│   ├── lib/                     # i18n, templates et utilitaires
+│   ├── pages/                   # Agents, Chat, Tools, Skills, etc.
+│   ├── services/                # Services IPC Tauri
+│   ├── styles/                  # Styles globaux
+│   └── types/                   # Contrats TypeScript
+├── src-tauri/
+│   ├── src/
+│   │   ├── commands/            # Commandes IPC
+│   │   ├── database/            # SQLite et migrations
+│   │   ├── openrouter/           # Client API et streaming SSE
+│   │   ├── security/            # Gestion des secrets
+│   │   ├── tools/               # Registre et exécuteur d'outils
+│   │   └── audit/               # Journal d'audit
+│   ├── migrations/              # Schéma SQLite versionné
+│   ├── capabilities/            # Permissions Tauri
+│   └── tauri.conf.json          # Configuration desktop
+├── docs/                        # Rapports et documentation
+├── .github/workflows/           # CI et release Windows
+├── README.md
+├── ROADMAP.md
+└── roadmap-chat.md
+```
 
-src-tauri/
-  src/                 Commandes Tauri, runtime, services et sécurité Rust
-  migrations/          Migrations SQLite versionnées
-  capabilities/        Permissions Tauri
-  tauri.conf.json      Configuration desktop et build
+### Flux applicatif
 
-docs/                  Rapports de phases et documentation technique
-~~~
+1. Les pages et composants React consomment les services et hooks frontend.
+2. Les services appellent les commandes exposées par Tauri IPC.
+3. Les commandes Rust valident les entrées et appliquent les politiques d'accès.
+4. SQLite conserve les données métier ; les secrets sont confiés au coffre système via `keyring`.
+5. Le client Rust communique avec OpenRouter ou Gemini Live selon la fonctionnalité.
+6. Les événements de streaming sont transmis au frontend pour actualiser l'interface.
 
-Le frontend communique avec le backend via les commandes IPC Tauri. Les accès sensibles (base de données, secrets, réseau et exécution des outils) restent côté Rust.
+## Stack technique
+
+| Couche | Technologies |
+|---|---|
+| Desktop | Tauri 2 |
+| Frontend | React 19, TypeScript 7, Vite 8 |
+| UI | Tailwind CSS 4, Radix UI, lucide-react |
+| État serveur | TanStack Query |
+| Backend | Rust stable, Tokio |
+| Base de données | SQLite, SQLx 0.8, migrations |
+| IA principale | OpenRouter, streaming HTTP/SSE |
+| Voix temps réel | Gemini Live |
+| Secrets | keyring (coffre natif Windows) |
+| Tests frontend | Vitest, React Testing Library, jsdom |
+| Tests backend | Cargo test, tempfile, wiremock |
+| Package manager | pnpm |
+
+Les versions exactes des dépendances sont définies dans `package.json`, `pnpm-lock.yaml` et `src-tauri/Cargo.toml`.
+
+## Prérequis
+
+Environnement de développement ciblé : **Windows 10/11**.
+
+- Node.js compatible avec la version de Vite du projet.
+- pnpm.
+- Rust stable et toolchain MSVC.
+- Visual Studio Build Tools avec les composants C++ nécessaires.
+- WebView2 Runtime.
+- Connexion réseau pour les fournisseurs IA et l'installation des dépendances.
+
+## Installation
+
+Cloner le dépôt puis installer les dépendances :
+
+```powershell
+git clone https://github.com/moonback/Leanna-agent.git
+cd Leanna-agent
+pnpm install --frozen-lockfile
+```
+
+Démarrer l'application desktop en mode développement :
+
+```powershell
+pnpm tauri dev
+```
+
+Pour démarrer uniquement le serveur frontend Vite :
+
+```powershell
+pnpm dev
+```
+
+## Configuration IA
+
+### OpenRouter
+
+1. Ouvrir la page **Modèles** ou les paramètres de fournisseur.
+2. Ajouter une clé API OpenRouter.
+3. Vérifier la connexion.
+4. Choisir le modèle par défaut et gérer les favoris depuis le catalogue.
+
+La clé est stockée côté backend via le gestionnaire de secrets du système. Ne jamais la committer, l'inclure dans un rapport de bug ou l'écrire dans les logs.
+
+### Gemini Live
+
+La fonctionnalité vocale utilise une clé Gemini Live distincte. La clé et l'état de configuration sont gérés par les commandes backend dédiées. L'accès au microphone doit être autorisé dans Windows.
+
+## Commandes de développement
+
+```powershell
+# Vérification TypeScript
+pnpm typecheck
+
+# Tests frontend
+pnpm test
+
+# Build frontend (TypeScript + Vite)
+pnpm build
+
+# Tests Rust
+pnpm test:rust
+
+# Vérification Rust
+cargo check --manifest-path src-tauri/Cargo.toml
+
+# Application desktop
+pnpm tauri dev
+
+# Package desktop
+pnpm tauri build
+```
+
+Les tests frontend sont lancés par Vitest. Les tests Rust sont exécutés avec Cargo. Une commande réussie doit être vérifiée sur l'état courant de la branche : les résultats historiques mentionnés dans les rapports ne remplacent pas une exécution locale récente.
 
 ## Données et sécurité
 
-- Les données applicatives sont stockées localement dans SQLite.
-- Les migrations sont versionnées ; une migration publiée ne doit pas être modifiée rétroactivement.
-- La clé OpenRouter est conservée dans le stockage sécurisé du système et ne doit pas être exposée au frontend ni enregistrée dans les logs.
-- Les outils sont soumis à des permissions, à une classification du risque et aux contrôles de sécurité avant exécution.
-- Les approbations ponctuelles sont liées à l'outil et à ses paramètres ; les opérations critiques sont refusées.
-- La duplication d'un agent ne reproduit pas ses permissions ni ses dossiers autorisés.
-- Les équipes d'agents regroupent des configurations ; elles ne constituent pas encore un moteur d'exécution coordonnée.
+- La base SQLite est créée dans le répertoire de données applicatives Tauri.
+- Les évolutions de schéma passent par une nouvelle migration dans `src-tauri/migrations/`. Une migration déjà livrée ne doit pas être modifiée rétroactivement.
+- Les secrets ne doivent jamais être exposés au frontend ou aux journaux.
+- Les outils sensibles sont contrôlés côté Rust, pas uniquement par l'interface.
+- Les opérations fichier doivent rester confinées aux dossiers explicitement autorisés.
+- Les opérations à risque nécessitent une approbation lorsque la politique le prévoit ; les opérations critiques sont refusées.
+- Les changements touchant au réseau, aux permissions, aux archives ZIP ou aux dépendances doivent conserver le refus par défaut et être couverts par des tests.
+- Les conversations Chat Workspace sont actuellement dans `localStorage` : elles ne bénéficient pas encore du même cycle de sauvegarde SQLite que les données backend.
+
+Aucune clé API, donnée personnelle ou base de production ne doit être ajoutée aux commits ou aux issues.
+
+## Build et distribution
+
+Le bundle Tauri est configuré pour produire un installateur Windows **NSIS**, en mode d'installation utilisateur courant. WebView2 utilise le mode bootstrapper configuré par Tauri.
+
+```powershell
+pnpm tauri build
+```
+
+Les artefacts sont générés sous :
+
+```text
+src-tauri/target/release/bundle/
+```
+
+Le workflow GitHub Actions de release est configuré pour les tags `v*`. La présence du workflow ne signifie pas que le packaging, la signature, l'installation, la mise à jour et la publication ont déjà été validés sur un poste Windows propre. Voir [ROADMAP.md](ROADMAP.md).
 
 ## Documentation
 
-- [Roadmap générale et état des phases](ROADMAP.md)
-- [Roadmap détaillée du Chat Workspace](roadmap-chat.md)
-- [Rapport Phase 1](docs/phase-1-report.md)
-- [Rapport Phase 2](docs/phase-2-report.md)
-- [Sécurité — Phase 5](docs/security-phase-5.md)
+| Document | Contenu |
+|---|---|
+| [ROADMAP.md](ROADMAP.md) | Phases, état réel, priorités et backlog produit |
+| [roadmap-chat.md](roadmap-chat.md) | Phases et validations du Chat Workspace |
+| [docs/skills.md](docs/skills.md) | Formats et fonctionnement des Skills |
+| [docs/skills-management.md](docs/skills-management.md) | Gestion, import et mise à jour des Skills |
+| [docs/security-phase-5.md](docs/security-phase-5.md) | Conception et contrôles de sécurité |
+| [docs/phase-1-report.md](docs/phase-1-report.md) | Rapport de fondation |
+| [docs/phase-2-report.md](docs/phase-2-report.md) | Rapport OpenRouter |
+
+## État du projet
+
+| Domaine | État |
+|---|---|
+| Foundation, SQLite et IPC | Livré |
+| OpenRouter et catalogue de modèles | Livré |
+| Runtime agents et outils | Livré |
+| Permissions, approbations et audit | Livré |
+| Mémoire textuelle, monitor et statistiques | Livré |
+| Plateforme Skills — étapes 1 à 5 | Livré |
+| Chat Workspace — première tranche | Intégrée, validations complémentaires restantes |
+| Équipes d'agents | Gestion livrée, orchestration à venir |
+| Missions planifiées | Socle backend présent, validation complète à poursuivre |
+| Internationalisation complète | En cours |
+| Optimisation des bundles | En cours |
+| Packaging et release Windows | À valider |
+| Mémoire vectorielle et marketplace Skills | À planifier |
+
+Consulter [la roadmap détaillée](ROADMAP.md) pour les critères de sortie et le backlog priorisé.
 
 ## Contribution
 
-Avant de proposer une modification, exécuter les vérifications frontend et Rust pertinentes. Toute nouvelle évolution de schéma doit passer par une migration SQL additive. Les changements de sécurité doivent conserver le principe du refus par défaut et être couverts par des tests.
+1. Créer une branche dédiée à la modification.
+2. Garder les changements ciblés et documenter les décisions structurantes.
+3. Ajouter une migration SQL additive pour toute évolution du schéma.
+4. Ajouter ou adapter les tests frontend/Rust concernés.
+5. Exécuter les vérifications pertinentes avant de soumettre une PR.
+6. Pour tout changement de sécurité, documenter le modèle de menace, le refus par défaut et les cas limites.
 
-## Skills — compétences spécialisées
+Les fonctionnalités prévues dans la roadmap ne doivent pas être décrites comme disponibles tant qu'elles ne sont pas implémentées et validées.
 
-Leanna découvre et active des Skills à la demande. Chaque Skill contient un `SKILL.md` et peut inclure des ressources complémentaires. Les Skills peuvent être importés depuis un dossier ou une archive ZIP, notamment au format Agent Skills utilisé par OpenAI/Codex. Les sources GitHub suivies peuvent être vérifiées et mises à jour depuis l'interface. Les dépendances npm et pip peuvent être déclarées dans le manifeste puis vérifiées et installées explicitement ; l'installation applique des restrictions et n'autorise pas l'exécution automatique des scripts de Skill.
+---
 
-La page Skills permet également d'attribuer une note de 1 à 5 et un commentaire. **Les évaluations sont stockées localement, une par Skill et par installation** : elles ne constituent pas encore un système public ou communautaire.
+<div align="center">
 
-Emplacements pris en charge : `.leanna/skills/<nom>/SKILL.md` dans le projet ou le dossier `skills/` de la configuration locale de Leanna. Voir [la documentation des Skills](docs/skills.md) pour les formats, les dépendances, les mises à jour, les évaluations et les limites de sécurité.
+**Leanna — local-first AI agent workspace**
+
+</div>
