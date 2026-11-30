@@ -16,7 +16,7 @@ describe("ChatMarkdown", () => {
     const onCopyCode = vi.fn();
     render(<ChatMarkdown content={"\`\`\`ts\nconst value = 42;\n\`\`\`"} onCopyCode={onCopyCode} />);
 
-    expect(screen.getByText("const value = 42;")).toBeInTheDocument();
+    expect(screen.getByText("Copier le bloc de code").closest("section")?.querySelector("code")?.textContent).toBe("const value = 42;");
     fireEvent.click(screen.getByRole("button", { name: "Copier le bloc de code" }));
     expect(onCopyCode).toHaveBeenCalledWith("const value = 42;");
   });
