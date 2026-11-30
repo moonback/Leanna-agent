@@ -63,6 +63,8 @@ export function VoiceAssistant() {
   const readyForAudio = useRef(false);
   const lineId = useRef(0);
   const status = useQuery({ queryKey: ["gemini-live", "status"], queryFn: () => call<GeminiStatus>("gemini_live_status"), enabled: open });
+  const preferences = useQuery({ queryKey: ["settings"], queryFn: settings.get });
+  const voiceEnabled = preferences.data?.["voice.enabled"] !== false;
 
   const addLine = useCallback((role: VoiceLine["role"], text: string) => {
     if (!text.trim()) return;
@@ -89,6 +91,7 @@ export function VoiceAssistant() {
   }, []);
 
   useEffect(() => () => stop(), [stop]);
+  useEffect(() => { if (!voiceEnabled) stop(); }, [voiceEnabled, stop]);
 
   const playAudio = useCallback((base64: string) => {
     const context = audioContext.current;
@@ -273,6 +276,14 @@ export function VoiceAssistant() {
       toast.error("Impossible de démarrer le mode vocal", { description: String(error) });
     }
   }, [status.data?.configured, handleServerMessage, addLine, stop]);
+
+  if (!voiceEnabled) {
+    return (
+      <Button size="sm" variant="ghost" className="size-8 p-0 text-muted-foreground" disabled aria-label="Mode vocal désactivé dans les paramètres" title="Mode vocal désactivé dans les paramètres">
+        <MicOff className="size-4" />
+      </Button>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={value => { setOpen(value); if (!value) stop(); }}>

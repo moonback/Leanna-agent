@@ -10,6 +10,7 @@ export interface AppSettings {
   "notifications.enabled":boolean;
   "network.policy":"allowlist"|"disabled";
   "permissions.defaults":PermissionDefaults;
+  "voice.enabled":boolean;
   "voice.system_prompt":string;
 }
 
