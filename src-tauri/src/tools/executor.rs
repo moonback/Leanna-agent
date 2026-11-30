@@ -222,7 +222,10 @@ pub async fn execute_tool(id:&str,args:&Value,ctx:&ToolContext)->AppResult<ToolE
       "directory_listing"=>directory_listing(args,ctx)?,"text_search"=>text_search(args,ctx)?,
       "calculator"=>json!({"result":calculator::calculate(args["expression"].as_str().unwrap_or_default())?}),
       "date_time"=>json!({"utc":chrono::Utc::now().to_rfc3339(),"unixMs":chrono::Utc::now().timestamp_millis()}),
-      "http_request"=>http_request(args,ctx).await?,\n      "browser_search"=>playwright_session(args,ctx,false,true).await?,\n      "browser_read"=>playwright_session(args,ctx,false,false).await?,\n      "browser_interact"=>playwright_session(args,ctx,true,false).await?,_=>return Err(AppError::NotFound("Outil inconnu.".into()))
+      "http_request"=>http_request(args,ctx).await?,
+      "browser_search"=>playwright_session(args,ctx,false,true).await?,
+      "browser_read"=>playwright_session(args,ctx,false,false).await?,
+      "browser_interact"=>playwright_session(args,ctx,true,false).await?,_=>return Err(AppError::NotFound("Outil inconnu.".into()))
     };
     Ok(ToolExecutionResult{value,duration_ms:start.elapsed().as_millis() as u64})
 }
