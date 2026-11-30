@@ -314,6 +314,7 @@ Le workflow GitHub Actions de release est configuré pour les tags `v*`. La pré
 |---|---|
 | [ROADMAP.md](ROADMAP.md) | Phases, état réel, priorités et backlog produit |
 | [roadmap-chat.md](roadmap-chat.md) | Phases et validations du Chat Workspace |
+| [docs/web-automation-orchestration.md](docs/web-automation-orchestration.md) | Installation Playwright, navigation web, approbations et orchestration hybride |
 | [docs/skills.md](docs/skills.md) | Formats et fonctionnement des Skills |
 | [docs/skills-management.md](docs/skills-management.md) | Gestion, import et mise à jour des Skills |
 | [docs/security-phase-5.md](docs/security-phase-5.md) | Conception et contrôles de sécurité |
