@@ -10,7 +10,7 @@
 | Phase | État | Branche |
 |---|---|---|
 | Phase 0 — Fiabiliser le socle | En cours — récupération et build desktop validés sur Windows ; wrappers IPC Webview et scénario complet redémarrage desktop encore à couvrir | `feature/chat-phase-0-startup-recovery` |
-| Phase 1 — Route et expérience de chat | En cours — brouillon, copie des messages, rendu Markdown avec tableaux et coloration syntaxique validés sur Windows | `feature/chat-phase-1-composer-drafts` |
+| Phase 1 — Route et expérience de chat | En cours — stockage versionné, migration et création/sélection de conversations ajoutés ; validation Windows en attente | `feature/chat-phase-1-composer-drafts` |
 | Phases 2 à 5 | À commencer | — |
 
 ### Journal de livraison
@@ -19,6 +19,7 @@
 - **Validation Windows / PR #34 :** validation utilisateur confirmée sur le commit `3fa5108` : `pnpm typecheck` réussi ; `pnpm test` réussi (7 fichiers, 58 tests, 0 échec) ; `pnpm build` réussi (2 476 modules transformés). Vite émet uniquement un avertissement non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. L'assertion UI obsolète (`Discussion IA`) a été corrigée dans `549b31a` et la suite complète passe désormais.
 - **Validation Windows / PR #34 — tableaux et coloration Markdown :** validation utilisateur confirmée sur le commit `c6ebdba` : `pnpm typecheck` réussi ; `pnpm test` réussi (8 fichiers, 64 tests, 0 échec) ; `pnpm build` réussi (2 477 modules transformés). Avertissement Vite non bloquant conservé : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Le test du bloc de code vérifie désormais le contenu via le bouton accessible et le texte du nœud `<code>`.
 - **Phase 1 / rendu Markdown (tranche suivante) :** ajout du rendu des tableaux Markdown (en-têtes et cellules, défilement horizontal) et d'une coloration syntaxique légère pour les blocs de code (commentaires, chaînes, nombres, mots-clés et appels de fonction). La copie conserve le texte source exact. Deux tests UI supplémentaires couvrent les tableaux et la coloration ; tranche validée sur Windows.
+- **Phase 1 / conversations multiples — première tranche UI :** `ChatWorkspace` utilise désormais le stockage versionné, permet de créer une conversation et de passer de l'une à l'autre ; chaque conversation conserve son historique et son brouillon séparément. Le titre initial est dérivé du premier message utilisateur. Un test UI couvre le changement de conversation et la conservation du brouillon. Renommage, suppression, recherche et tri restent à faire ; validation Windows en attente.
 - **Phase 1 / conversations multiples — fondation de persistance :** ajout de `src/services/chat-conversations.ts` avec schéma versionné `leanna.chat-conversations.v1`, validation des enregistrements, limites de stockage, génération de titre initial et migration non destructive depuis `leanna.home-chat.v1`. Les tests couvrent les données invalides, les doublons d'identifiants, les limites, la migration et les erreurs de stockage. Cette tranche prépare l'interface multi-conversations ; elle n'est pas encore intégrée à `ChatWorkspace` et sa validation Windows reste à effectuer.
 - **Phase 1 / lot composer (en cours) :** le stockage du brouillon est isolé dans `src/services/chat-draft.ts` ; restauration, sauvegarde, suppression et erreurs/quota sont couverts par `chat-draft.test.ts`. Le parcours manuel `/chat` → autre page → `/chat` a été confirmé fonctionnel. Ajout d'une action de copie du contenu complet des messages via l'API Clipboard, avec gestion des erreurs et tests dédiés (`chat-clipboard.test.ts`). Les nouveaux tests doivent encore être exécutés sur Windows.
 
@@ -225,11 +226,11 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 
 ### 5.4 Conversations multiples
 
-- [ ] Remplacer l'historique unique par une liste de conversations.
-- [ ] Ajouter création, sélection, renommage et suppression.
+- [x] Remplacer l'historique unique par une liste de conversations.
+- [x] Ajouter création et sélection ; renommage et suppression restent à faire.
 - [ ] Ajouter une date de dernière activité.
-- [ ] Ajouter un titre automatique basé sur le premier message, modifiable manuellement.
-- [ ] Ajouter une conversation vide prête à être utilisée.
+- [x] Générer un titre initial depuis le premier message utilisateur ; renommage manuel à faire.
+- [x] Ajouter une conversation vide prête à être utilisée.
 - [ ] Ajouter une confirmation avant suppression.
 - [ ] Ajouter une recherche dans les titres et les messages.
 - [ ] Ajouter un tri par activité récente.
@@ -237,10 +238,10 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 
 ### 5.5 Persistance et migration
 
-- [ ] Définir un schéma versionné pour les conversations.
-- [ ] Migrer les données existantes de `leanna.home-chat.v1`.
-- [ ] Valider les données lues avant de les afficher.
-- [ ] Gérer les données corrompues sans faire planter le dashboard.
+- [x] Définir un schéma versionné pour les conversations.
+- [x] Migrer les données existantes de `leanna.home-chat.v1` sans supprimer la source.
+- [x] Valider les données lues avant de les afficher.
+- [x] Gérer les données corrompues sans faire planter le dashboard.
 - [ ] Définir une politique de rétention et une limite de stockage.
 - [ ] Étudier une persistance via le backend local/SQLite si les conversations doivent être durables et partagées entre fenêtres.
 - [ ] Éviter de stocker les clés API ou secrets dans l'historique.
