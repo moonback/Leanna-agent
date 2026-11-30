@@ -113,7 +113,7 @@ pub async fn agents_create(input:AgentInput,db:State<'_,Database>)->AppResult<Ag
 }
 #[tauri::command]
 pub async fn agents_update(agent_id:String,input:AgentInput,db:State<'_,Database>)->AppResult<Agent>{
- validate(&input)?;
+ validate_agent_input(&input)?;
  let result=sqlx::query("UPDATE agents SET name=?,description=?,system_prompt=?,model_id=?,temperature=?,max_tokens=?,timeout_secs=?,max_iterations=?,budget_usd=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
  .bind(input.name.trim()).bind(input.description).bind(input.system_prompt).bind(input.model_id).bind(input.temperature).bind(input.max_tokens as i64).bind(input.timeout_secs as i64).bind(input.max_iterations as i64).bind(input.budget_usd).bind(&agent_id).execute(&db.pool).await?;
  if result.rows_affected()==0{return Err(AppError::NotFound(format!("Agent {agent_id}")))}
