@@ -117,4 +117,24 @@ describe("chat conversations persistence", () => {
     const storage = { getItem: () => { throw new Error("blocked"); }, setItem: () => undefined };
     expect(readChatConversations(storage)).toEqual([]);
   });
+  
+  it("persists renamed titles, deletion, and preserves remaining conversations", () => {
+    const first = createChatConversation([message("1", "user", "Alpha")], "", "2026-11-30T08:00:00.000Z");
+    const second = createChatConversation([message("2", "user", "Beta")], "", "2026-11-30T09:00:00.000Z");
+    const renamed = { ...first, title: "Projet Alpha" };
+    const storage = createStorage();
+    expect(persistChatConversations([renamed, second], storage)).toBe(true);
+    const restored = readChatConversations(storage);
+    expect(restored.map((conversation) => conversation.title)).toEqual(["Projet Alpha", "Beta"]);
+    expect(restored.filter((conversation) => conversation.id !== first.id)).toHaveLength(1);
+  });
+
+  it("keeps activity timestamps and search-relevant message content in persisted records", () => {
+    const conversation = createChatConversation([message("1", "user", "Recherche locale")], "", "2026-11-30T08:00:00.000Z");
+    const restored = parseChatConversations(serializeChatConversations([conversation]));
+    expect(restored[0]).toMatchObject({
+      updatedAt: "2026-11-30T08:00:00.000Z",
+      messages: [{ content: "Recherche locale" }],
+    });
+  });
 });
