@@ -181,6 +181,33 @@ async fn http_request(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     while let Some(chunk)=response.chunk().await.map_err(|_|AppError::Validation("Lecture de la réponse HTTP impossible.".into()))?{if bytes.len()+chunk.len()>1_048_576{return Err(AppError::Validation("Réponse HTTP trop volumineuse (1 Mio max).".into()))}bytes.extend_from_slice(&chunk);}
     let body=String::from_utf8_lossy(&bytes).to_string();Ok(json!({"status":status,"body":body,"truncated":false}))
 }
+
+async fn playwright_session(args:&Value,ctx:&ToolContext,interactive:bool)->AppResult<Value>{
+    use tokio::io::AsyncWriteExt;
+    use std::process::Stdio;
+    let url=args["url"].as_str().ok_or_else(||AppError::Validation("URL manquante.".into()))?;
+    let parsed=reqwest::Url::parse(url).map_err(|_|AppError::Validation("URL invalide.".into()))?;
+    if !matches!(parsed.scheme(),"http"|"https")||parsed.username()!=""||parsed.password().is_some(){return Err(AppError::Validation("URL HTTP(S) sans identifiants requise.".into()))}
+    let host=parsed.host_str().unwrap_or_default().to_ascii_lowercase();
+    if host=="localhost"||host.ends_with(".localhost")||host.parse::<IpAddr>().is_ok()||!ctx.allowed_domains.iter().any(|entry|{let e=entry.to_ascii_lowercase();if let Some(d)=e.strip_prefix("*."){host.ends_with(&format!(".{d}"))}else{host==e}}){return Err(AppError::Validation("Domaine non autorisé pour cet agent.".into()))}
+    let port=parsed.port_or_known_default().unwrap_or(443);
+    let addresses=tokio::task::spawn_blocking({let host=host.clone();move|| (host.as_str(),port).to_socket_addrs().map(|a|a.collect::<Vec<_>>())}).await.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?;
+    if addresses.is_empty()||addresses.iter().any(|a|!is_public(a.ip())){return Err(AppError::Validation("Adresse IP privée ou réservée bloquée.".into()))}
+    let actions=if interactive {args["actions"].as_array().cloned().ok_or_else(||AppError::Validation("Actions navigateur invalides.".into()))?} else {vec![json!({"type":"goto","url":url}),json!({"type":"read"})]};
+    if actions.len()>20{return Err(AppError::Validation("20 actions maximum par session.".into()))}
+    let script=std::env::current_dir().map_err(AppError::Io)?.join("scripts").join("browser.cjs");
+    if !script.is_file(){return Err(AppError::NotConfigured("Script Playwright absent. Installez les ressources navigateur et Playwright.".into()))}
+    let mut child=tokio::process::Command::new("node").arg(script).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn().map_err(|_|AppError::NotConfigured("Node.js/Playwright indisponible. Installez Node.js et les navigateurs Playwright.".into()))?;
+    let payload=json!({"allowedDomains":ctx.allowed_domains,"actions":actions});
+    let input=serde_json::to_vec(&payload).map_err(|_|AppError::Validation("Paramètres navigateur invalides.".into()))?;
+    if input.len()>65536{return Err(AppError::Validation("Requête navigateur trop volumineuse.".into()))}
+    if let Some(mut stdin)=child.stdin.take(){stdin.write_all(&input).await?;}
+    let output=tokio::time::timeout(Duration::from_secs(60),child.wait_with_output()).await.map_err(|_|AppError::Validation("Délai Playwright dépassé.".into()))?.map_err(AppError::Io)?;
+    if !output.status.success(){let message=String::from_utf8_lossy(&output.stderr);return Err(AppError::Validation(format!("Playwright : {}",message.chars().take(500).collect::<String>())))}
+    if output.stdout.len()>524288{return Err(AppError::Validation("Réponse Playwright trop volumineuse.".into()))}
+    serde_json::from_slice(&output.stdout).map_err(|_|AppError::Validation("Réponse Playwright invalide.".into()))
+}
+
 pub async fn execute_tool(id:&str,args:&Value,ctx:&ToolContext)->AppResult<ToolExecutionResult>{
     let tool=descriptor(id).ok_or_else(||AppError::NotFound("Outil inconnu.".into()))?;validate_arguments(&tool,args)?;
     let start=std::time::Instant::now();
@@ -189,7 +216,7 @@ pub async fn execute_tool(id:&str,args:&Value,ctx:&ToolContext)->AppResult<ToolE
       "directory_listing"=>directory_listing(args,ctx)?,"text_search"=>text_search(args,ctx)?,
       "calculator"=>json!({"result":calculator::calculate(args["expression"].as_str().unwrap_or_default())?}),
       "date_time"=>json!({"utc":chrono::Utc::now().to_rfc3339(),"unixMs":chrono::Utc::now().timestamp_millis()}),
-      "http_request"=>http_request(args,ctx).await?,_=>return Err(AppError::NotFound("Outil inconnu.".into()))
+      "http_request"=>http_request(args,ctx).await?,\n      "browser_read"=>playwright_session(args,ctx,false).await?,\n      "browser_interact"=>playwright_session(args,ctx,true).await?,_=>return Err(AppError::NotFound("Outil inconnu.".into()))
     };
     Ok(ToolExecutionResult{value,duration_ms:start.elapsed().as_millis() as u64})
 }
