@@ -164,7 +164,7 @@ export function AppLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
         <main className="flex-1 overflow-y-auto">
-          <div key={pathname} className="page-enter mx-auto max-w-[1540px] p-7">
+          <div key={pathname} className="page-enter mx-auto max-w-[1540px] p-7" data-page={pathname}>
             <Outlet />
           </div>
         </main>
