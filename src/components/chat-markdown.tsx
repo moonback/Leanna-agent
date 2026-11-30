@@ -21,7 +21,7 @@ function parseBlocks(source: string): Block[] {
   let index = 0;
 
   while (index < lines.length) {
-    const line = lines[index];
+    const line = lines[index] ?? "";
     if (!line.trim()) {
       index += 1;
       continue;
@@ -43,7 +43,7 @@ function parseBlocks(source: string): Block[] {
 
     const heading = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
     if (heading) {
-      blocks.push({ type: "heading", level: heading[1].length, content: heading[2] });
+      blocks.push({ type: "heading", level: (heading[1] ?? "").length, content: heading[2] ?? "" });
       index += 1;
       continue;
     }
@@ -79,14 +79,14 @@ function parseBlocks(source: string): Block[] {
     }
 
     const paragraph: string[] = [];
-    while (index < lines.length && lines[index].trim()) {
+    while (index < lines.length && (lines[index] ?? "").trim()) {
       if (paragraph.length && (
         /^\s*`{3,}/.test(lines[index]) ||
         /^\s{0,3}#{1,6}\s/.test(lines[index]) ||
         /^\s*>/.test(lines[index]) ||
         /^\s{0,3}([-+*]|\d+[.)])\s+/.test(lines[index])
       )) break;
-      paragraph.push(lines[index]);
+      paragraph.push(lines[index] ?? "");
       index += 1;
     }
     blocks.push({ type: "paragraph", content: paragraph.join("\n") });
@@ -124,9 +124,9 @@ function renderInline(source: string, keyPrefix: string) {
       nodes.push(<em key={nodeKey}>{value.slice(1, -1)}</em>);
     } else {
       const link = value.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-      const href = link ? safeHref(link[2].trim()) : null;
+      const href = link?.[2] ? safeHref(link[2].trim()) : null;
       nodes.push(href
-        ? <a key={nodeKey} href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4">{link![1]}</a>
+        ? <a key={nodeKey} href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4">{link?.[1] ?? value}</a>
         : value);
     }
     lastIndex = token.lastIndex;
