@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Mic, MicOff, Radio, Square, Volume2 } from "lucide-react";
+import { Activity, Mic, MicOff, Radio, Square, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { call } from "@/services/ipc";
 import { agents } from "@/services/agents";
@@ -286,17 +285,19 @@ export function VoiceAssistant() {
   }
 
   return (
-    <Dialog open={open} onOpenChange={value => { setOpen(value); if (!value) stop(); }}>
-      <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="gap-2" aria-label="Activer le mode vocal Leanna">
-          <Mic className="size-4" /> <span className="hidden sm:inline">Mode vocal</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Radio className="size-5 text-primary" /> Leanna · Mode vocal</DialogTitle>
-          <DialogDescription>Conversation temps réel avec Gemini 3.8 Live. Demandez à Leanna de lancer une mission ou de consulter les agents.</DialogDescription>
-        </DialogHeader>
+    <>
+      <Button size="sm" variant="outline" className="gap-2" aria-label="Afficher le panneau vocal Leanna" onClick={() => setOpen(value => !value)}>
+        <Mic className="size-4" /> <span className="hidden sm:inline">Mode vocal</span>
+      </Button>
+      {open && <aside className="fixed inset-y-0 right-0 z-50 flex w-[min(560px,calc(100vw-1rem))] flex-col border-l bg-background shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b p-4">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-base font-semibold"><Radio className="size-5 text-primary" /> Leanna · Mode vocal</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Conversation temps réel avec Gemini 3.8 Live. Demandez à Leanna de lancer une mission ou de consulter les agents.</p>
+          </div>
+          <Button size="icon" variant="ghost" aria-label="Masquer le panneau vocal" title="Masquer le panneau vocal" onClick={() => setOpen(false)}><X className="size-4" /></Button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {!status.data?.configured ? (
           <div className="rounded-lg border border-dashed p-5 text-center">
             <MicOff className="mx-auto mb-2 size-6 text-muted-foreground" />
@@ -330,10 +331,11 @@ export function VoiceAssistant() {
             </ScrollArea>
           </div>
         </div>
-        <DialogFooter>
+                </div>
+        <div className="flex justify-end border-t p-4">
           {!connected ? <Button onClick={() => void start()} disabled={connecting || !status.data?.configured}><Mic /> Démarrer l'écoute</Button> : <Button variant="destructive" onClick={stop}><Square /> Arrêter</Button>}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </aside>}
+    </>
   );
 }
