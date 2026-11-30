@@ -138,6 +138,8 @@ pub async fn orchestrator_apply_revision(
   ).bind(&revision_id).fetch_optional(&db.pool).await?;
   let Some((run_id,raw,status)) = row else { return Err(AppError::NotFound("Révision introuvable.".into())); };
   if status != "proposed" { return Err(AppError::Validation("Cette révision n'est plus en attente.".into())); }
+  let run_status: String = sqlx::query_scalar("SELECT status FROM orchestration_runs WHERE id=?").bind(&run_id).fetch_one(&db.pool).await?;
+  if run_status == "running" { return Err(AppError::Validation("Attendez la fin de l’exécution avant d’appliquer la révision.".into())); }
   let proposal: RevisionProposal = parse_json(&raw)?;
   let mut tx = db.pool.begin().await?;
   for task in proposal.tasks {
@@ -175,6 +177,8 @@ pub async fn orchestrator_apply_revision(
   }
   sqlx::query("UPDATE orchestration_plan_revisions SET status='applied',applied_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
     .bind(&revision_id).execute(&mut *tx).await?;
+  sqlx::query("UPDATE orchestration_runs SET status='planned',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+    .bind(&run_id).execute(&mut *tx).await?;
   tx.commit().await?;
   Ok(())
 }
