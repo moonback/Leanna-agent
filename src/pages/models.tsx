@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FlaskConical } from "lucide-react";
+import { FlaskConical, Gauge } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {useTranslation} from "@/lib/i18n";
@@ -19,6 +19,7 @@ export function ModelsPage() {
   return (
     <div className="space-y-6">
       <div className="page-heading"><div className="space-y-1">
+        <div className="mb-2 inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.16em] text-primary"><Gauge className="size-3.5"/> Routage & inférence</div>
         <h2 className="text-xl font-semibold tracking-tight">{t("Modèles")}</h2>
         <p className="text-sm text-muted-foreground">
           {t("Catalogue OpenRouter récupéré en direct. Choisissez vos favoris et le modèle par défaut des agents.")}
