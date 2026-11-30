@@ -99,6 +99,7 @@ describe("Leanna shell", () => {
     expect(within(nav).queryByRole("button", { name: "Nouvelle conversation" })).not.toBeInTheDocument();
     await user.clear(screen.getByRole("textbox", { name: "Rechercher une conversation" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Trier les conversations" }), "title");
+    expect(within(nav).getAllByRole("button", { name: /^(Nouvelle conversation|Projet Alpha)$/ }).map((button) => button.textContent)).toEqual(["Nouvelle conversation", "Projet Alpha"]);
 
     await user.click(screen.getByRole("button", { name: "Supprimer Projet Alpha" }));
     expect(screen.getByText("Supprimer ?")).toBeInTheDocument();
