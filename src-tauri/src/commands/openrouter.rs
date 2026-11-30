@@ -19,7 +19,7 @@ const CATALOG_TTL: Duration = Duration::from_secs(600);
 
 /// Tracks active streams and cancellation requests that arrive just before registration.
 #[derive(Default)]
-struct StreamRegistry {
+pub(crate) struct StreamRegistry {
     active: HashMap<String, CancellationToken>,
     pending: HashMap<String, Instant>,
     finished: HashMap<String, Instant>,
@@ -67,7 +67,7 @@ impl StreamRegistry {
 
 /// Runs a provider stream under the same registry lifecycle used by the Tauri command.
 /// Kept separate from IPC so cancellation races can be integration-tested with a mock provider.
-async fn run_registered_chat(
+pub(crate) async fn run_registered_chat(
     client: &OpenRouterClient,
     streams: &Mutex<StreamRegistry>,
     request_id: &str,
@@ -90,7 +90,7 @@ async fn run_registered_chat(
 pub struct OpenRouterState {
     pub client: OpenRouterClient,
     catalog: tokio::sync::Mutex<Option<(Instant, Arc<Vec<Model>>)>>,
-    streams: Mutex<StreamRegistry>,
+    pub(crate) streams: Mutex<StreamRegistry>,
 }
 
 impl OpenRouterState {
