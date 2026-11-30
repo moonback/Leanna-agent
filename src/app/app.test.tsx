@@ -56,7 +56,7 @@ describe("Leanna shell", () => {
 
   it("opens the dedicated chat page from its route", async () => {
     renderAt("/chat");
-    expect(await screen.findByRole("heading", { name: "Discussion IA", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Leanna", level: 3 })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Que souhaitez-vous faire ?" })).toBeInTheDocument();
   });
 
