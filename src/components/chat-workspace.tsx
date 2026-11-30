@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowDownAZ, ArrowUp, Bot, Check, Clock3, Copy, Pencil, Plus, Search, Settings2, Sparkles, Square, Trash2, X } from "lucide-react";
+import { Activity, ArrowUp, Bot, Check, Clock3, Copy, Pencil, Plus, Search, Settings2, Sparkles, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
