@@ -160,7 +160,7 @@ async fn execute_tool(
             let skill_context = crate::commands::skills::activation_context(app,&mission);
             let sink = on_event.clone();
             let cancel_run=cancel.clone();
-            let active_runs=&agents_state.runs;
+            let active_runs=agents_state.runs.clone();
             let channel = Channel::<RunEvent>::new(move |body| {
                 if let tauri::ipc::InvokeResponseBody::Json(raw)=body {
                     if let Ok(event)=serde_json::from_str::<Value>(&raw) {
