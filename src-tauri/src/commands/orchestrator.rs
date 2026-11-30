@@ -65,7 +65,7 @@ async fn set_task_status(db:&Database,orchestration_id:&str,task_id:&str,status:
  let failed:i64=sqlx::query_scalar("SELECT COUNT(*) FROM orchestration_tasks WHERE orchestration_id=? AND status='failed'").bind(orchestration_id).fetch_one(&mut *tx).await?;
  let cancelled:i64=sqlx::query_scalar("SELECT COUNT(*) FROM orchestration_tasks WHERE orchestration_id=? AND status='cancelled'").bind(orchestration_id).fetch_one(&mut *tx).await?;
  let unfinished:i64=sqlx::query_scalar("SELECT COUNT(*) FROM orchestration_tasks WHERE orchestration_id=? AND status NOT IN ('completed','cancelled')").bind(orchestration_id).fetch_one(&mut *tx).await?;
- let next=if failed>0{"failed"}else if unfinished==0&&cancelled>0{"cancelled"}else if unfinished==0{"completed"}else{"running"};
+ let next=if failed>0{"failed"}else if cancelled>0{"cancelled"}else if unfinished==0{"completed"}else{"running"};
  sqlx::query("UPDATE orchestration_runs SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
   .bind(next).bind(orchestration_id).execute(&mut *tx).await?;
  tx.commit().await?;Ok(())
