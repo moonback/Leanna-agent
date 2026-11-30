@@ -30,6 +30,9 @@ function renderAt(path: string) {
 
 describe("Leanna shell", () => {
   beforeEach(() => {
+    localStorage.removeItem("leanna.chat-conversations.v1");
+    localStorage.removeItem("leanna.home-chat.v1");
+    localStorage.removeItem("leanna.chat-draft.v1");
     mockIPC((cmd) => {
       if (cmd === "get_system_status") return STATUS;
       if (cmd === "get_dashboard_summary") return { activeAgents: 1, completedRuns: 2, failedRuns: 0, runningRuns: 0, totalExecutionMs: 1200, recentRuns: [] };
@@ -58,6 +61,23 @@ describe("Leanna shell", () => {
     renderAt("/chat");
     expect(await screen.findByRole("heading", { name: "Leanna", level: 3 })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Que souhaitez-vous faire ?" })).toBeInTheDocument();
+  });
+
+  it("creates and switches conversations without losing their drafts", async () => {
+    renderAt("/chat");
+    const user = userEvent.setup();
+    const composer = await screen.findByPlaceholderText("Envoyer un message à Leanna…");
+
+    await user.type(composer, "Brouillon du premier chat");
+    await user.click(screen.getByRole("button", { name: "Nouvelle conversation" }));
+    expect(composer).toHaveValue("");
+
+    const conversationNav = screen.getByRole("navigation", { name: "Conversations" });
+    const conversationTabs = within(conversationNav).getAllByRole("button", { name: "Nouvelle conversation" });
+    expect(conversationTabs).toHaveLength(2);
+
+    await user.click(conversationTabs[0]);
+    expect(composer).toHaveValue("Brouillon du premier chat");
   });
 
   it("keeps the chat workspace out of the dashboard", async () => {
