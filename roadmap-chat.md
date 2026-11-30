@@ -718,3 +718,10 @@ Avant d'ajouter de nouvelles fonctions, extraire le cycle de vie des requêtes d
 8. événement tardif après changement de conversation.
 
 Une fois ces cas fiables, la construction des conversations multiples et de l'expérience avancée reposera sur un socle nettement plus sûr.
+
+
+## Correctif après validation Windows — sélection des conversations
+- Le contrôle Windows a confirmé `pnpm typecheck` et `pnpm build` réussis ; le build transforme 2 478 modules. L'avertissement Vite sur le chunk principal de 580,71 kB reste non bloquant.
+- Un test UI supposait à tort que la première conversation était toujours l'ancienne. Le tri par activité récente place normalement la nouvelle conversation active en tête.
+- Le test sélectionne désormais la conversation précédente via `aria-current`, sans dépendre de l'ordre de tri.
+- Validation Windows du correctif en attente : `pnpm typecheck`, `pnpm test`, `pnpm build`.
