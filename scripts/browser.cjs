@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
-const { chromium } = require('playwright');
+const playwrightModule = process.env.LEANNA_PLAYWRIGHT_MODULE || 'playwright';
+const { chromium } = require(playwrightModule);
 const { lookup } = require('node:dns/promises');
 const net = require('node:net');
 const readline = require('node:readline');
