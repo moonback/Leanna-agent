@@ -182,18 +182,21 @@ async fn http_request(args:&Value,ctx:&ToolContext)->AppResult<Value>{
     let body=String::from_utf8_lossy(&bytes).to_string();Ok(json!({"status":status,"body":body,"truncated":false}))
 }
 
-async fn playwright_session(args:&Value,ctx:&ToolContext,interactive:bool)->AppResult<Value>{
+async fn playwright_session(args:&Value,ctx:&ToolContext,interactive:bool,search:bool)->AppResult<Value>{
     use tokio::io::AsyncWriteExt;
     use std::process::Stdio;
-    let url=args["url"].as_str().ok_or_else(||AppError::Validation("URL manquante.".into()))?;
-    let parsed=reqwest::Url::parse(url).map_err(|_|AppError::Validation("URL invalide.".into()))?;
-    if !matches!(parsed.scheme(),"http"|"https")||parsed.username()!=""||parsed.password().is_some(){return Err(AppError::Validation("URL HTTP(S) sans identifiants requise.".into()))}
-    let host=parsed.host_str().unwrap_or_default().to_ascii_lowercase();
-    if host=="localhost"||host.ends_with(".localhost")||host.parse::<IpAddr>().is_ok()||!ctx.allowed_domains.iter().any(|entry|{let e=entry.to_ascii_lowercase();if let Some(d)=e.strip_prefix("*."){host.ends_with(&format!(".{d}"))}else{host==e}}){return Err(AppError::Validation("Domaine non autorisé pour cet agent.".into()))}
+    let url=args["url"].as_str().unwrap_or("");
+    let host=if search {"html.duckduckgo.com".to_string()} else {
+      let parsed=reqwest::Url::parse(url).map_err(|_|AppError::Validation("URL invalide.".into()))?;
+      if !matches!(parsed.scheme(),"http"|"https")||parsed.username()!=""||parsed.password().is_some(){return Err(AppError::Validation("URL HTTP(S) sans identifiants requise.".into()))}
+      parsed.host_str().unwrap_or_default().to_ascii_lowercase()
+    };
+    let mut domains=ctx.allowed_domains.clone();if search{domains.push("html.duckduckgo.com".into());}
+    if host=="localhost"||host.ends_with(".localhost")||host.parse::<IpAddr>().is_ok()||!domains.iter().any(|entry|{let e=entry.to_ascii_lowercase();if let Some(d)=e.strip_prefix("*."){host.ends_with(&format!(".{d}"))}else{host==e}}){return Err(AppError::Validation("Domaine non autorisé pour cet agent.".into()))}
     let port=parsed.port_or_known_default().unwrap_or(443);
     let addresses=tokio::task::spawn_blocking({let host=host.clone();move|| (host.as_str(),port).to_socket_addrs().map(|a|a.collect::<Vec<_>>())}).await.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?.map_err(|_|AppError::Validation("Résolution DNS impossible.".into()))?;
     if addresses.is_empty()||addresses.iter().any(|a|!is_public(a.ip())){return Err(AppError::Validation("Adresse IP privée ou réservée bloquée.".into()))}
-    let actions=if interactive {args["actions"].as_array().cloned().ok_or_else(||AppError::Validation("Actions navigateur invalides.".into()))?} else {vec![json!({"type":"goto","url":url}),json!({"type":"read"})]};
+    let actions=if search {vec![json!({"type":"search","query":args["query"]})]} else if interactive {args["actions"].as_array().cloned().ok_or_else(||AppError::Validation("Actions navigateur invalides.".into()))?} else {vec![json!({"type":"goto","url":url}),json!({"type":"read"})]};
     if actions.len()>20{return Err(AppError::Validation("20 actions maximum par session.".into()))}
     let dev_script=std::env::current_dir().map_err(AppError::Io)?.join("scripts").join("browser.cjs");
     let resource_script=std::env::current_exe().ok().and_then(|p|p.parent().map(|d|d.join("resources").join("scripts").join("browser.cjs")));
@@ -201,7 +204,7 @@ async fn playwright_session(args:&Value,ctx:&ToolContext,interactive:bool)->AppR
     if !script.is_file(){return Err(AppError::NotConfigured("Script Playwright absent. Installez les ressources navigateur et Playwright.".into()))}
     super::browser::validate_action_batch(&actions,interactive)?;
     let mut child=tokio::process::Command::new("node").arg(script).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn().map_err(|_|AppError::NotConfigured("Node.js/Playwright indisponible. Installez Node.js et les navigateurs Playwright.".into()))?;
-    let payload=json!({"allowedDomains":ctx.allowed_domains,"actions":actions});
+    let payload=json!({"allowedDomains":domains,"actions":actions});
     let input=serde_json::to_vec(&payload).map_err(|_|AppError::Validation("Paramètres navigateur invalides.".into()))?;
     if input.len()>65536{return Err(AppError::Validation("Requête navigateur trop volumineuse.".into()))}
     if let Some(mut stdin)=child.stdin.take(){stdin.write_all(&input).await?;}
@@ -219,7 +222,7 @@ pub async fn execute_tool(id:&str,args:&Value,ctx:&ToolContext)->AppResult<ToolE
       "directory_listing"=>directory_listing(args,ctx)?,"text_search"=>text_search(args,ctx)?,
       "calculator"=>json!({"result":calculator::calculate(args["expression"].as_str().unwrap_or_default())?}),
       "date_time"=>json!({"utc":chrono::Utc::now().to_rfc3339(),"unixMs":chrono::Utc::now().timestamp_millis()}),
-      "http_request"=>http_request(args,ctx).await?,\n      "browser_read"=>playwright_session(args,ctx,false).await?,\n      "browser_interact"=>playwright_session(args,ctx,true).await?,_=>return Err(AppError::NotFound("Outil inconnu.".into()))
+      "http_request"=>http_request(args,ctx).await?,\n      "browser_search"=>playwright_session(args,ctx,false,true).await?,\n      "browser_read"=>playwright_session(args,ctx,false,false).await?,\n      "browser_interact"=>playwright_session(args,ctx,true,false).await?,_=>return Err(AppError::NotFound("Outil inconnu.".into()))
     };
     Ok(ToolExecutionResult{value,duration_ms:start.elapsed().as_millis() as u64})
 }
@@ -253,7 +256,7 @@ mod tests {
   let _=fs::remove_dir_all(dir);
  }
  #[test] fn registry_exposes_eight_tools(){
-  assert_eq!(super::super::registry::registry().len(),10);
+  assert_eq!(super::super::registry::registry().len(),11);
  }
 }
 
