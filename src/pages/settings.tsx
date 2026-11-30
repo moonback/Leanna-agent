@@ -26,7 +26,7 @@ export function SettingsPage(){
  const values=prefs.data??{};
  const [voicePrompt,setVoicePrompt]=useState(DEFAULT_VOICE_SYSTEM_PROMPT);
  useEffect(()=>{if(values["voice.system_prompt"]!==undefined)setVoicePrompt(values["voice.system_prompt"]);},[values["voice.system_prompt"]]);
- const theme=values["appearance.theme"]??"dark";
+ const theme=values["appearance.theme"]??"light";
  const language=values["general.language"]??"fr";
  const notifications=values["notifications.enabled"]??true;
  const voiceEnabled=values["voice.enabled"]!==false;
