@@ -209,7 +209,7 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 
 ### 5.3 Composer
 
-- [ ] Auto-ajuster la hauteur du champ jusqu'à une limite raisonnable.
+- [x] Auto-ajuster la hauteur du champ jusqu'à une limite raisonnable (Tailwind `field-sizing-content`, avec une hauteur maximale de `max-h-48` dans le composer).
 - [ ] Conserver le raccourci Entrée / Maj+Entrée et le rendre configurable si nécessaire.
 - [ ] Ajouter un compteur de caractères ou de tokens estimés si utile.
 - [x] Ajouter un bouton d'effacement du brouillon.
