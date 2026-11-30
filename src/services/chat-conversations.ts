@@ -41,7 +41,7 @@ function safeStorage(storage?: ChatStorage): ChatStorage | null {
 export function deriveChatConversationTitle(messages: ChatHistoryEntry[]): string {
   const firstUserMessage = messages.find((message) => message.role === "user")?.content.trim();
   return firstUserMessage
-    ? firstUserMessage.replace(/\\s+/g, " ").slice(0, MAX_TITLE_LENGTH)
+    ? firstUserMessage.replace(/\s+/g, " ").slice(0, MAX_TITLE_LENGTH)
     : "Nouvelle conversation";
 }
 
