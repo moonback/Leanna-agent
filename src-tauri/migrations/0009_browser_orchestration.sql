@@ -1,10 +1,3 @@
-CREATE TABLE browser_sessions (
-  id TEXT PRIMARY KEY,
-  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
-  run_id TEXT REFERENCES agent_runs(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  last_used_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-);
 CREATE TABLE orchestration_runs (
   id TEXT PRIMARY KEY,
   objective TEXT NOT NULL CHECK(length(trim(objective)) BETWEEN 1 AND 100000),
