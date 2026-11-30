@@ -1,248 +1,405 @@
 # Roadmap Leanna
 
-Dernière mise à jour : 2026-11-30
+> **Dernière revue : 30 novembre 2026**  
+> Référence de code : branche `master` du dépôt `moonback/Leanna-agent`.  
+> Cette feuille de route sépare les fonctionnalités présentes dans le code, les livraisons documentées, les validations encore à effectuer et les idées non engagées.
 
-## État d'avancement
+## Légende
 
-**Les phases applicatives 1 à 6 sont intégrées dans `master`. La plateforme Skills a également terminé ses phases 1 à 5 : socle de gestion, import ZIP, mises à jour des sources GitHub, dépendances déclaratives, compatibilité d'import Agent Skills/OpenAI-Codex et évaluations locales. La Phase 7 applicative reste en cours.**
+- [x] Livré dans le dépôt / intégré
+- [~] Implémenté en partie ou présent mais validation finale incomplète
+- [ ] À développer ou à valider
+- **Bloquant release** : doit être traité avant une première distribution stable
 
-| Phase | Domaine | État |
+## 1. Vue d'ensemble
+
+Leanna est une application desktop local-first basée sur Tauri 2, React 19, TypeScript et Rust. Le produit couvre aujourd'hui le chat IA, les agents, les outils, les contrôles de sécurité, la mémoire locale, la supervision, les Skills et un assistant vocal temps réel.
+
+| Domaine | État | Commentaire |
 |---|---|---|
-| 1 | Foundation : application desktop, architecture, SQLite, navigation et socle de sécurité | Terminée |
-| 2 | OpenRouter : configuration de la clé, catalogue de modèles et chat en streaming | Terminée |
-| 3 | Agent Runtime : CRUD agents, exécution, streaming, limites, reprise et arrêt | Terminée |
-| 4 | Tool Engine : registre d'outils, validation, permissions, risques et exécution contrôlée | Terminée |
-| 5 | Security : approbations, révocation, permissions, limites et STOP ALL | Terminée |
-| 6 | Memory & Monitor : mémoire locale, suivi d'exécution, statistiques et paramètres | Terminée |
-| 7 | Stabilisation, internationalisation complète, performances et préparation de release | En cours |
+| Phase 1 — Foundation | [x] Terminée | Desktop, IPC, SQLite, migrations et navigation |
+| Phase 2 — OpenRouter | [x] Terminée | Clé API, modèles et streaming |
+| Phase 3 — Agent Runtime | [x] Terminée | CRUD, exécution, événements, limites et contrôle |
+| Phase 4 — Tool Engine | [x] Terminée | Registre, validation, permissions et outils intégrés |
+| Phase 5 — Security | [x] Terminée | Approbations, révocation, audit et arrêt global |
+| Phase 6 — Memory & Monitor | [x] Terminée | Mémoire textuelle, monitor, statistiques et paramètres |
+| Phase 7 — Stabilisation & release | [~] En cours | i18n, qualité, sauvegardes, performances et packaging |
+| Chat Workspace — tranche initiale | [~] Intégrée | Multi-conversations et stockage local ; validation IPC/redémarrage restante |
+| Plateforme Skills — étapes 1 à 5 | [x] Terminées | Import, sources GitHub, dépendances et évaluations locales |
 
-## Chat Workspace — livraison intégrée
+### Priorités immédiates
 
-La première tranche du Chat Workspace est intégrée à `master` via la **PR #34**, squash-merge `130570c` (30 novembre 2026). Elle apporte :
+1. **P0 — Stabilisation release :** valider CI, tests backend/frontend, sauvegardes/restauration, sécurité et installateur Windows.
+2. **P0 — Chat Workspace :** terminer les validations WebView/IPC et le scénario fermeture/redémarrage.
+3. **P1 — Fiabilité des missions :** valider les missions planifiées et la récupération après interruption.
+4. **P1 — Qualité produit :** finir les traductions, l'accessibilité et le découpage des bundles.
+5. **P2 — Évolution du chat :** choix du modèle, paramètres et stratégie de contexte par conversation.
+6. **P2 — Productivité :** intégration du suivi des missions agents dans le chat.
+7. **P3 — Capacités avancées :** orchestrateur multi-agent, mémoire sémantique et intégrations extensibles.
 
-- route dédiée `/chat` et navigation entre plusieurs conversations ;
-- brouillons et historiques isolés par conversation, avec stockage versionné `localStorage` et migration non destructive de l'ancien historique ;
-- création, renommage, suppression avec confirmation, recherche dans les titres/messages, tri et date d'activité ;
-- rendu Markdown sûr des réponses assistant, tableaux, coloration légère des blocs de code et actions de copie ;
-- restauration et persistance tolérantes aux erreurs de stockage.
+---
 
-**Validation Windows rapportée avant fusion :** `pnpm typecheck` réussi ; `pnpm test` réussi (**77 tests, 0 échec, 9 fichiers**) ; `pnpm build` réussi (**2 478 modules transformés**). Le build conserve un avertissement Vite non bloquant sur le bundle principal (580,71 kB, seuil indicatif 500 kB). Ces résultats correspondent au dernier commit validé de la PR avant fusion ; ils ne constituent pas une nouvelle exécution sur `master` après fusion.
+## 2. Phase 1 — Foundation
 
-La feuille de route détaillée et les travaux restants du chat sont suivis dans [roadmap-chat.md](roadmap-chat.md). La Phase 0 conserve deux validations de bout en bout à compléter : automatisation des wrappers IPC depuis une WebView Tauri et scénario manuel complet de fermeture/redémarrage de l'application Windows.
+**Statut : [x] Terminée**
 
+- [x] Socle desktop Tauri 2.
+- [x] Frontend React / TypeScript / Vite.
+- [x] Backend Rust et commandes IPC.
+- [x] Initialisation SQLite via SQLx.
+- [x] Migrations versionnées.
+- [x] Navigation, layout et composants communs.
+- [x] Configuration CSP et capabilities Tauri.
 
-## Plateforme Skills — feuille de route dédiée
+**Critère de sortie :** le frontend ne contourne pas le backend pour les opérations sensibles ; les données métier sont gérées côté Rust/SQLite.
 
-Les étapes ci-dessous suivent l'évolution de la plateforme Skills indépendamment des phases applicatives 1 à 7.
+## 3. Phase 2 — Fournisseur IA et modèles
+
+**Statut : [x] Terminée**
+
+- [x] Configuration, test et suppression de la clé OpenRouter.
+- [x] Stockage du secret côté backend avec keyring.
+- [x] Catalogue des modèles.
+- [x] Favoris et modèle par défaut.
+- [x] Client HTTP et streaming SSE.
+- [x] Gestion des erreurs et annulation des requêtes.
+
+**À conserver comme exigences :** ne jamais exposer les clés au frontend, masquer les secrets dans les erreurs et distinguer les données de coût fournisseur des estimations locales.
+
+## 4. Phase 3 — Agent Runtime
+
+**Statut : [x] Terminée pour le socle runtime**
+
+- [x] CRUD des agents.
+- [x] Paramètres par agent : prompt, modèle, température, tokens, timeout, itérations et budget.
+- [x] Templates spécialisés.
+- [x] Duplication d'agent en brouillon.
+- [x] Streaming des événements et deltas.
+- [x] Pause, reprise, arrêt et annulation.
+- [x] Historique des missions.
+- [x] Contrôles de durée, d'itérations et de budget.
+- [x] Missions planifiées : commandes de création, liste, claim, fin, annulation et récupération présentes dans le backend.
+
+**À valider :**
+- [ ] Parcours complet de planification depuis l'interface jusqu'à l'exécution effective.
+- [ ] Gestion des fuseaux horaires, des changements d'heure et des tâches manquées.
+- [ ] Reprise contrôlée après arrêt brutal de l'application.
+- [ ] Scénarios de concurrence : deux tentatives de claim d'une même mission.
+
+## 5. Phase 4 — Tool Engine
+
+**Statut : [x] Terminée pour les outils intégrés**
+
+- [x] Registre central des outils.
+- [x] Validation des arguments et schémas.
+- [x] Permissions par outil et par agent.
+- [x] Classification des risques et timeouts.
+- [x] File Reader, File Writer, File Deleter.
+- [x] Directory Listing et Text Search.
+- [x] Calculator sans exécution dynamique de code.
+- [x] Date & Time.
+- [x] HTTP Request avec politique réseau.
+- [x] Sélection de dossiers autorisés par agent.
+- [x] Explorateur de fichiers et aperçu texte avec périmètre contrôlé.
+- [x] Permissions fichier séparées : lecture, création, modification et suppression.
+
+**À renforcer :**
+- [ ] Tests de non-régression sur chemins Windows, UNC, jonctions, liens symboliques et conditions de course.
+- [ ] Diff avant écriture/suppression et historique réversible des modifications.
+- [ ] Environnement isolé pour les opérations nécessitant une exécution de code.
+
+## 6. Phase 5 — Security
+
+**Statut : [x] Terminée pour le socle de sécurité**
+
+- [x] Approbations manuelles persistées.
+- [x] Autorisations ponctuelles liées à l'outil et aux paramètres exacts.
+- [x] Empreinte SHA-256 vérifiée lors de l'approbation.
+- [x] Acceptation, rejet et révocation.
+- [x] Revalidation des permissions et de l'état de l'outil avant exécution.
+- [x] Refus des opérations critiques.
+- [x] Arrêt global coopératif.
+- [x] Journal d'audit et timeline.
+- [x] Politique réseau et permissions par agent.
+
+**À renforcer avant release :**
+- [ ] Revue de sécurité du cycle complet approbation → révocation → exécution.
+- [ ] Vérifier qu'aucun secret ou contenu sensible ne fuit dans les logs, rapports ou messages d'erreur.
+- [ ] Documenter les limites de sécurité des Skills et des dépendances externes.
+- [ ] Formaliser le modèle de menace et les scénarios de réponse aux incidents.
+
+## 7. Phase 6 — Memory & Monitor
+
+**Statut : [x] Terminée pour la mémoire textuelle et le monitoring**
+
+- [x] Mémoire de conversation, de mission et persistante isolée par agent.
+- [x] Recherche textuelle.
+- [x] Création, modification et suppression des mémoires.
+- [x] Persistance des missions, messages assistant et résultats d'outils.
+- [x] Execution Monitor : état, étapes, durée, itérations, appels IA/outils, tokens, coûts et erreurs.
+- [x] Statistiques par agent, modèle et jour.
+- [x] Paramètres : thème, langue, notifications, réseau et permissions par défaut.
+- [x] Création et liste des sauvegardes SQLite.
+
+**Limites connues :**
+- [ ] Recherche vectorielle et embeddings non implémentés.
+- [ ] Restauration réelle d'une sauvegarde à valider.
+- [ ] Politique de rétention, export et suppression complète à définir.
+
+---
+
+## 8. Phase 7 — Stabilisation et préparation de release
+
+**Statut : [~] En cours — priorité P0**
+
+### 8.1 Qualité et intégration continue
+
+- [x] Workflow CI présent dans `.github/workflows/ci.yml`.
+- [x] Déclencheurs configurés pour la branche principale et les pull requests.
+- [ ] Exécuter et vérifier la CI sur un runner Windows propre.
+- [ ] Vérifier les versions de Node, pnpm, Rust et WebView2 utilisées par le pipeline.
+- [ ] Ajouter/valider des tests de bout en bout des parcours critiques.
+- [ ] Publier un rapport de validation reproductible pour chaque release candidate.
+
+**Commandes de référence :**
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm test
+pnpm build
+cargo check --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+Ne pas marquer cette étape comme validée sur la seule base d'anciens résultats de PR : les commandes doivent être relancées sur le commit candidat.
+
+### 8.2 Internationalisation
+
+- [x] Dictionnaire partagé français/anglais.
+- [x] Prise en compte de la langue dans la navigation et plusieurs écrans principaux.
+- [ ] Couvrir tous les libellés, formulaires, dialogues, notifications, erreurs et états vides.
+- [ ] Vérifier les changements de langue à chaud sur toutes les pages.
+- [ ] Vérifier les textes longs, les dates, les nombres et les formats locaux.
+- [ ] Ajouter une vérification automatisée des clés de traduction manquantes.
+
+### 8.3 Performance frontend
+
+- [x] Chargement différé des pages principales.
+- [~] Découpage en chunks par route.
+- [ ] Mesurer les tailles réelles des chunks de production.
+- [ ] Identifier les dépendances lourdes et les imports qui empêchent le découpage.
+- [ ] Réduire le chargement initial sans dégrader le parcours Chat/Agents.
+- [ ] Documenter une référence de performance et un budget de bundle.
+
+Un build antérieur a signalé un chunk principal de 580,71 kB, supérieur au seuil indicatif Vite de 500 kB. Ce chiffre est un résultat historique, pas une mesure garantie du dernier commit.
+
+### 8.4 Sauvegarde et récupération
+
+- [x] Commandes backend de création et de liste des sauvegardes.
+- [ ] Tester une sauvegarde sur une base représentative.
+- [ ] Restaurer cette sauvegarde dans un profil de test distinct.
+- [ ] Vérifier l'intégrité, les migrations et la cohérence des données restaurées.
+- [ ] Tester les erreurs : fichier manquant, archive invalide, espace disque insuffisant et fermeture pendant l'opération.
+- [ ] Documenter la procédure utilisateur de sauvegarde et de récupération.
+- [ ] Décider de la rétention et de la rotation des sauvegardes.
+
+### 8.5 Packaging et publication Windows
+
+- [x] Configuration Tauri pour un bundle NSIS.
+- [x] Installation utilisateur courant.
+- [x] Workflow de release présent pour les tags `v*`.
+- [ ] Tester un tag de préversion et les artefacts produits.
+- [ ] Installer sur un Windows propre sans environnement de développement.
+- [ ] Vérifier le bootstrapper WebView2 hors ligne/en ligne et les messages d'échec.
+- [ ] Tester mise à niveau, désinstallation et conservation des données.
+- [ ] Définir versionnement, notes de version et politique de rollback.
+- [ ] Décider de la signature du binaire et du certificat de publication.
+- [ ] Vérifier les permissions, le stockage des secrets et les chemins de données après installation.
+
+### 8.6 Chat Workspace — validation initiale
+
+- [x] Route dédiée `/chat`.
+- [x] Conversations multiples, brouillons isolés et historique local versionné.
+- [x] Création, renommage, suppression confirmée, recherche et tri.
+- [x] Rendu Markdown contrôlé et copie des messages/blocs de code.
+- [x] Gestion des états de requête, erreurs, annulation et réponses interrompues.
+- [ ] Automatiser les wrappers IPC depuis une WebView Tauri réelle ou un harnais IPC équivalent.
+- [ ] Scénario Windows complet : lancer une conversation et une mission, fermer pendant l'activité, redémarrer et vérifier l'état récupéré.
+- [ ] Clarifier les limites de persistance navigateur et les cas où le stockage peut être indisponible.
+
+La première tranche a été intégrée via la PR #34. Les résultats rapportés avant fusion étaient : `pnpm typecheck` réussi, 77 tests frontend réussis et build Vite réussi (2 478 modules transformés). Ces résultats ne remplacent pas une nouvelle exécution sur le commit courant.
+
+**Critère de sortie de phase 7 :** CI verte sur Windows, tests frontend/Rust réussis, restauration vérifiée, parcours de fermeture/redémarrage documenté, traductions essentielles terminées et installateur NSIS testé sur un poste propre.
+
+---
+
+## 9. Plateforme Skills — roadmap dédiée
+
+**État : étapes 1 à 5 terminées ; publication et catalogue à planifier.**
 
 | Étape | Domaine | État |
 |---|---|---|
-| 1 | Socle Skills : découverte, activation, ressources, gestion locale et interface | Terminée |
-| 2 | Import ZIP sécurisé | Terminée |
-| 3 | Sources distantes GitHub, vérification et mise à jour des Skills | Terminée |
-| 4 | Déclaration, vérification et installation contrôlée des dépendances npm/pip | Terminée |
-| 5 | Import des formats Agent Skills/OpenAI-Codex et évaluations locales (notes/commentaires) | Terminée |
-| 6 | Publication et distribution de Skills | À planifier |
-| 7 | Catalogue / marketplace de Skills, découverte et partage | À planifier |
+| 1 | Découverte, activation, ressources, gestion locale | [x] |
+| 2 | Import ZIP sécurisé | [x] |
+| 3 | Sources GitHub, vérification et mise à jour | [x] |
+| 4 | Dépendances npm/pip déclaratives et installation explicite | [x] |
+| 5 | Formats Agent Skills/OpenAI-Codex et évaluations locales | [x] |
+| 6 | Publication et distribution | [ ] |
+| 7 | Catalogue / marketplace | [ ] |
 
-### Détail des étapes Skills livrées
+### Prochaines étapes Skills
 
-- **Étape 1 — Socle** : découverte de `.leanna/skills/` et du dossier local de configuration, lecture du manifeste `SKILL.md`, activation à la demande, ressources, interface de gestion et validation des chemins.
-- **Étape 2 — Import ZIP** : limites de taille et de profondeur, refus des chemins traversants, liens symboliques et fichiers spéciaux, extraction temporaire puis installation atomique.
-- **Étape 3 — Mises à jour** : suivi des sources GitHub, comparaison des versions/révisions, vérification depuis la page Skills et remplacement avec sauvegarde/rollback. Les Skills GitHub installés avant l'activation du suivi doivent être réimportés pour être suivis.
-- **Étape 4 — Dépendances** : déclaration `packages` dans le frontmatter, prise en charge npm et pip, vérification et installation explicites avec restrictions de sécurité. L'installation de dépendances n'est pas un sandbox et les scripts des Skills ne sont pas exécutés automatiquement.
-- **Étape 5 — Formats et évaluations** : détection des métadonnées `agents/openai.yaml`, import des Skills Agent Skills/OpenAI-Codex et signalement des intégrations non prises en charge ; note de 1 à 5 et commentaire conservés localement, avec une évaluation par Skill et par installation.
+- [ ] Définir un format de publication/versionnement stable.
+- [ ] Conserver provenance, source, révision, empreinte et historique de mise à jour.
+- [ ] Définir des règles de confiance, validation et modération.
+- [ ] Concevoir un catalogue consultable sans exécuter les Skills.
+- [ ] Documenter les risques des instructions, ressources et dépendances externes.
+- [ ] Étudier le partage communautaire des évaluations ; les avis actuels restent locaux.
+- [ ] Ajouter des tests d'intégration et une documentation utilisateur avant de déclarer ces étapes terminées.
 
-### Prochaines évolutions Skills
+**Décision produit :** ne pas prioriser une marketplace avant la stabilisation du cœur desktop et la clarification du modèle de confiance.
 
-1. Définir et implémenter un mécanisme de publication/versionnement des Skills, avec provenance et contrôles de confiance.
-2. Concevoir un catalogue de découverte et de distribution, puis préciser les règles de soumission, de modération et de mise à jour.
-3. Étudier le partage et les évaluations communautaires. Les notes actuelles restent strictement locales et ne sont ni publiées ni synchronisées.
-4. Ajouter des tests d'intégration et une documentation utilisateur pour les parcours de publication et de distribution avant de déclarer ces étapes terminées.
+---
 
-## Détail des phases livrées
+## 10. Chat Workspace — évolutions produit
 
-### Phase 1 — Foundation
-- Socle Tauri/React/Rust et configuration desktop.
-- Base SQLite et migrations.
-- Navigation et structure de l'application.
-- Socle de sécurité et accès backend via IPC.
+Le suivi détaillé est dans [roadmap-chat.md](roadmap-chat.md). Ordre recommandé :
 
-### Phase 2 — OpenRouter
-- Configuration et vérification de la clé API.
-- Catalogue de modèles.
-- Communication avec OpenRouter et streaming des réponses.
+### Phase Chat 0 — validation de fiabilité
 
-### Phase 3 — Agent Runtime
-- Gestion CRUD des agents.
-- Exécution des missions avec streaming.
-- Limites de temps, d'itérations et de budget.
-- Retry, pause, reprise et arrêt.
-- Persistance et dashboard.
+- [x] Cycle de vie des requêtes et états de message.
+- [x] Gestion des erreurs, annulation et réponses interrompues.
+- [x] Persistance locale versionnée et migration.
+- [ ] Couverture IPC réelle et scénario de redémarrage Windows.
 
-### Phase 4 — Tool Engine
-- Registre central des outils et validation JSON Schema.
-- Permissions et classification des risques.
-- Exécution avec timeout et intégration des tool calls.
-- Outils fichiers, recherche, calculatrice, date/heure et HTTP avec contrôles réseau.
+### Phase Chat 2 — modèle et contexte
 
-### Phase 5 — Security
-- Approbations manuelles persistées et autorisations ponctuelles liées aux paramètres.
-- Acceptation, rejet et révocation des approbations.
-- Refus des opérations critiques et arrêt global coopératif.
-- Permissions par agent, limites et journal d'activité.
+- [ ] Choisir un modèle OpenRouter par conversation.
+- [ ] Afficher le modèle et les capacités effectivement utilisés.
+- [ ] Persister les paramètres de génération par conversation.
+- [ ] Paramètres de température et limite de tokens lorsque pris en charge.
+- [ ] Définir et afficher les limites de contexte et une estimation des tokens.
+- [ ] Préparer le résumé des conversations longues sans supprimer l'historique original.
+- [ ] Décider si et quand migrer les conversations de `localStorage` vers SQLite.
 
-### Phase 6 — Memory & Monitor
-- Mémoire locale de conversation, de mission et persistante, isolée par agent.
-- Recherche textuelle et gestion CRUD des entrées mémoire.
-- Enregistrement des missions, réponses assistant et résultats d'outils.
-- Execution Monitor : états, étapes, durée, itérations, appels IA/outils, tokens, coûts et erreurs.
-- Statistiques par agent, modèle et jour, avec filtres de dates.
-- Paramètres de thème, langue, notifications, politique réseau et permissions par défaut.
-- Sauvegarde SQLite et consultation des sauvegardes.
+### Phase Chat 3 — missions d'agents dans le chat
 
-## Phase 7 — Stabilisation et préparation de release (en cours)
+- [ ] Lancer une mission depuis une conversation avec agent explicitement sélectionné.
+- [ ] Afficher progression, étapes, approbations et erreurs.
+- [ ] Afficher coûts/tokens en distinguant estimations et valeurs fournisseur.
+- [ ] Retrouver l'état final et les résultats après redémarrage.
+- [ ] Définir les règles de liaison entre conversation, agent et mission.
 
-### Travaux réalisés sur la branche
-- Dictionnaire français/anglais partagé et prise en compte du paramètre de langue dans la navigation, la recherche, les états d'erreur, le tableau de bord et plusieurs écrans.
-- Chargement différé des pages principales afin de produire des chunks par route.
-- Correction des déclencheurs CI : validation sur `master`, pull requests vers `master` et branche Phase 7.
-- Ajout d'un workflow de packaging Windows NSIS et de publication GitHub Release sur les tags `v*`.
-- Ajout d'un test d'interface pour vérifier la langue anglaise dans les paramètres.
+### Phase Chat 4 — expérience avancée
 
-### Fonctionnalité livrée — accès aux dossiers locaux par agent
-- Sélecteur natif Windows depuis la page Outils pour choisir un dossier existant.
-- Liste d'autorisation distincte pour chaque agent, avec possibilité de retirer un dossier.
-- Les permissions de lecture et d'écriture restent indépendantes et doivent être activées explicitement.
-- Contrôles Rust existants réutilisés pour vérifier les chemins, les canonicaliser et refuser les liens symboliques/jonctions hors périmètre.
-- La sélection d'un dossier ne suffit pas à autoriser la lecture ou l'écriture : configurer aussi les cases de permissions correspondantes et enregistrer les changements.
+- [ ] Pièces jointes avec limites et politique de stockage.
+- [ ] Recherche dans l'historique.
+- [ ] Export et suppression contrôlée des conversations.
+- [ ] Favoris, archivage et filtres avancés.
+- [ ] Accessibilité clavier et navigation optimisée.
 
-### Fonctionnalités agents — PR #11
+---
 
-- **Duplication d'agents** : création d'un nouveau brouillon modifiable prérempli avec la description, le prompt système, le modèle et les limites d'exécution de l'agent source. Le nom reçoit le suffixe « (copie) ».
-- Les permissions et dossiers autorisés ne sont volontairement pas clonés afin de ne pas répliquer des privilèges sans contrôle.
-- **Équipes d'agents** : création et persistance d'équipes avec nom, objectif partagé, membres sélectionnés et rôle configurable pour chaque membre.
-- Migration SQLite `0006_agent_teams.sql`, commandes Rust, services/hooks frontend et interface de gestion.
-- Les équipes restent organisationnelles : l'orchestration et l'exécution coordonnée de missions multi-agents sont toujours au backlog (fonctionnalité 14).
+## 11. Backlog produit priorisé
 
-### Reste à faire
-1. Terminer la traduction de tous les libellés, formulaires, notifications et états des écrans secondaires.
-2. Exécuter `pnpm typecheck`, `pnpm test`, `pnpm build`, `cargo check` et `cargo test` sur la branche ; mesurer les tailles des chunks après découpage.
-3. Vérifier le workflow CI sur Windows et le workflow de release avec un tag de préversion.
-4. Vérifier le packaging NSIS, la signature éventuelle, les notes de version et le parcours d'installation/mise à jour.
-5. Tester la restauration réelle des sauvegardes et compléter les scénarios d'intégration et de récupération.
+Les éléments ci-dessous sont des propositions. Ils ne sont pas considérés comme livrés tant que le code et les critères d'acceptation ne sont pas validés.
 
-## Limites connues
+### P0 — Sécurité, fiabilité et release
 
-- La mémoire vectorielle n'est pas implémentée ; la recherche mémoire actuelle est textuelle.
-- Le réglage de langue est disponible, mais la traduction complète de toutes les pages en anglais reste à terminer.
-- Le build frontend a signalé un chunk JavaScript supérieur au seuil indicatif Vite de 500 kB ; une optimisation du découpage peut réduire le chargement initial.
+- [ ] Restaurer et vérifier les sauvegardes SQLite.
+- [ ] Durcir les tests des permissions fichiers et du réseau.
+- [ ] Ajouter des tests d'intégration agent → outil → approbation → résultat.
+- [ ] Vérifier la récupération des missions après fermeture inattendue.
+- [ ] Définir la politique de rétention et suppression des données.
+- [ ] Protéger les secrets dans tous les parcours de diagnostic.
+- [ ] Tester l'installateur, la mise à niveau et la désinstallation Windows.
 
-## Backlog de stabilisation
+### P1 — Productivité quotidienne
 
-Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne sont pas considérées comme terminées avant validation.
+- [ ] Assistant de première configuration pour fournisseur, modèle, permissions et premier agent.
+- [ ] Palette de commandes et raccourcis clavier personnalisables.
+- [ ] Centre de notifications unifié.
+- [ ] Tableau de bord personnalisable.
+- [ ] Export des conversations, missions, journaux et paramètres.
+- [ ] Favoris, archivage et filtres de conversations.
+- [ ] Projets : dossiers, agents, conversations, consignes et missions associés.
+- [ ] File d'attente de missions et reprise contrôlée.
+- [ ] Prévisualisation diff avant toute modification/suppression de fichier.
 
-1. **Internationalisation complète** : finaliser les traductions et vérifier le changement de langue dans toutes les pages.
-2. **Performance frontend** : analyser les bundles, mettre en place du code splitting lorsque pertinent et réduire le poids du chargement initial.
-3. **Fiabilité des sauvegardes** : vérifier le cycle complet création, restauration et gestion des erreurs.
-4. **Durcissement et qualité** : compléter les tests d'intégration des parcours agent → outil → approbation → mémoire, et documenter les scénarios de récupération.
-5. **Préparation de release** : définir la version, les artefacts Windows, la procédure de mise à jour et les notes de version.
+### P2 — Orchestration et automatisation
 
-## Règles de suivi
+- [ ] Orchestrateur multi-agents avec répartition et agrégation des résultats.
+- [ ] Dépendances entre tâches et conditions de démarrage.
+- [ ] Planification visuelle des missions et graphe de dépendances.
+- [ ] Exécution séquentielle/parallèle et priorités de file.
+- [ ] Évaluation des résultats selon des critères explicites.
+- [ ] Webhooks entrants/sortants authentifiés.
+- [ ] Automatisations visuelles avec déclencheurs, conditions, actions et approbations.
 
-- Une phase est considérée terminée lorsque son code est intégré à master et que ses vérifications sont documentées.
-- Les fonctionnalités non implémentées doivent rester identifiées comme telles ; ne pas présenter une capacité prévue comme disponible.
-- Toute évolution SQLite doit utiliser une nouvelle migration.
-- Les changements touchant aux outils, au réseau ou aux permissions doivent préserver le refus par défaut et être testés.
+### P2 — Mémoire et connaissances
 
+- [ ] Recherche sémantique avec embeddings en complément de la recherche textuelle.
+- [ ] Base de connaissances par projet avec citations internes.
+- [ ] Import documentaire avec suivi de progression.
+- [ ] Mémoire avec expiration et politique de rétention.
+- [ ] Provenance et contexte des éléments mémorisés.
+- [ ] Détection des doublons.
+- [ ] Partage contrôlé de mémoire entre agents.
 
-## Backlog produit — 50 fonctionnalités et améliorations proposées
+### P2 — Fournisseurs et intégrations
 
-> **Statut général : backlog proposé.** Les éléments explicitement marqués comme livrés sont disponibles dans `master` ; les autres restent à planifier ou à valider.
+- [ ] Plusieurs fournisseurs IA configurables.
+- [ ] Routage modèle selon coût, latence, capacités et difficulté.
+- [ ] Budgets par agent/projet avec alertes.
+- [ ] Catalogue d'intégrations activables.
+- [ ] API locale documentée, authentifiée et désactivée par défaut.
 
-### A. Expérience utilisateur et ergonomie
+### P3 — Extensibilité et expérience avancée
 
-1. **Centre de notifications** : regrouper les alertes des agents, demandes d'approbation, erreurs et tâches terminées.
-2. **Recherche globale** : rechercher simultanément dans les agents, conversations, missions, outils et mémoires. Livrée dans `master` (PR #12).
-3. **Raccourcis clavier personnalisables** : démarrer, arrêter, rechercher et naviguer sans souris.
-4. **Tableau de bord personnalisable** : déplacer, masquer et redimensionner les widgets.
-5. **Thèmes avancés** : proposer plusieurs palettes, un thème système et des réglages de contraste.
-6. **Historique des conversations amélioré** : création, renommage, suppression confirmée, recherche dans les titres/messages, tri et date d'activité livrés via le Chat Workspace (PR #34) ; favoris, archivage et filtres avancés restent à faire.
-7. **Export des données** : exporter conversations, missions, journaux et paramètres en formats courants.
-8. **Assistant de première configuration** : guider la configuration du fournisseur IA, du modèle, des permissions et du premier agent.
-9. **Command palette** : lancer rapidement une action ou ouvrir une page depuis une palette de commandes.
-10. **Accessibilité** : navigation clavier complète, libellés accessibles, focus visible et prise en charge des lecteurs d'écran.
+- [ ] Catalogue/marketplace de Skills après définition du modèle de confiance.
+- [ ] Publication et distribution versionnées des Skills.
+- [ ] Évaluations communautaires avec modération et provenance.
+- [ ] Terminal contrôlé avec liste d'autorisation et approbation.
+- [ ] Mode sandbox pour les tâches compatibles.
+- [ ] Historique réversible des modifications de fichiers.
+- [ ] Diagnostics intégrés avec expurgation des secrets.
+- [ ] Thèmes avancés, contraste et préférences visuelles.
+- [ ] Audit d'accessibilité complet et prise en charge lecteurs d'écran.
 
-### B. Agents et orchestration
+---
 
-11. **Agents spécialisés prêts à l'emploi** : Livré dans master (PR #10) — modèles préconfigurés pour développement, recherche, QA, documentation et analyse.
-12. **Duplication et modèles d'agents** : disponible dans le produit ; les permissions et dossiers autorisés ne sont pas clonés.
-13. **Équipes d'agents** : création et gestion des équipes disponibles ; l'orchestration multi-agent automatique reste à développer.
-14. **Orchestrateur multi-agents** : répartir une mission entre plusieurs agents et agréger leurs résultats.
-15. **Dépendances entre tâches** : définir un ordre d'exécution et des conditions de démarrage.
-16. **Planification visuelle des missions** : afficher les étapes, dépendances, blocages et progression sous forme de graphe.
-17. **Tâches récurrentes** : programmer des missions selon un calendrier avec activation/désactivation.
-18. **File d'attente des missions** : priorités, exécution séquentielle ou parallèle et gestion des tâches en attente.
-19. **Reprise après fermeture** : restaurer l'état des missions interrompues et proposer une reprise contrôlée.
-20. **Évaluation des résultats** : permettre à un agent évaluateur de vérifier un livrable selon des critères définis.
+## 12. Critères transverses de validation
 
-### C. Outils, fichiers et environnement
+Toute fonctionnalité est considérée terminée uniquement si les conditions applicables sont réunies :
 
-21. **Explorateur de fichiers intégré** : implémenté sur `feat/file-explorer-operation-permissions` ; navigation limitée aux dossiers autorisés, aperçu UTF-8 des formats texte pris en charge (256 Kio max), liens symboliques/jonctions ignorés.
-22. **Permissions par opération** : implémenté sur `feat/file-explorer-operation-permissions` ; droits indépendants de lecture, création, modification, suppression et exécution des outils, avec migration des droits historiques.
-23. **Approbations granulaires** : autoriser une action, un outil ou un dossier pour une durée et un périmètre définis.
-24. **Historique des modifications de fichiers** : enregistrer les changements réalisés par les agents et faciliter leur annulation.
-25. **Prévisualisation des changements** : afficher un diff avant toute écriture ou suppression de fichier.
-26. **Mode bac à sable** : exécuter les tâches compatibles dans un environnement isolé et limité.
-27. **Terminal contrôlé** : proposer une exécution de commandes avec liste d'autorisation, limites et approbation.
-28. **Gestion des projets** : associer dossiers, agents, conversations, consignes et missions à un projet.
-29. **Surveillance des dossiers** : détecter les changements dans les dossiers autorisés et déclencher des actions configurées.
-30. **Gestion des pièces jointes** : importer, classer et référencer les fichiers dans les conversations et missions.
+1. Le code est intégré à `master`.
+2. Les cas nominaux, erreurs et annulations sont testés.
+3. Les tests adaptés frontend et/ou Rust passent sur le commit concerné.
+4. Les changements SQLite utilisent une nouvelle migration.
+5. Les permissions sont appliquées côté backend et refusées par défaut.
+6. Les secrets ne sont ni exposés ni journalisés.
+7. La documentation utilisateur et technique est mise à jour.
+8. Les limites restantes sont explicites.
+9. Les validations manuelles sont distinguées des tests automatisés.
+10. Les performances et l'impact sur les données sont évalués.
 
-### D. Mémoire, connaissances et recherche
+## 13. Séquence de travail recommandée
 
-31. **Recherche sémantique** : ajouter des embeddings et une recherche vectorielle en complément de la recherche textuelle.
-32. **Base de connaissances par projet** : indexer des documents autorisés et les rendre consultables avec citations internes.
-33. **Mémoire avec expiration** : définir une durée de conservation et des règles d'expiration par catégorie.
-34. **Contrôle de la mémoire** : permettre de consulter, corriger, fusionner et supprimer les informations mémorisées.
-35. **Sources et provenance** : conserver l'origine, la date et le contexte des éléments de mémoire.
-36. **Import de connaissances** : indexer des dossiers documentaires et formats courants avec suivi de progression.
-37. **Détection des doublons** : repérer les mémoires et documents redondants avant leur enregistrement.
-38. **Partage contrôlé de mémoire** : permettre à plusieurs agents d'accéder à une base commune avec des droits explicites.
+| Ordre | Chantier | Résultat attendu |
+|---|---|---|
+| 1 | Clôture Phase 7 | CI, tests, sécurité, sauvegardes et release Windows validés |
+| 2 | Chat Workspace Phase 0 | IPC et reprise après redémarrage démontrés |
+| 3 | Missions planifiées | Parcours UI → stockage → déclenchement → récupération validé |
+| 4 | Chat Phase 2 | Modèle et contexte configurables par conversation |
+| 5 | Chat Phase 3 | Progression et résultats des missions visibles dans le chat |
+| 6 | UX et accessibilité | Notifications, palette, raccourcis et accessibilité |
+| 7 | Orchestration / mémoire avancée | Après stabilisation et tests de sécurité du socle |
 
-### E. Modèles, intégrations et automatisations
+**À ne pas engager avant la stabilisation :** marketplace publique de Skills, exécution arbitraire de commandes et orchestration multi-agent autonome. Ces chantiers augmentent fortement la surface de sécurité et doivent être précédés d'un modèle de confiance, d'une isolation adaptée et de tests approfondis.
 
-39. **Gestion multi-fournisseurs IA** : configurer plusieurs fournisseurs et basculer entre eux selon des règles.
-40. **Routage intelligent des modèles** : choisir un modèle selon le coût, la latence, les capacités et la difficulté de la tâche.
-41. **Budgets par agent et projet** : définir des plafonds de coûts, tokens et appels avec alertes.
-42. **Catalogue d'intégrations** : ajouter des connecteurs activables pour les services externes courants.
-43. **Webhooks entrants et sortants** : déclencher ou notifier des workflows via des événements authentifiés.
-44. **Automatisations visuelles** : construire des workflows avec déclencheurs, conditions, actions et validations.
-45. **API locale documentée** : exposer des fonctions sélectionnées via une API locale authentifiée et désactivée par défaut.
+---
 
-### F. Sécurité, observabilité et fiabilité
+## 14. Historique de revue
 
-46. **Journal d'audit renforcé** : tracer les actions sensibles, décisions d'approbation et changements de permissions.
-47. **Gestion des secrets** : stocker les clés API dans un coffre sécurisé du système et éviter leur exposition dans les logs.
-48. **Politique de rétention et suppression** : configurer la conservation des conversations, journaux, fichiers temporaires et sauvegardes.
-49. **Diagnostics intégrés** : collecter des rapports techniques expurgés des secrets pour faciliter le dépannage.
-50. **Sauvegardes planifiées et restauration vérifiée** : automatiser les sauvegardes, vérifier leur intégrité et tester la restauration.
-
-### Proposition d'ordre de réalisation
-
-- **Priorité 1 — fiabilité et sécurité** : 22 à 27, 34, 41, 46 à 50.
-- **Priorité 2 — productivité quotidienne** : 2, 6 à 9, 12, 17 à 20, 21, 28, 30.
-- **Priorité 3 — capacités avancées** : 13 à 16, 29, 31 à 38, 39 à 45.
-- **Priorité 4 — finition et extensibilité** : 1, 3 à 5, 10, 11.
-
-L'ordre proposé devra être ajusté selon les dépendances techniques, les retours d'utilisation et la capacité de test. Chaque fonctionnalité devra disposer de critères d'acceptation, de tests adaptés et, si elle touche aux données ou permissions, d'une stratégie de migration et de récupération.
-
-### Prochaine séquence recommandée
-
-1. **Clore la Phase 7** : valider sur Windows la CI, les workflows NSIS/release, la restauration réelle des sauvegardes, les parcours de récupération et les traductions restantes.
-2. **Compléter la Phase 0 du Chat Workspace** : couvrir les wrappers IPC via WebView et le vrai scénario fermeture/redémarrage Windows.
-3. **Démarrer la Phase 2 du chat** : choix du modèle par conversation, paramètres de génération et stratégie explicite de contexte. Garder SQLite comme décision d'architecture à instruire avant d'augmenter fortement le volume d'historique.
-4. **Enchaîner sur le suivi des missions agent dans le chat**, avec progression, état final, erreurs et consultation après redémarrage.
-
-Éviter de lancer maintenant un marketplace Skills ou un orchestrateur multi-agent autonome : ces chantiers augmenteraient fortement la surface de sécurité avant la stabilisation et la validation de la distribution.
-
+- **2026-11-30** — Revue du dépôt : actualisation de la documentation pour refléter le Chat Workspace, l'assistant vocal Gemini Live, les missions planifiées, les équipes, la planification, l'explorateur de fichiers, les permissions granulaires et l'état réel de la phase de release. Les éléments non validés restent explicitement en attente.
