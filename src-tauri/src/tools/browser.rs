@@ -7,7 +7,7 @@ pub fn validate_action_batch(actions:&[Value], interactive:bool)->AppResult<()> 
     if actions.is_empty() || actions.len()>20 { return Err(AppError::Validation("Une session navigateur doit contenir de 1 à 20 actions.".into())); }
     for action in actions {
         let kind=action.get("type").and_then(Value::as_str).unwrap_or("");
-        let allowed=if interactive { ["goto","click","fill","scroll","read"].contains(&kind) } else { ["goto","read"].contains(&kind) };
+        let allowed=if interactive { ["goto","click","fill","scroll","read"].contains(&kind) } else { ["goto","read","search"].contains(&kind) };
         if !allowed { return Err(AppError::Validation("Action navigateur non autorisée.".into())); }
         if kind=="click" || kind=="fill" {
             if action.get("selector").and_then(Value::as_str).is_none_or(|s|s.is_empty()||s.len()>500) {
