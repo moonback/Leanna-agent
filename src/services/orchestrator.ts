@@ -8,11 +8,6 @@ export type OrchestrationTaskInput = {
   instructions?: string;
   agentId?: string | null;
   dependsOn?: string[];
-  start: (orchestrationId: string, onEvent: (event: OrchestrationEvent) => void) => {
-    const onEventChannel = new Channel<OrchestrationEvent>();
-    onEventChannel.onmessage = onEvent;
-    return call<OrchestrationPlan>("orchestrator_start", { orchestrationId, onEvent: onEventChannel });
-  },
 };
 export type OrchestrationTask = OrchestrationTaskInput & {
   status: string;
@@ -42,4 +37,9 @@ export const orchestrator = {
     call<OrchestrationTask[]>("orchestrator_ready_tasks", { orchestrationId }),
   updateTask: (orchestrationId: string, taskId: string, status: string, result?: string | null, error?: string | null) =>
     call<void>("orchestrator_update_task", { orchestrationId, taskId, status, result: result ?? null, error: error ?? null }),
+  start: (orchestrationId: string, onEvent: (event: OrchestrationEvent) => void) => {
+    const onEventChannel = new Channel<OrchestrationEvent>();
+    onEventChannel.onmessage = onEvent;
+    return call<OrchestrationPlan>("orchestrator_start", { orchestrationId, onEvent: onEventChannel });
+  },
 };
