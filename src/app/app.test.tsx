@@ -69,14 +69,14 @@ describe("Leanna shell", () => {
     const composer = await screen.findByPlaceholderText("Envoyer un message à Leanna…");
 
     await user.type(composer, "Brouillon du premier chat");
-    await user.click(screen.getByRole("button", { name: "Nouvelle conversation" }));
+    await user.click(screen.getByRole("button", { name: "Créer une conversation" }));
     expect(composer).toHaveValue("");
 
     const conversationNav = screen.getByRole("navigation", { name: "Conversations" });
     const conversationTabs = within(conversationNav).getAllByRole("button", { name: "Nouvelle conversation" });
     expect(conversationTabs).toHaveLength(2);
 
-    await user.click(conversationTabs[0]);
+    await user.click(conversationTabs[0]!);
     expect(composer).toHaveValue("Brouillon du premier chat");
   });
 
