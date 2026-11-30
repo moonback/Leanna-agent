@@ -10,7 +10,8 @@ use crate::{
     },
     core::error::{AppError, AppResult},
     database::Database,
-    openrouter::types::{ChatMessage, ChatRequest, ToolDefinition, ToolFunction, Usage},
+    openrouter::types::{ChatMessage, ChatRequest, Usage},
+    tools::registry::{ToolDefinition, ToolFunction},
     security::secrets::{self, OPENROUTER_API_KEY},
 };
 
