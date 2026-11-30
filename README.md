@@ -246,7 +246,7 @@ La clé est stockée côté backend via le gestionnaire de secrets du système. 
 
 La navigation utilise un sidecar Playwright contrôlé par Rust. Les outils de recherche et de lecture sont classés à faible risque ; les interactions (clic/saisie/défilement) sont classées à risque élevé. Les domaines, les permissions réseau, les limites d'actions et les approbations sont vérifiés côté backend. Les pages sont des données non fiables : elles ne peuvent pas redéfinir les instructions de l'agent.
 
-Le planificateur hybride persiste les missions, tâches et dépendances et expose les tâches prêtes à exécuter. Cette tranche ne lance pas encore automatiquement les agents ni ne fusionne leurs résultats : l'API permet de construire cette couche sans coupler l'orchestrateur au mode vocal.
+Le constructeur de plans multi-agents persiste l'objectif, les tâches, les agents affectés et leurs dépendances. Le démarrage exécute réellement les tâches via le runtime des agents : le mode séquentiel traite une tâche à la fois, tandis que les modes hybride et parallèle lancent jusqu'à quatre tâches prêtes simultanément, sans exécuter deux fois le même agent dans un lot. Les statuts, résultats, erreurs et événements sont persistés et transmis à l'interface. Les dépendances attendent la réussite de leurs prérequis ; une tâche échouée ou annulée interrompt la progression du plan. Les limites actuelles sont l'absence de pause/reprise/annulation du plan, de retry automatique et de consolidation automatique des résultats. Une tâche finale confiée à un agent coordinateur peut servir à consolider les sorties précédentes. Les équipes d'agents restent distinctes du moteur de plans.
 
 ### Gemini Live
 
