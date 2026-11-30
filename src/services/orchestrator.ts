@@ -26,10 +26,11 @@ export type OrchestrationPlan = {
   strategy: OrchestrationStrategy;
   status: string;
   tasks: OrchestrationTask[];
+  teamId?: string | null;
 };
 
 export const orchestrator = {
-  createPlan: (input: { objective: string; strategy?: OrchestrationStrategy; tasks: OrchestrationTaskInput[] }) =>
+  createPlan: (input: { objective: string; strategy?: OrchestrationStrategy; teamId?: string | null; tasks: OrchestrationTaskInput[] }) =>
     call<OrchestrationPlan>("orchestrator_create_plan", { input }),
   getPlan: (orchestrationId: string) =>
     call<OrchestrationPlan>("orchestrator_get_plan", { orchestrationId }),

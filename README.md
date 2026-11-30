@@ -66,7 +66,9 @@ Le principe architectural est de garder les opérations sensibles côté Rust : 
 - Missions planifiées avec persistance, récupération et commandes de gestion.
 - Équipes persistantes avec objectif commun, membres et rôles configurables.
 
-**Limite actuelle :** les équipes restent organisationnelles et ne sont pas encore reliées au moteur d'orchestration. Les plans multi-agents disposent désormais d'un constructeur dédié dans Agents, d'une exécution hybride et d'un suivi d'événements. La pause/reprise, l'annulation, les reprises automatiques et la consolidation automatique restent à intégrer.
+Les équipes peuvent être sélectionnées lors de la création d'un plan d'orchestration. Le plan conserve son équipe de rattachement ; les tâches sans agent explicitement choisi sont distribuées aux membres dans l'ordre de l'équipe, et les agents explicitement affectés doivent appartenir à cette équipe. Le rôle de chaque membre et l'objectif de l'équipe sont ajoutés au contexte des tâches. Les plans créés sans équipe conservent l'affectation individuelle existante.
+
+**Limite actuelle :** la pause/reprise, l'annulation depuis l'interface, les reprises automatiques et la consolidation automatique restent à intégrer.
 
 ### Planification et supervision
 

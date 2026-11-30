@@ -16,11 +16,11 @@ use crate::{
 pub struct TaskInput { pub id:String, pub title:String, #[serde(default)] pub instructions:String, #[serde(default)] pub agent_id:Option<String>, #[serde(default)] pub depends_on:Vec<String> }
 #[derive(Debug,Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct PlanInput { pub objective:String, #[serde(default="default_strategy")] pub strategy:String, pub tasks:Vec<TaskInput> }
+pub struct PlanInput { pub objective:String, #[serde(default="default_strategy")] pub strategy:String, #[serde(default)] pub team_id:Option<String>, pub tasks:Vec<TaskInput> }
 fn default_strategy()->String{"hybrid".into()}
 #[derive(Debug,Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct PlanSnapshot { pub id:String, pub objective:String, pub strategy:String, pub status:String, pub tasks:Vec<Value> }
+pub struct PlanSnapshot { pub id:String, pub objective:String, pub strategy:String, pub status:String, pub team_id:Option<String>, pub tasks:Vec<Value> }
 
 #[derive(Debug,Clone,Serialize)]
 #[serde(tag="type",rename_all="camelCase")]
@@ -72,15 +72,33 @@ async fn set_task_status(db:&Database,orchestration_id:&str,task_id:&str,status:
 }
 
 #[tauri::command]
-pub async fn orchestrator_create_plan(input:PlanInput,db:State<'_,Database>)->AppResult<PlanSnapshot>{
+pub async fn orchestrator_create_plan(mut input:PlanInput,db:State<'_,Database>)->AppResult<PlanSnapshot>{
  if input.objective.trim().is_empty()||input.objective.len()>20_000{return Err(AppError::Validation("Objectif vide ou trop long.".into()))}
  if !["sequential","parallel","hybrid"].contains(&input.strategy.as_str())||input.tasks.is_empty()||input.tasks.len()>100{return Err(AppError::Validation("Stratégie invalide ou nombre de tâches hors limites (1 à 100).".into()))}
  for task in &input.tasks {if task.id.trim().is_empty()||task.id.len()>80||task.title.trim().is_empty()||task.title.len()>500||task.instructions.len()>20_000{return Err(AppError::Validation("Tâche invalide.".into()))}}
  let dag:Vec<PlannedTask>=input.tasks.iter().map(|t|PlannedTask{id:t.id.clone(),depends_on:t.depends_on.clone()}).collect();
  validate_dag(&dag)?;
+ if let Some(team_id)=input.team_id.as_deref() {
+  let team:Option<(String,String)>=sqlx::query_as("SELECT name,objective FROM agent_teams WHERE id=?").bind(team_id).fetch_optional(&db.pool).await?;
+  let Some((team_name,team_objective))=team else{return Err(AppError::NotFound(format!("Équipe {team_id}")))};
+  let members:Vec<(String,String)>=sqlx::query_as("SELECT agent_id,role FROM agent_team_members WHERE team_id=? ORDER BY sort_order,agent_id").bind(team_id).fetch_all(&db.pool).await?;
+  if members.is_empty(){return Err(AppError::Validation("L'équipe sélectionnée ne contient aucun agent.".into()))}
+  let mut cursor=0usize;
+  for task in &mut input.tasks {
+   if let Some(agent)=task.agent_id.as_ref() {
+    let member=members.iter().find(|(id,_)|id==agent).ok_or_else(||AppError::Validation(format!("L'agent {agent} ne fait pas partie de l'équipe {team_name}.")))?;
+    task.instructions=format!("Équipe : {team_name}\nObjectif de l'équipe : {team_objective}\nRôle de l'agent : {}\n\n{}",member.1,task.instructions);
+   } else {
+    let member=&members[cursor % members.len()];
+    task.agent_id=Some(member.0.clone());
+    task.instructions=format!("Équipe : {team_name}\nObjectif de l'équipe : {team_objective}\nRôle de l'agent : {}\n\n{}",member.1,task.instructions);
+    cursor+=1;
+   }
+  }
+ }
  for task in &input.tasks {if let Some(agent)=&task.agent_id {let found:Option<String>=sqlx::query_scalar("SELECT id FROM agents WHERE id=?").bind(agent).fetch_optional(&db.pool).await?;if found.is_none(){return Err(AppError::NotFound(format!("Agent {agent}")))}}}
  let id=uuid::Uuid::new_v4().to_string();let mut tx=db.pool.begin().await?;
- sqlx::query("INSERT INTO orchestration_runs(id,objective,strategy) VALUES(?,?,?)").bind(&id).bind(input.objective.trim()).bind(&input.strategy).execute(&mut *tx).await?;
+ sqlx::query("INSERT INTO orchestration_runs(id,objective,strategy,team_id) VALUES(?,?,?,?)").bind(&id).bind(input.objective.trim()).bind(&input.strategy).bind(&input.team_id).execute(&mut *tx).await?;
  for (position,task) in input.tasks.iter().enumerate(){
   sqlx::query("INSERT INTO orchestration_tasks(id,orchestration_id,agent_id,title,instructions,position) VALUES(?,?,?,?,?,?)")
    .bind(&task.id).bind(&id).bind(&task.agent_id).bind(task.title.trim()).bind(&task.instructions).bind(position as i64).execute(&mut *tx).await?;
@@ -92,14 +110,14 @@ pub async fn orchestrator_create_plan(input:PlanInput,db:State<'_,Database>)->Ap
 
 #[tauri::command]
 pub async fn orchestrator_get_plan(orchestration_id:String,db:State<'_,Database>)->AppResult<PlanSnapshot>{
- let run:Option<(String,String,String)>=sqlx::query_as("SELECT objective,strategy,status FROM orchestration_runs WHERE id=?").bind(&orchestration_id).fetch_optional(&db.pool).await?;
- let Some((objective,strategy,status))=run else{return Err(AppError::NotFound("Plan d'orchestration introuvable.".into()))};
+ let run:Option<(String,String,String,Option<String>)>=sqlx::query_as("SELECT objective,strategy,status,team_id FROM orchestration_runs WHERE id=?").bind(&orchestration_id).fetch_optional(&db.pool).await?;
+ let Some((objective,strategy,status,team_id))=run else{return Err(AppError::NotFound("Plan d'orchestration introuvable.".into()))};
  let rows=sqlx::query("SELECT id,agent_id,title,instructions,status,result,error,position FROM orchestration_tasks WHERE orchestration_id=? ORDER BY position").bind(&orchestration_id).fetch_all(&db.pool).await?;
  use sqlx::Row;
  let mut tasks=Vec::new();
  for row in rows {let id:String=row.get("id");let deps:Vec<String>=sqlx::query_scalar("SELECT depends_on_task_id FROM orchestration_dependencies WHERE task_id=? ORDER BY depends_on_task_id").bind(&id).fetch_all(&db.pool).await?;
  tasks.push(serde_json::json!({"id":id,"agentId":row.get::<Option<String>,_>("agent_id"),"title":row.get::<String,_>("title"),"instructions":row.get::<String,_>("instructions"),"status":row.get::<String,_>("status"),"result":row.get::<Option<String>,_>("result"),"error":row.get::<Option<String>,_>("error"),"position":row.get::<i64,_>("position"),"dependsOn":deps}));}
- Ok(PlanSnapshot{id:orchestration_id,objective,strategy,status,tasks})
+ Ok(PlanSnapshot{id:orchestration_id,objective,strategy,status,team_id,tasks})
 }
 
 #[tauri::command]
