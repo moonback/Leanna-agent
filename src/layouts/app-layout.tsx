@@ -16,11 +16,15 @@ import { useTranslation } from "@/lib/i18n";
 
 function Logo() {
   return (
-    <div className="flex items-center gap-2.5 px-2">
-      <div className="flex size-7 items-center justify-center rounded-md bg-gradient-to-br from-[#7c6cff] to-[#3b82f6] text-sm font-bold text-white">
-        L
+    <div className="flex items-center gap-3 px-2">
+      <div className="relative flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#a78bfa] via-[#7c6cff] to-[#3978e8] text-base font-bold text-white shadow-[0_6px_22px_-8px_rgba(124,108,255,.85)] ring-1 ring-white/20">
+        <span className="absolute inset-[1px] rounded-[10px] border border-white/20" />
+        <span className="relative">L</span>
       </div>
-      <span className="text-[15px] font-semibold tracking-tight">Leanna</span>
+      <div className="min-w-0">
+        <span className="block text-[15px] font-semibold tracking-tight text-foreground">Leanna</span>
+        <span className="block text-[9px] font-medium uppercase tracking-[.2em] text-muted-foreground">Agent workspace</span>
+      </div>
     </div>
   );
 }
@@ -33,7 +37,7 @@ function StatusRow({ label, ok, value }: { label: string; ok: boolean | null; va
         <span
           className={cn(
             "size-1.5 rounded-full",
-            ok === null ? "bg-muted-foreground/50" : ok ? "bg-success" : "bg-destructive",
+            ok === null ? "bg-muted-foreground/50" : ok ? "bg-success shadow-[0_0_8px_var(--success)]" : "bg-destructive",
           )}
           aria-hidden
         />
@@ -142,7 +146,7 @@ function Header() {
         <TooltipContent>{t("Base SQLite locale")}</TooltipContent>
       </Tooltip>
       <div
-        className="flex size-7 items-center justify-center rounded-full border bg-muted text-xs font-medium"
+        className="flex size-8 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-br from-white/10 to-white/[.03] text-xs font-semibold shadow-inner"
         title={`Profil local : ${status.data?.username ?? "inconnu"}`}
         aria-label={t("Profil local")}
       >
@@ -160,7 +164,7 @@ export function AppLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
         <main className="flex-1 overflow-y-auto">
-          <div key={pathname} className="page-enter mx-auto max-w-[1440px] p-7">
+          <div key={pathname} className="page-enter mx-auto max-w-[1540px] p-7">
             <Outlet />
           </div>
         </main>
