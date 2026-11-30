@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowUp, Bot, Copy, MessageSquare, Plus, Settings2, Sparkles, Square, X } from "lucide-react";
+import { Activity, ArrowDownAZ, ArrowUp, Bot, Check, Clock3, Copy, Pencil, Plus, Search, Settings2, Sparkles, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +38,11 @@ export function ChatWorkspace() {
   const ai = useOpenRouterStatus();
   const agentQuery = useAgents();
   const [chatState, setChatState] = useState(readInitialChatState);
+  const [conversationQuery, setConversationQuery] = useState("");
+  const [conversationSort, setConversationSort] = useState<"recent" | "oldest" | "title">("recent");
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const activeConversation = chatState.conversations.find((conversation) => conversation.id === chatState.activeId) ?? chatState.conversations[0] ?? createChatConversation();
   const conversations = chatState.conversations;
   const history = activeConversation.messages;
@@ -77,6 +82,17 @@ export function ChatWorkspace() {
   const agents = agentQuery.data ?? [];
   const selectedAgent = useMemo(() => agents.find((agent) => agent.id === target), [agents, target]);
   const runningAgents = agents.filter((agent) => agent.status === "running");
+  const visibleConversations = useMemo(() => {
+    const query = conversationQuery.trim().toLocaleLowerCase();
+    return conversations
+      .filter((conversation) => !query || conversation.title.toLocaleLowerCase().includes(query)
+        || conversation.messages.some((message) => message.content.toLocaleLowerCase().includes(query)))
+      .sort((a, b) => conversationSort === "title"
+        ? a.title.localeCompare(b.title, "fr", { sensitivity: "base" })
+        : conversationSort === "oldest"
+          ? a.updatedAt.localeCompare(b.updatedAt)
+          : b.updatedAt.localeCompare(a.updatedAt));
+  }, [conversations, conversationQuery, conversationSort]);
 
   useEffect(() => {
     persistChatConversations(conversations);
@@ -283,9 +299,51 @@ export function ChatWorkspace() {
   const selectConversation = (conversationId: string) => {
     if (busy || conversationId === chatState.activeId) return;
     setChatState((current) => ({ ...current, activeId: conversationId }));
+    setRenamingId(null);
+    setConfirmDeleteId(null);
     setActiveRunId(null);
     setRequestState("idle");
     setRunStatus("");
+  };
+
+  const beginRename = (conversationId: string, title: string) => {
+    setRenamingId(conversationId);
+    setRenameValue(title);
+    setConfirmDeleteId(null);
+  };
+
+  const saveRename = (conversationId: string) => {
+    const title = renameValue.trim().replace(/\\s+/g, " ").slice(0, 60);
+    if (!title) return;
+    setChatState((current) => ({
+      ...current,
+      conversations: current.conversations.map((conversation) => conversation.id === conversationId
+        ? { ...conversation, title, updatedAt: new Date().toISOString() }
+        : conversation),
+    }));
+    setRenamingId(null);
+  };
+
+  const deleteConversation = (conversationId: string) => {
+    setChatState((current) => {
+      const remaining = current.conversations.filter((conversation) => conversation.id !== conversationId);
+      if (remaining.length) return {
+        conversations: remaining,
+        activeId: current.activeId === conversationId ? remaining[0]!.id : current.activeId,
+      };
+      const replacement = createChatConversation();
+      return { conversations: [replacement], activeId: replacement.id };
+    });
+    setConfirmDeleteId(null);
+    setRenamingId(null);
+    setActiveRunId(null);
+    setRequestState("idle");
+    setRunStatus("");
+  };
+
+  const formatActivityDate = (value: string) => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "Date inconnue" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "short" }).format(date);
   };
 
   return (
@@ -322,23 +380,47 @@ export function ChatWorkspace() {
         </div>
       </header>
 
-      <nav aria-label="Conversations" className="flex min-w-0 items-center gap-2 overflow-x-auto border-b border-border/50 px-1 py-2">
-        {conversations.map((conversation) => (
-          <button
-            key={conversation.id}
-            type="button"
-            onClick={() => selectConversation(conversation.id)}
-            disabled={busy}
-            aria-current={conversation.id === chatState.activeId ? "page" : undefined}
-            title={conversation.title}
-            className={conversation.id === chatState.activeId
-              ? "max-w-48 shrink-0 truncate rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary"
-              : "max-w-48 shrink-0 truncate rounded-lg px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"}
-          >
-            {conversation.title}
-          </button>
-        ))}
-      </nav>
+      <section aria-label="Gestion des conversations" className="space-y-2 border-b border-border/50 px-1 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[180px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input aria-label="Rechercher une conversation" value={conversationQuery} onChange={(event) => setConversationQuery(event.target.value)} placeholder="Rechercher dans les conversations…" className="h-9 w-full rounded-xl border border-border/70 bg-background pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          </div>
+          <label className="sr-only" htmlFor="chat-conversation-sort">Trier les conversations</label>
+          <select id="chat-conversation-sort" aria-label="Trier les conversations" value={conversationSort} onChange={(event) => setConversationSort(event.target.value as typeof conversationSort)} className="h-9 rounded-xl border border-border/70 bg-background px-3 text-xs">
+            <option value="recent">Plus récentes</option><option value="oldest">Plus anciennes</option><option value="title">Titre A–Z</option>
+          </select>
+        </div>
+        <nav aria-label="Conversations" className="flex min-w-0 items-start gap-2 overflow-x-auto pb-1">
+          {visibleConversations.map((conversation) => (
+            <div key={conversation.id} className={conversation.id === chatState.activeId ? "min-w-40 max-w-56 shrink-0 rounded-xl border border-primary/25 bg-primary/5 p-2" : "min-w-40 max-w-56 shrink-0 rounded-xl border border-border/60 p-2"}>
+              {renamingId === conversation.id ? (
+                <div className="flex items-center gap-1">
+                  <input autoFocus aria-label="Nouveau titre de conversation" value={renameValue} maxLength={60} onChange={(event) => setRenameValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveRename(conversation.id); if (event.key === "Escape") setRenamingId(null); }} className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs" />
+                  <Button size="icon" variant="ghost" className="size-7" aria-label="Enregistrer le titre" disabled={!renameValue.trim()} onClick={() => saveRename(conversation.id)}><Check className="size-3.5" /></Button>
+                  <Button size="icon" variant="ghost" className="size-7" aria-label="Annuler le renommage" onClick={() => setRenamingId(null)}><X className="size-3.5" /></Button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => selectConversation(conversation.id)} disabled={busy} aria-current={conversation.id === chatState.activeId ? "page" : undefined} title={conversation.title} className="block w-full truncate text-left text-xs font-medium">{conversation.title}</button>
+              )}
+              <div className="mt-1 flex items-center justify-between gap-1">
+                <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Clock3 className="size-3" />{formatActivityDate(conversation.updatedAt)}</span>
+                <div className="flex items-center gap-0.5">
+                  {confirmDeleteId === conversation.id ? <>
+                    <span className="text-[10px] text-destructive">Supprimer ?</span>
+                    <Button size="icon" variant="ghost" className="size-7 text-destructive" aria-label="Confirmer la suppression" onClick={() => deleteConversation(conversation.id)}><Check className="size-3.5" /></Button>
+                    <Button size="icon" variant="ghost" className="size-7" aria-label="Annuler la suppression" onClick={() => setConfirmDeleteId(null)}><X className="size-3.5" /></Button>
+                  </> : <>
+                    <Button size="icon" variant="ghost" className="size-7" aria-label={`Renommer ${conversation.title}`} title="Renommer" disabled={busy} onClick={() => beginRename(conversation.id, conversation.title)}><Pencil className="size-3.5" /></Button>
+                    <Button size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-destructive" aria-label={`Supprimer ${conversation.title}`} title="Supprimer" disabled={busy} onClick={() => { setConfirmDeleteId(conversation.id); setRenamingId(null); }}><Trash2 className="size-3.5" /></Button>
+                  </>}
+                </div>
+              </div>
+            </div>
+          ))}
+          {!visibleConversations.length && <p className="px-2 py-3 text-xs text-muted-foreground">Aucune conversation correspondante.</p>}
+        </nav>
+      </section>
 
       <div className="flex-1 overflow-y-auto px-1 py-7 sm:px-5">
         {!history.length ? (
