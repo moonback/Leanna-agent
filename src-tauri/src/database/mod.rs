@@ -43,6 +43,8 @@ pub async fn initialize_for_startup(path: PathBuf) -> AppResult<Database> {
         .execute(&db.pool)
         .await?;
     recover_interrupted_runs(&db.pool).await?;
+    sqlx::query("UPDATE orchestration_tasks SET status='failed',error='Application fermée pendant l''exécution.',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='running'").execute(&db.pool).await?;
+    sqlx::query("UPDATE orchestration_runs SET status='failed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status='running'").execute(&db.pool).await?;
     Ok(db)
 }
 
