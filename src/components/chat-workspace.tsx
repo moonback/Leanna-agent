@@ -311,7 +311,7 @@ export function ChatWorkspace() {
           <Button asChild size="icon" variant="ghost" aria-label="Paramètres des modèles" title="Paramètres des modèles">
             <Link to="/models"><Settings2 /></Link>
           </Button>
-          <Button size="icon" variant="ghost" aria-label="Effacer la conversation" title="Nouvelle conversation" onClick={newConversation} disabled={busy}>
+          <Button size="icon" variant="ghost" aria-label="Nouvelle conversation" title="Nouvelle conversation" onClick={newConversation} disabled={busy}>
             <Plus />
           </Button>
         </div>
