@@ -6,8 +6,9 @@ pub mod openrouter;
 pub mod security;
 pub mod tools;
 pub mod orchestrator;
+pub mod agent_chat;
 use tauri::Manager;
-use commands::{agents as ag, openrouter as or, tools as tl, security as sec, memory as mem, monitor as mon, settings as set, teams as tm, search as sr, skills as sk, orchestrator as orch};
+use commands::{agents as ag, openrouter as or, tools as tl, security as sec, memory as mem, monitor as mon, settings as set, teams as tm, search as sr, skills as sk, orchestrator as orch, agent_chat as ac};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
  tauri::Builder::default().setup(|app| {
@@ -22,7 +23,7 @@ pub fn run() {
   commands::system::get_system_status,commands::system::get_usage_summary,commands::system::get_dashboard_summary,
   or::openrouter_get_status,or::openrouter_save_api_key,or::openrouter_delete_api_key,
   or::openrouter_test_connection,or::openrouter_list_models,or::models_set_favorite,
-  or::models_set_default,or::openrouter_chat,or::openrouter_cancel_chat,
+  or::models_set_default,or::openrouter_chat,or::openrouter_cancel_chat,ac::leanna_agent_chat,
   ag::agents_list,ag::agents_create,ag::agents_update,ag::agents_duplicate,ag::agents_delete,
   ag::agents_run,ag::agents_pause,ag::agents_resume,ag::agents_stop,ag::agents_history,
   ag::agents_schedule_create,ag::agents_schedule_list,ag::agents_schedule_claim_due,ag::agents_schedule_finish,ag::agents_schedule_cancel,ag::agents_schedule_recover,
