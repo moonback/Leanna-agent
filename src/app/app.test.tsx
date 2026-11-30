@@ -30,6 +30,9 @@ function renderAt(path: string) {
 
 describe("Leanna shell", () => {
   beforeEach(() => {
+    localStorage.removeItem("leanna.chat-conversations.v1");
+    localStorage.removeItem("leanna.home-chat.v1");
+    localStorage.removeItem("leanna.chat-draft.v1");
     mockIPC((cmd) => {
       if (cmd === "get_system_status") return STATUS;
       if (cmd === "get_dashboard_summary") return { activeAgents: 1, completedRuns: 2, failedRuns: 0, runningRuns: 0, totalExecutionMs: 1200, recentRuns: [] };
@@ -56,8 +59,56 @@ describe("Leanna shell", () => {
 
   it("opens the dedicated chat page from its route", async () => {
     renderAt("/chat");
-    expect(await screen.findByRole("heading", { name: "Discussion IA", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Leanna", level: 3 })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Que souhaitez-vous faire ?" })).toBeInTheDocument();
+  });
+
+  it("creates and switches conversations without losing their drafts", async () => {
+    renderAt("/chat");
+    const user = userEvent.setup();
+    const composer = await screen.findByPlaceholderText("Envoyer un message à Leanna…");
+
+    await user.type(composer, "Brouillon du premier chat");
+    await user.click(screen.getByRole("button", { name: "Créer une conversation" }));
+    expect(composer).toHaveValue("");
+
+    const conversationNav = screen.getByRole("navigation", { name: "Conversations" });
+    const conversationTabs = within(conversationNav).getAllByRole("button", { name: "Nouvelle conversation" });
+    expect(conversationTabs).toHaveLength(2);
+    // The recent-first sort puts the newly created (active) conversation first.
+    const previousConversation = conversationTabs.find((tab) => tab.getAttribute("aria-current") !== "page");
+    expect(previousConversation).toBeDefined();
+
+    await user.click(previousConversation!);
+    expect(composer).toHaveValue("Brouillon du premier chat");
+  });
+
+  it("renames, searches, sorts, and deletes conversations with confirmation", async () => {
+    renderAt("/chat");
+    const user = userEvent.setup();
+    const composer = await screen.findByPlaceholderText("Envoyer un message à Leanna…");
+    await user.type(composer, "Texte à retrouver dans la conversation");
+    await user.click(screen.getByRole("button", { name: "Créer une conversation" }));
+    const nav = screen.getByRole("navigation", { name: "Conversations" });
+    await user.click(within(nav).getAllByRole("button", { name: "Renommer Nouvelle conversation" })[0]!);
+    const renameInput = screen.getByRole("textbox", { name: "Nouveau titre de conversation" });
+    await user.clear(renameInput);
+    await user.type(renameInput, "Projet   Alpha");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le titre" }));
+    expect(within(nav).getByRole("button", { name: "Projet Alpha" })).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Rechercher une conversation" }), "Alpha");
+    expect(within(nav).getByRole("button", { name: "Projet Alpha" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("button", { name: "Nouvelle conversation" })).not.toBeInTheDocument();
+    await user.clear(screen.getByRole("textbox", { name: "Rechercher une conversation" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Trier les conversations" }), "title");
+    expect(within(nav).getAllByRole("button", { name: /^(Nouvelle conversation|Projet Alpha)$/ }).map((button) => button.textContent)).toEqual(["Nouvelle conversation", "Projet Alpha"]);
+
+    await user.click(screen.getByRole("button", { name: "Supprimer Projet Alpha" }));
+    expect(screen.getByText("Supprimer ?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirmer la suppression" }));
+    expect(within(nav).queryByRole("button", { name: "Projet Alpha" })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Envoyer un message à Leanna…")).toBeInTheDocument();
   });
 
   it("keeps the chat workspace out of the dashboard", async () => {

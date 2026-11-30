@@ -2,7 +2,7 @@
 
 > **Statut :** route dédiée `/chat` implémentée ; les autres évolutions de la roadmap restent à réaliser  
 > **Périmètre :** espace de discussion autonome sur une route dédiée, séparée du dashboard, avec chat OpenRouter et lancement de missions d'agents  
-> **Branche de référence :** `feature/chat-phase-0-startup-recovery` (travaux Phase 0)  
+> **Branche de référence :** `feature/chat-phase-1-composer-drafts` (travaux Phase 1 en cours)  
 > **Objectif :** faire évoluer le chat actuel en un véritable espace de travail fiable, lisible, configurable et extensible, sans fragiliser le runtime des agents.
 
 ## Suivi d'implémentation
@@ -10,9 +10,21 @@
 | Phase | État | Branche |
 |---|---|---|
 | Phase 0 — Fiabiliser le socle | En cours — récupération et build desktop validés sur Windows ; wrappers IPC Webview et scénario complet redémarrage desktop encore à couvrir | `feature/chat-phase-0-startup-recovery` |
-| Phases 1 à 5 | À commencer | — |
+| Phase 1 — Route et expérience de chat | En cours — gestion multi-conversations implémentée et validée sur Windows (77 tests réussis) ; autres éléments de la roadmap à réaliser | `feature/chat-phase-1-composer-drafts` |
+| Phases 2 à 5 | À commencer | — |
 
 ### Journal de livraison
+
+- **Phase 1 / gestion des conversations :** ajout du renommage avec validation du titre, de la suppression avec confirmation explicite, de l’affichage de la date d’activité, de la recherche dans les titres et contenus, et du tri par activité récente/ancienne ou titre. La liste reste filtrée sans modifier les données persistées ; supprimer la dernière conversation en crée une nouvelle vide. Tests de service et parcours UI ajoutés. Validation Windows confirmée : typecheck, 77 tests et build réussis.
+
+- **Validation Windows / PR #34 — conversations multiples, commit `1791ed3` :** validation utilisateur confirmée : `pnpm typecheck` réussi ; `pnpm test` réussi (**9 fichiers, 74 tests, 0 échec**) ; `pnpm build` réussi (**2 478 modules transformés**). Avertissement Vite non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Les correctifs de normalisation des titres, d'état initial et de sélecteurs UI sont validés.
+- **Validation Windows / PR #34 — rendu Markdown :** validation utilisateur confirmée sur le commit `ea65fb3` : `pnpm typecheck` réussi ; `pnpm test` réussi (8 fichiers, 62 tests, 0 échec) ; `pnpm build` réussi (2 477 modules transformés). Avertissement Vite non bloquant conservé : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB.
+- **Validation Windows / PR #34 :** validation utilisateur confirmée sur le commit `3fa5108` : `pnpm typecheck` réussi ; `pnpm test` réussi (7 fichiers, 58 tests, 0 échec) ; `pnpm build` réussi (2 476 modules transformés). Vite émet uniquement un avertissement non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. L'assertion UI obsolète (`Discussion IA`) a été corrigée dans `549b31a` et la suite complète passe désormais.
+- **Validation Windows / PR #34 — tableaux et coloration Markdown :** validation utilisateur confirmée sur le commit `c6ebdba` : `pnpm typecheck` réussi ; `pnpm test` réussi (8 fichiers, 64 tests, 0 échec) ; `pnpm build` réussi (2 477 modules transformés). Avertissement Vite non bloquant conservé : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Le test du bloc de code vérifie désormais le contenu via le bouton accessible et le texte du nœud `<code>`.
+- **Phase 1 / rendu Markdown (tranche suivante) :** ajout du rendu des tableaux Markdown (en-têtes et cellules, défilement horizontal) et d'une coloration syntaxique légère pour les blocs de code (commentaires, chaînes, nombres, mots-clés et appels de fonction). La copie conserve le texte source exact. Deux tests UI supplémentaires couvrent les tableaux et la coloration ; tranche validée sur Windows.
+- **Phase 1 / conversations multiples — première tranche UI :** `ChatWorkspace` utilise désormais le stockage versionné, permet de créer une conversation et de passer de l'une à l'autre ; chaque conversation conserve son historique et son brouillon séparément. Le titre initial est dérivé du premier message utilisateur. Un test UI couvre le changement de conversation et la conservation du brouillon. Renommage, suppression, recherche et tri restent à faire ; validation Windows en attente.
+- **Phase 1 / conversations multiples — fondation de persistance :** ajout de `src/services/chat-conversations.ts` avec schéma versionné `leanna.chat-conversations.v1`, validation des enregistrements, limites de stockage, génération de titre initial et migration non destructive depuis `leanna.home-chat.v1`. Les tests couvrent les données invalides, les doublons d'identifiants, les limites, la migration et les erreurs de stockage. Cette tranche prépare l'interface multi-conversations ; elle n'est pas encore intégrée à `ChatWorkspace` et sa validation Windows reste à effectuer.
+- **Phase 1 / lot composer (en cours) :** le stockage du brouillon est isolé dans `src/services/chat-draft.ts` ; restauration, sauvegarde, suppression et erreurs/quota sont couverts par `chat-draft.test.ts`. Le parcours manuel `/chat` → autre page → `/chat` a été confirmé fonctionnel. Ajout d'une action de copie du contenu complet des messages via l'API Clipboard, avec gestion des erreurs et tests dédiés (`chat-clipboard.test.ts`). Les nouveaux tests doivent encore être exécutés sur Windows.
 
 - **Phase 0 / lot 2 (en cours) :** ajout et intégration dans `ChatWorkspace` d’une machine à états explicite pour les requêtes (`idle`, `starting`, `active`, `cancellation_requested`, `completed`, `cancelled`, `failed`). Les transitions sont synchronisées avec les deltas, les événements `step`/`finished` et les retours des demandes d’arrêt ; un arrêt refusé ramène la requête à l’état actif. Les tests unitaires couvrent les transitions valides et invalides, l’annulation avant réception du `runId` et la reprise après refus. Les tests d’intégration OpenRouter/agents, les scénarios de fermeture et les validations complètes restent à faire.
 
@@ -179,9 +191,9 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [ ] Vérifier que l'accès direct à `/chat` fonctionne après lancement et après rechargement de l'application.
 - [x] Afficher le chat et l'état de configuration OpenRouter avec un lien vers `/models` lorsque le fournisseur n'est pas configuré.
 - [x] Définir un titre de page cohérent avec les conventions du projet.
-- [ ] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
+- [x] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
 - [ ] Vérifier les liens entrants vers les agents et les modèles depuis le chat.
-- [ ] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
+- [x] Préserver l'historique et les brouillons lors de la navigation entre `/chat`, `/dashboard` et les autres pages.
 
 **Critères d'acceptation**
 
@@ -193,33 +205,35 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 
 ### 5.2 Rendu des messages
 
-- [ ] Ajouter un rendu Markdown sûr pour les réponses assistant.
-- [ ] Prendre en charge les blocs de code avec coloration syntaxique.
-- [ ] Ajouter un bouton de copie par bloc de code.
-- [ ] Ajouter une action pour copier le contenu complet d'un message.
-- [ ] Préserver les retours à la ligne, listes, tableaux et liens.
-- [ ] Ajouter un indicateur visuel de génération.
-- [ ] Ajouter des timestamps lisibles et éventuellement une date de séparation.
-- [ ] Prévoir un affichage adapté aux longues réponses et aux petits écrans.
-- [ ] Ne jamais exécuter le HTML fourni par le modèle.
+- [x] Ajouter un rendu Markdown sûr pour les réponses assistant (titres, paragraphes, emphase, code inline, listes et citations).
+- [x] Prendre en charge les blocs de code avec coloration syntaxique (coloration légère intégrée, sans dépendance externe).
+- [x] Afficher les blocs de code clôturés sans interpréter leur contenu comme du HTML.
+- [x] Ajouter un bouton de copie par bloc de code.
+- [x] Ajouter une action pour copier le contenu complet d'un message.
+- [x] Préserver les retours à la ligne, listes et liens HTTP(S) ; les liens non sûrs restent du texte.
+- [x] Préserver les tableaux Markdown.
+- [x] Ajouter un indicateur visuel de génération (curseur animé existant).
+- [x] Afficher l'heure des messages assistant.
+- [x] Prévoir un affichage horizontalement défilant pour les blocs de code longs.
+- [x] Ne jamais exécuter le HTML fourni par le modèle (rendu React en texte, sans injection HTML).
 
 ### 5.3 Composer
 
-- [ ] Auto-ajuster la hauteur du champ jusqu'à une limite raisonnable.
+- [x] Auto-ajuster la hauteur du champ jusqu'à une limite raisonnable (Tailwind `field-sizing-content`, avec une hauteur maximale de `max-h-48` dans le composer).
 - [ ] Conserver le raccourci Entrée / Maj+Entrée et le rendre configurable si nécessaire.
 - [ ] Ajouter un compteur de caractères ou de tokens estimés si utile.
-- [ ] Ajouter un bouton d'effacement du brouillon.
+- [x] Ajouter un bouton d'effacement du brouillon.
 - [ ] Prévenir la perte d'un brouillon lors d'un changement de conversation.
 - [ ] Ajouter un état désactivé explicite lorsqu'aucun modèle n'est configuré.
 - [ ] Ajouter une confirmation avant de quitter une conversation avec une requête active, si le comportement de fermeture le permet.
 
 ### 5.4 Conversations multiples
 
-- [ ] Remplacer l'historique unique par une liste de conversations.
-- [ ] Ajouter création, sélection, renommage et suppression.
+- [x] Remplacer l'historique unique par une liste de conversations.
+- [x] Ajouter création et sélection ; renommage et suppression restent à faire.
 - [ ] Ajouter une date de dernière activité.
-- [ ] Ajouter un titre automatique basé sur le premier message, modifiable manuellement.
-- [ ] Ajouter une conversation vide prête à être utilisée.
+- [x] Générer un titre initial depuis le premier message utilisateur ; renommage manuel à faire.
+- [x] Ajouter une conversation vide prête à être utilisée.
 - [ ] Ajouter une confirmation avant suppression.
 - [ ] Ajouter une recherche dans les titres et les messages.
 - [ ] Ajouter un tri par activité récente.
@@ -227,10 +241,10 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 
 ### 5.5 Persistance et migration
 
-- [ ] Définir un schéma versionné pour les conversations.
-- [ ] Migrer les données existantes de `leanna.home-chat.v1`.
-- [ ] Valider les données lues avant de les afficher.
-- [ ] Gérer les données corrompues sans faire planter le dashboard.
+- [x] Définir un schéma versionné pour les conversations.
+- [x] Migrer les données existantes de `leanna.home-chat.v1` sans supprimer la source.
+- [x] Valider les données lues avant de les afficher.
+- [x] Gérer les données corrompues sans faire planter le dashboard.
 - [ ] Définir une politique de rétention et une limite de stockage.
 - [ ] Étudier une persistance via le backend local/SQLite si les conversations doivent être durables et partagées entre fenêtres.
 - [ ] Éviter de stocker les clés API ou secrets dans l'historique.
@@ -247,8 +261,8 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [ ] Ajouter un rendu Markdown sûr pour les réponses assistant.
 - [ ] Prendre en charge les blocs de code avec coloration syntaxique.
 - [ ] Ajouter un bouton de copie par bloc de code.
-- [ ] Ajouter une action pour copier le contenu complet d'un message.
-- [ ] Préserver les retours à la ligne, listes, tableaux et liens.
+- [x] Ajouter une action pour copier le contenu complet d'un message.
+- [x] Préserver les retours à la ligne, listes, tableaux et liens.
 - [ ] Ajouter un indicateur visuel de génération.
 - [ ] Ajouter des timestamps lisibles et éventuellement une date de séparation.
 - [ ] Prévoir un affichage adapté aux longues réponses et aux petits écrans.
@@ -704,3 +718,20 @@ Avant d'ajouter de nouvelles fonctions, extraire le cycle de vie des requêtes d
 8. événement tardif après changement de conversation.
 
 Une fois ces cas fiables, la construction des conversations multiples et de l'expérience avancée reposera sur un socle nettement plus sûr.
+
+
+## Correctif après validation Windows — sélection des conversations
+- Le contrôle Windows a confirmé `pnpm typecheck` et `pnpm build` réussis ; le build transforme 2 478 modules. L'avertissement Vite sur le chunk principal de 580,71 kB reste non bloquant.
+- Un test UI supposait à tort que la première conversation était toujours l'ancienne. Le tri par activité récente place normalement la nouvelle conversation active en tête.
+- Le test sélectionne désormais la conversation précédente via `aria-current`, sans dépendre de l'ordre de tri.
+- Validation Windows du correctif en attente : `pnpm typecheck`, `pnpm test`, `pnpm build`.
+
+
+## Validation Windows — gestion multi-conversations (commit `9a5c30e`)
+Validation utilisateur confirmée :
+- `pnpm typecheck` : réussi.
+- `pnpm test` : **77 tests réussis, 0 échec** (9 fichiers).
+- `pnpm build` : réussi (2 478 modules transformés).
+- Avertissement Vite non bloquant : bundle principal de 580,71 kB (> 500 kB).
+
+Le test de changement de conversation sélectionne désormais l'onglet précédent via `aria-current`, sans dépendre de l'ordre de tri. La PR #34 reste ouverte, en brouillon et non fusionnée.
