@@ -1,6 +1,6 @@
 # Roadmap Leanna
 
-Dernière mise à jour : 2026-11-29
+Dernière mise à jour : 2026-11-30
 
 ## État d'avancement
 
@@ -15,6 +15,21 @@ Dernière mise à jour : 2026-11-29
 | 5 | Security : approbations, révocation, permissions, limites et STOP ALL | Terminée |
 | 6 | Memory & Monitor : mémoire locale, suivi d'exécution, statistiques et paramètres | Terminée |
 | 7 | Stabilisation, internationalisation complète, performances et préparation de release | En cours |
+
+## Chat Workspace — livraison intégrée
+
+La première tranche du Chat Workspace est intégrée à `master` via la **PR #34**, squash-merge `130570c` (30 novembre 2026). Elle apporte :
+
+- route dédiée `/chat` et navigation entre plusieurs conversations ;
+- brouillons et historiques isolés par conversation, avec stockage versionné `localStorage` et migration non destructive de l'ancien historique ;
+- création, renommage, suppression avec confirmation, recherche dans les titres/messages, tri et date d'activité ;
+- rendu Markdown sûr des réponses assistant, tableaux, coloration légère des blocs de code et actions de copie ;
+- restauration et persistance tolérantes aux erreurs de stockage.
+
+**Validation Windows rapportée avant fusion :** `pnpm typecheck` réussi ; `pnpm test` réussi (**77 tests, 0 échec, 9 fichiers**) ; `pnpm build` réussi (**2 478 modules transformés**). Le build conserve un avertissement Vite non bloquant sur le bundle principal (580,71 kB, seuil indicatif 500 kB). Ces résultats correspondent au dernier commit validé de la PR avant fusion ; ils ne constituent pas une nouvelle exécution sur `master` après fusion.
+
+La feuille de route détaillée et les travaux restants du chat sont suivis dans [roadmap-chat.md](roadmap-chat.md). La Phase 0 conserve deux validations de bout en bout à compléter : automatisation des wrappers IPC depuis une WebView Tauri et scénario manuel complet de fermeture/redémarrage de l'application Windows.
+
 
 ## Plateforme Skills — feuille de route dédiée
 
@@ -152,7 +167,7 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 3. **Raccourcis clavier personnalisables** : démarrer, arrêter, rechercher et naviguer sans souris.
 4. **Tableau de bord personnalisable** : déplacer, masquer et redimensionner les widgets.
 5. **Thèmes avancés** : proposer plusieurs palettes, un thème système et des réglages de contraste.
-6. **Historique des conversations amélioré** : filtres, favoris, renommage, archivage et reprise d'une conversation.
+6. **Historique des conversations amélioré** : création, renommage, suppression confirmée, recherche dans les titres/messages, tri et date d'activité livrés via le Chat Workspace (PR #34) ; favoris, archivage et filtres avancés restent à faire.
 7. **Export des données** : exporter conversations, missions, journaux et paramètres en formats courants.
 8. **Assistant de première configuration** : guider la configuration du fournisseur IA, du modèle, des permissions et du premier agent.
 9. **Command palette** : lancer rapidement une action ou ouvrir une page depuis une palette de commandes.
@@ -161,8 +176,8 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 ### B. Agents et orchestration
 
 11. **Agents spécialisés prêts à l'emploi** : Livré dans master (PR #10) — modèles préconfigurés pour développement, recherche, QA, documentation et analyse.
-12. **Duplication et modèles d'agents** : implémentée sur `feat/agent-cloning-teams` (PR #11), en attente d'intégration dans `master`.
-13. **Équipes d'agents** : implémentée sur `feat/agent-cloning-teams` (PR #11), en attente d'intégration dans `master`.
+12. **Duplication et modèles d'agents** : disponible dans le produit ; les permissions et dossiers autorisés ne sont pas clonés.
+13. **Équipes d'agents** : création et gestion des équipes disponibles ; l'orchestration multi-agent automatique reste à développer.
 14. **Orchestrateur multi-agents** : répartir une mission entre plusieurs agents et agréger leurs résultats.
 15. **Dépendances entre tâches** : définir un ordre d'exécution et des conditions de démarrage.
 16. **Planification visuelle des missions** : afficher les étapes, dépendances, blocages et progression sous forme de graphe.
@@ -221,3 +236,13 @@ Les priorités suivantes sont suivies dans le cadre de la Phase 7 ; elles ne son
 - **Priorité 4 — finition et extensibilité** : 1, 3 à 5, 10, 11.
 
 L'ordre proposé devra être ajusté selon les dépendances techniques, les retours d'utilisation et la capacité de test. Chaque fonctionnalité devra disposer de critères d'acceptation, de tests adaptés et, si elle touche aux données ou permissions, d'une stratégie de migration et de récupération.
+
+### Prochaine séquence recommandée
+
+1. **Clore la Phase 7** : valider sur Windows la CI, les workflows NSIS/release, la restauration réelle des sauvegardes, les parcours de récupération et les traductions restantes.
+2. **Compléter la Phase 0 du Chat Workspace** : couvrir les wrappers IPC via WebView et le vrai scénario fermeture/redémarrage Windows.
+3. **Démarrer la Phase 2 du chat** : choix du modèle par conversation, paramètres de génération et stratégie explicite de contexte. Garder SQLite comme décision d'architecture à instruire avant d'augmenter fortement le volume d'historique.
+4. **Enchaîner sur le suivi des missions agent dans le chat**, avec progression, état final, erreurs et consultation après redémarrage.
+
+Éviter de lancer maintenant un marketplace Skills ou un orchestrateur multi-agent autonome : ces chantiers augmenteraient fortement la surface de sécurité avant la stabilisation et la validation de la distribution.
+

@@ -3,13 +3,14 @@
 **Leanna** est une application desktop local-first pour créer, exécuter et superviser des agents IA autonomes. Elle repose sur Tauri, React et Rust, avec OpenRouter comme passerelle vers les modèles.
 
 > **État du projet : phases applicatives 1 à 6 et phases Skills 1 à 5 intégrées dans `master`. La Phase 7 (stabilisation et préparation de release) reste en cours.**
-> Le produit inclut le runtime d'agents, le moteur d'outils, les contrôles de sécurité, la mémoire locale, le suivi d'exécution et une plateforme Skills avec import, mises à jour, dépendances et évaluations locales. Voir la [roadmap](ROADMAP.md).
+> Le produit inclut un espace de chat multi-conversations, le runtime d'agents, le moteur d'outils, les contrôles de sécurité, la mémoire locale, le suivi d'exécution et une plateforme Skills avec import, mises à jour, dépendances et évaluations locales. Voir la [roadmap](ROADMAP.md).
 
 ## Fonctionnalités
 
 - **Agents** : création, configuration et exécution de missions ; modèles spécialisés prêts à l'emploi pour le développement, la recherche, la QA, la documentation et l'analyse.
 - **Duplication d'agents** : créer un nouvel agent modifiable à partir des instructions et réglages sélectionnés d'un agent existant. Les permissions et dossiers autorisés ne sont pas copiés : ils doivent être réévalués séparément.
 - **Équipes d'agents** : créer des groupes persistants avec un objectif commun, des agents membres et un rôle défini pour chacun. Les équipes sont actuellement organisationnelles ; elles ne déclenchent pas encore d'orchestration multi-agent automatique.
+- **Chat Workspace** : espace dédié `/chat`, conversations multiples avec brouillons isolés, renommage, suppression confirmée, recherche, tri, historique local versionné, rendu Markdown sûr et copie des messages/blocs de code. Les conversations sont actuellement stockées dans le navigateur (`localStorage`) ; la persistance SQLite et le contrôle du modèle par conversation restent à étudier.
 - **Runtime IA** : appels OpenRouter en streaming, gestion des tool calls, limites de temps/itérations/budget, reprise et arrêt des exécutions.
 - **Moteur d'outils** : registre central, validation des paramètres JSON Schema, permissions, niveaux de risque et délais d'expiration. Outils intégrés pour les fichiers, la recherche, le calcul, la date/heure et les requêtes HTTP contrôlées. Les dossiers accessibles aux outils fichiers sont configurables individuellement pour chaque agent depuis la page **Outils**, via le sélecteur natif Windows.
 - **Sécurité** : approbations manuelles persistées, autorisations ponctuelles liées aux paramètres, révocation, refus des opérations critiques et arrêt global coopératif. Les permissions fichiers sont limitées aux dossiers explicitement autorisés par agent ; lecture et écriture restent soumises à leurs permissions dédiées.
@@ -84,7 +85,7 @@ Les artefacts sont générés dans `src-tauri/target/release/bundle/` selon les 
 src/
   app/                 Providers, routage et navigation
   components/          Composants UI partagés
-  pages/               Pages Agents, Tools, Security, Activity,
+  pages/               Pages Chat, Agents, Tools, Security, Activity,
                        Memory, Monitor, Statistics et Settings
   services/            Accès frontend au backend via IPC Tauri
   hooks/ types/ lib/   Hooks, contrats TypeScript et utilitaires
@@ -112,7 +113,8 @@ Le frontend communique avec le backend via les commandes IPC Tauri. Les accès s
 
 ## Documentation
 
-- [Roadmap et état des phases](ROADMAP.md)
+- [Roadmap générale et état des phases](ROADMAP.md)
+- [Roadmap détaillée du Chat Workspace](roadmap-chat.md)
 - [Rapport Phase 1](docs/phase-1-report.md)
 - [Rapport Phase 2](docs/phase-2-report.md)
 - [Sécurité — Phase 5](docs/security-phase-5.md)
