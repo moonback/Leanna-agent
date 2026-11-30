@@ -313,7 +313,7 @@ export function ChatWorkspace() {
   };
 
   const saveRename = (conversationId: string) => {
-    const title = renameValue.trim().replace(/\\s+/g, " ").slice(0, 60);
+    const title = renameValue.trim().replace(/\s+/g, " ").slice(0, 60);
     if (!title) return;
     setChatState((current) => ({
       ...current,
