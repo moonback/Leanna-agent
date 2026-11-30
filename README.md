@@ -66,7 +66,7 @@ Le principe architectural est de garder les opérations sensibles côté Rust : 
 - Missions planifiées avec persistance, récupération et commandes de gestion.
 - Équipes persistantes avec objectif commun, membres et rôles configurables.
 
-**Limite actuelle :** les équipes sont organisationnelles. Elles ne déclenchent pas encore une orchestration autonome de plusieurs agents sur une mission partagée. Les missions planifiées disposent du socle backend ; leur validation de bout en bout et l'expérience de planification restent à consolider.
+**Limite actuelle :** les équipes restent organisationnelles et ne sont pas encore reliées au moteur d'orchestration. Les plans multi-agents disposent désormais d'un constructeur dédié dans Agents, d'une exécution hybride et d'un suivi d'événements. La pause/reprise, l'annulation, les reprises automatiques et la consolidation automatique restent à intégrer.
 
 ### Planification et supervision
 
@@ -332,7 +332,7 @@ Le workflow GitHub Actions de release est configuré pour les tags `v*`. La pré
 | Mémoire textuelle, monitor et statistiques | Livré |
 | Plateforme Skills — étapes 1 à 5 | Livré |
 | Chat Workspace — première tranche | Intégrée, validations complémentaires restantes |
-| Équipes d'agents | Gestion livrée, orchestration à venir |
+| Équipes d'agents | Gestion organisationnelle livrée ; plans multi-agents disponibles séparément dans Agents |
 | Missions planifiées | Socle backend présent, validation complète à poursuivre |
 | Internationalisation complète | En cours |
 | Optimisation des bundles | En cours |
