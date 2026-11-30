@@ -115,6 +115,13 @@ async fn execute_one_task(
  orchestration_id:&str,objective:&str,task:ReadyTask,key:&str,event_sink:Arc<Channel<OrchestrationEvent>>,
 )->AppResult<()>{
  let agent_id=task.agent_id.clone().ok_or_else(||AppError::Validation(format!("Aucun agent affecté à la tâche '{}'.",task.title)))?;
+ let agent_status:Option<String>=sqlx::query_scalar("SELECT status FROM agents WHERE id=?").bind(&agent_id).fetch_optional(&db.pool).await?;
+ if agent_status.as_deref()!=Some("idle") {
+  let message=format!("L'agent affecté à '{}' n'est pas disponible.",task.title);
+  set_task_status(db,orchestration_id,&task.id,"failed",None,Some(&message)).await?;
+  let _=event_sink.send(OrchestrationEvent::TaskFinished{orchestration_id:orchestration_id.into(),task_id:task.id,status:"failed".into(),run_id:None,result:None,error:Some(message.clone())});
+  return Err(AppError::Validation(message))
+ }
  set_task_status(db,orchestration_id,&task.id,"running",None,None).await?;
  let mission=if task.instructions.trim().is_empty(){format!("Objectif global : {objective}\n\nTâche à réaliser : {}",task.title)}else{format!("Objectif global : {objective}\n\nTâche : {}\n\nInstructions : {}",task.title,task.instructions)};
  event_sink.send(OrchestrationEvent::TaskStarted{orchestration_id:orchestration_id.into(),task_id:task.id.clone(),agent_id:agent_id.clone()}).ok();
