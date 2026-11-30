@@ -6,7 +6,6 @@ import { Activity, AudioLines, Bot, CheckCircle2, Mic, MicOff, Radio, Square, Vo
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { call } from "@/services/ipc";
 import { agents } from "@/services/agents";
 import { settings, DEFAULT_VOICE_SYSTEM_PROMPT } from "@/services/settings";
@@ -62,6 +61,7 @@ export function VoiceAssistant() {
   const nextPlayback = useRef(0);
   const readyForAudio = useRef(false);
   const lineId = useRef(0);
+  const transcriptLineIds = useRef<{ user: number | null; assistant: number | null }>({ user: null, assistant: null });
   const status = useQuery({ queryKey: ["gemini-live", "status"], queryFn: () => call<GeminiStatus>("gemini_live_status"), enabled: open });
   const preferences = useQuery({ queryKey: ["settings"], queryFn: settings.get });
   const voiceEnabled = preferences.data?.["voice.enabled"] !== false;
@@ -69,6 +69,21 @@ export function VoiceAssistant() {
   const addLine = useCallback((role: VoiceLine["role"], text: string) => {
     if (!text.trim()) return;
     setLines(current => [...current.slice(-29), { id: ++lineId.current, role, text: text.trim() }]);
+  }, []);
+
+  const appendTranscript = useCallback((role: "user" | "assistant", chunk: string) => {
+    if (!chunk) return;
+    setLines(current => {
+      const activeId = transcriptLineIds.current[role];
+      const existing = activeId == null ? undefined : current.find(line => line.id === activeId);
+      if (existing) {
+        const separator = existing.text && !/\\s$/.test(existing.text) && !/^[\\s.,!?;:]/.test(chunk) ? " " : "";
+        return current.map(line => line.id === activeId ? { ...line, text: (line.text + separator + chunk).trim() } : line);
+      }
+      const id = ++lineId.current;
+      transcriptLineIds.current[role] = id;
+      return [...current.slice(-29), { id, role, text: chunk.trim() }];
+    });
   }, []);
 
   const stop = useCallback(() => {
@@ -168,11 +183,17 @@ export function VoiceAssistant() {
       addLine("system", "Session vocale connectée. Vous pouvez parler à Leanna.");
     }
     const serverContent = message.serverContent;
-    if (serverContent?.inputTranscription?.text) addLine("user", serverContent.inputTranscription.text);
-    if (serverContent?.outputTranscription?.text) addLine("assistant", serverContent.outputTranscription.text);
+    if (serverContent?.inputTranscription?.text) appendTranscript("user", serverContent.inputTranscription.text);
+    if (serverContent?.outputTranscription?.text) appendTranscript("assistant", serverContent.outputTranscription.text);
     for (const part of serverContent?.modelTurn?.parts ?? []) {
       if (part.inlineData?.data && String(part.inlineData.mimeType ?? "").includes("audio/pcm")) playAudio(part.inlineData.data);
-      if (part.text) addLine("assistant", part.text);
+      // En mode AUDIO, la transcription dédiée est la source d'affichage prioritaire.
+      // Le texte du modelTurn sert uniquement de secours pour éviter les doublons.
+      if (part.text && !serverContent?.outputTranscription?.text) appendTranscript("assistant", part.text);
+    }
+    if (serverContent?.turnComplete) {
+      transcriptLineIds.current.user = null;
+      transcriptLineIds.current.assistant = null;
     }
     const calls = message.toolCall?.functionCalls ?? [];
     if (calls.length && socket.current?.readyState === WebSocket.OPEN) {
@@ -183,7 +204,7 @@ export function VoiceAssistant() {
       }
       socket.current.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
     }
-  }, [addLine, playAudio, runTool]);
+  }, [addLine, appendTranscript, playAudio, runTool]);
 
   const start = useCallback(async () => {
     if (!status.data?.configured) {
