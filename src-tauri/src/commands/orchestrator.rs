@@ -115,6 +115,7 @@ async fn execute_one_task(
  orchestration_id:&str,objective:&str,task:ReadyTask,key:&str,event_sink:Arc<Channel<OrchestrationEvent>>,
 )->AppResult<()>{
  let agent_id=task.agent_id.clone().ok_or_else(||AppError::Validation(format!("Aucun agent affecté à la tâche '{}'.",task.title)))?;
+ set_task_status(db,orchestration_id,&task.id,"running",None,None).await?;
  let mission=if task.instructions.trim().is_empty(){format!("Objectif global : {objective}\n\nTâche à réaliser : {}",task.title)}else{format!("Objectif global : {objective}\n\nTâche : {}\n\nInstructions : {}",task.title,task.instructions)};
  event_sink.send(OrchestrationEvent::TaskStarted{orchestration_id:orchestration_id.into(),task_id:task.id.clone(),agent_id:agent_id.clone()}).ok();
  let event_plan=orchestration_id.to_string();let event_task=task.id.clone();let sink=event_sink.clone();
@@ -145,7 +146,11 @@ pub async fn orchestrator_start(
  let sink=Arc::new(on_event);
  loop {
   let mut ready=load_ready_tasks(&db,&orchestration_id,&strategy).await?;
-  if ready.is_empty(){break}
+  if ready.is_empty(){
+   let pending:i64=sqlx::query_scalar("SELECT COUNT(*) FROM orchestration_tasks WHERE orchestration_id=? AND status='pending'").bind(&orchestration_id).fetch_one(&db.pool).await?;
+   if pending>0 {sqlx::query("UPDATE orchestration_runs SET status='failed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(&orchestration_id).execute(&db.pool).await?;return Err(AppError::Validation("Des tâches restent bloquées car leurs dépendances ne sont pas terminées.".into()))}
+   break
+  }
   if ready.iter().any(|t|t.agent_id.is_none()){sqlx::query("UPDATE orchestration_runs SET status='failed' WHERE id=?").bind(&orchestration_id).execute(&db.pool).await?;return Err(AppError::Validation("Chaque tâche prête doit être affectée à un agent.".into()))}
   if strategy=="sequential"{ready.truncate(1)}else{
    let mut seen=std::collections::HashSet::new();
