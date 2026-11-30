@@ -1,4 +1,5 @@
 pub mod calculator;
+pub mod browser;
 pub mod executor;
 pub mod registry;
 
