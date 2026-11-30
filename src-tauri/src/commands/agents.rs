@@ -170,7 +170,7 @@ pub async fn agents_run(
 /// Runs the persisted agent lifecycle with injectable provider/key/context dependencies.
 /// The Tauri command above supplies application state; tests exercise this same runtime
 /// against SQLite, a mock provider, and a real Tauri IPC Channel.
-async fn run_agent_runtime(
+pub(crate) async fn run_agent_runtime(
  agent_id: String,
  mission: String,
  on_event: Channel<RunEvent>,
