@@ -90,7 +90,7 @@ describe("Leanna shell", () => {
     await user.click(within(nav).getAllByRole("button", { name: "Renommer Nouvelle conversation" })[0]!);
     const renameInput = screen.getByRole("textbox", { name: "Nouveau titre de conversation" });
     await user.clear(renameInput);
-    await user.type(renameInput, "Projet Alpha");
+    await user.type(renameInput, "Projet   Alpha");
     await user.click(screen.getByRole("button", { name: "Enregistrer le titre" }));
     expect(within(nav).getByRole("button", { name: "Projet Alpha" })).toBeInTheDocument();
 
