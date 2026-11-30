@@ -75,7 +75,7 @@ async fn run_agent_provider_step(
  client.chat_stream(key, request, cancel, on_delta).await
 }
 
-fn validate(i:&AgentInput)->AppResult<()> {
+pub(crate) fn validate_agent_input(i:&AgentInput)->AppResult<()> {
  if i.name.trim().is_empty() || i.name.len()>120 { return Err(AppError::Validation("Le nom doit contenir 1 à 120 caractères.".into())); }
  if i.model_id.is_empty() || i.model_id.len()>200 || !i.model_id.chars().all(|c| c.is_ascii_alphanumeric() || "/-_.:@".contains(c)) { return Err(AppError::Validation("Identifiant de modèle invalide.".into())); }
  if !(0.0..=2.0).contains(&i.temperature) || !(1..=1_000_000).contains(&i.max_tokens) || !(1..=86400).contains(&i.timeout_secs) || !(1..=50).contains(&i.max_iterations) || !i.budget_usd.is_finite() || i.budget_usd<0.0 { return Err(AppError::Validation("Paramètres agent hors limites.".into())); }
@@ -92,7 +92,7 @@ pub async fn agents_list(db:State<'_,Database>)->AppResult<Vec<Agent>>{
 }
 #[tauri::command]
 pub async fn agents_create(input:AgentInput,db:State<'_,Database>)->AppResult<Agent>{
- validate(&input)?; let id=uuid::Uuid::new_v4().to_string();
+ validate_agent_input(&input)?; let id=uuid::Uuid::new_v4().to_string();
  sqlx::query("INSERT INTO agents(id,name,description,system_prompt,model_id,temperature,max_tokens,timeout_secs,max_iterations,budget_usd) VALUES(?,?,?,?,?,?,?,?,?,?)")
  .bind(&id).bind(input.name.trim()).bind(&input.description).bind(&input.system_prompt).bind(&input.model_id).bind(input.temperature).bind(input.max_tokens as i64).bind(input.timeout_secs as i64).bind(input.max_iterations as i64).bind(input.budget_usd).execute(&db.pool).await?;
  sqlx::query("INSERT INTO agent_permissions(agent_id, max_iterations, timeout_secs, budget_usd, approval_mode) VALUES(?,?,?,?, 'sensitive')").bind(&id).bind(input.max_iterations as i64).bind(input.timeout_secs as i64).bind(input.budget_usd).execute(&db.pool).await?;
