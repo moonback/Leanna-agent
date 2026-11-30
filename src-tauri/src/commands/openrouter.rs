@@ -156,7 +156,7 @@ pub fn validate_chat(
         return Err(AppError::Validation("1 à 200 messages attendus".into()));
     }
     for m in messages {
-        if !matches!(m.role.as_str(), "system" | "user" | "assistant" | "tool") {
+        if !matches!(m.role.as_str(), "system" | "user" | "assistant") {
             return Err(AppError::Validation(format!("rôle de message invalide : {}", m.role)));
         }
         if m.content.len() > 400_000 {
