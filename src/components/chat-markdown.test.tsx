@@ -35,4 +35,24 @@ describe("ChatMarkdown", () => {
     expect(screen.getByRole("link", { name: "documentation" })).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByRole("link", { name: "documentation" })).toHaveAttribute("target", "_blank");
   });
+  it("renders Markdown tables with header and body cells", () => {
+    render(<ChatMarkdown content={"| Nom | Statut |\n| --- | :---: |\n| Leanna | Active |\n| Agent | En pause |"} onCopyCode={vi.fn()} />);
+
+    const table = screen.getByRole("table");
+    expect(table).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Nom" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Leanna" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "En pause" })).toBeInTheDocument();
+  });
+
+  it("adds syntax token styling to fenced code without changing copied source", () => {
+    const onCopyCode = vi.fn();
+    render(<ChatMarkdown content={"\`\`\`ts\nconst answer = 42;\n\`\`\`"} onCopyCode={onCopyCode} />);
+
+    expect(screen.getByText("const")).toHaveClass("text-violet-500");
+    expect(screen.getByText("42")).toHaveClass("text-amber-500");
+    fireEvent.click(screen.getByRole("button", { name: "Copier le bloc de code" }));
+    expect(onCopyCode).toHaveBeenCalledWith("const answer = 42;");
+  });
+
 });
