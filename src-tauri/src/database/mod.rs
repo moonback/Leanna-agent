@@ -71,7 +71,7 @@ pub async fn schema_version(pool: &SqlitePool) -> AppResult<Option<i64>> {
 mod tests {
     use super::*;
 
-    const TABLES: [&str; 20] = [
+    const TABLES: [&str; 19] = [
         "agents",
         "agent_permissions",
         "agent_tools",
@@ -88,7 +88,6 @@ mod tests {
         "agent_teams",
         "agent_team_members",
         "scheduled_missions",
-        "browser_sessions",
         "orchestration_runs",
         "orchestration_tasks",
         "orchestration_dependencies",
