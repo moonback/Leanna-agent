@@ -10,10 +10,12 @@
 | Phase | État | Branche |
 |---|---|---|
 | Phase 0 — Fiabiliser le socle | En cours — récupération et build desktop validés sur Windows ; wrappers IPC Webview et scénario complet redémarrage desktop encore à couvrir | `feature/chat-phase-0-startup-recovery` |
-| Phase 1 — Route et expérience de chat | En cours — stockage versionné, migration, création/sélection de conversations validés sur Windows ; gestion complète des conversations à poursuivre | `feature/chat-phase-1-composer-drafts` |
+| Phase 1 — Route et expérience de chat | En cours — gestion multi-conversations : renommage, suppression confirmée, recherche, tri et date d’activité implémentés ; validation Windows en attente | `feature/chat-phase-1-composer-drafts` |
 | Phases 2 à 5 | À commencer | — |
 
 ### Journal de livraison
+
+- **Phase 1 / gestion des conversations :** ajout du renommage avec validation du titre, de la suppression avec confirmation explicite, de l’affichage de la date d’activité, de la recherche dans les titres et contenus, et du tri par activité récente/ancienne ou titre. La liste reste filtrée sans modifier les données persistées ; supprimer la dernière conversation en crée une nouvelle vide. Tests de service et parcours UI ajoutés. Validation Windows en attente.
 
 - **Validation Windows / PR #34 — conversations multiples, commit `1791ed3` :** validation utilisateur confirmée : `pnpm typecheck` réussi ; `pnpm test` réussi (**9 fichiers, 74 tests, 0 échec**) ; `pnpm build` réussi (**2 478 modules transformés**). Avertissement Vite non bloquant : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB. Les correctifs de normalisation des titres, d'état initial et de sélecteurs UI sont validés.
 - **Validation Windows / PR #34 — rendu Markdown :** validation utilisateur confirmée sur le commit `ea65fb3` : `pnpm typecheck` réussi ; `pnpm test` réussi (8 fichiers, 62 tests, 0 échec) ; `pnpm build` réussi (2 477 modules transformés). Avertissement Vite non bloquant conservé : bundle principal de 580,67 kB, au-dessus du seuil de 500 kB.
