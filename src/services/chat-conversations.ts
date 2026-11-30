@@ -38,15 +38,19 @@ function safeStorage(storage?: ChatStorage): ChatStorage | null {
   }
 }
 
+export function deriveChatConversationTitle(messages: ChatHistoryEntry[]): string {
+  const firstUserMessage = messages.find((message) => message.role === "user")?.content.trim();
+  return firstUserMessage
+    ? firstUserMessage.replace(/\\s+/g, " ").slice(0, MAX_TITLE_LENGTH)
+    : "Nouvelle conversation";
+}
+
 export function createChatConversation(
   messages: ChatHistoryEntry[] = [],
   draft = "",
   now = new Date().toISOString(),
 ): ChatConversation {
-  const firstUserMessage = messages.find((message) => message.role === "user")?.content.trim();
-  const title = firstUserMessage
-    ? firstUserMessage.replace(/\\s+/g, " ").slice(0, MAX_TITLE_LENGTH)
-    : "Nouvelle conversation";
+  const title = deriveChatConversationTitle(messages);
   return {
     id: crypto.randomUUID(),
     title,
