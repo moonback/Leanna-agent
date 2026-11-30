@@ -50,6 +50,20 @@ async function main(input) {
   try {
     for (const action of input.actions) {
       switch (action.type) {
+        case 'search': {
+          const searchUrl = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(String(action.query || '').slice(0, 500));
+          await page.goto(checkedUrl(searchUrl, allowed).href, { waitUntil: 'domcontentloaded', timeout: 20000 });
+          const results = await page.locator('.result').evaluateAll(nodes => nodes.slice(0, 10).map(node => {
+            const anchor = node.querySelector('.result__a');
+            const snippet = node.querySelector('.result__snippet');
+            if (!anchor) return null;
+            let href = anchor.href;
+            try { const parsed = new URL(href); href = parsed.searchParams.get('uddg') || href; } catch {}
+            return { title: (anchor.innerText || '').trim().slice(0, 300), url: href, snippet: (snippet?.innerText || '').trim().slice(0, 500) };
+          }).filter(Boolean));
+          responses.push({ type: 'search_results', query: String(action.query || '').slice(0, 500), results });
+          break;
+        }
         case 'goto': {
           const target = checkedUrl(action.url, allowed);
           await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 20000 });
