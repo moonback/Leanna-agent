@@ -13,7 +13,7 @@ import {useTools} from "@/hooks/use-tools";
 import {tools as toolsService,type AgentToolPermissions} from "@/services/tools";
 
 const METHODS=["GET","POST","PUT","PATCH","DELETE"];
-const empty:AgentToolPermissions={fsRead:false,fsWrite:false,fsCreate:false,fsModify:false,fsDelete:false,executeEnabled:false,networkEnabled:false,allowedDirs:[],allowedDomains:[],allowedMethods:["GET"],maxActions:50,maxIterations:10,timeoutSecs:300,budgetUsd:1,approvalMode:"manual"};
+const empty:AgentToolPermissions={fsRead:false,fsWrite:false,fsCreate:false,fsModify:false,fsDelete:false,executeEnabled:false,networkEnabled:false,allowedDirs:[],allowedDomains:[],allowedMethods:["GET"],maxActions:50,maxIterations:10,timeoutSecs:300,budgetUsd:1,approvalMode:"sensitive"};
 const riskLabel:Record<string,string>={low:"Faible",medium:"Modéré",high:"Élevé",critical:"Critique"};
 export function ToolsPage(){
  const {t}=useTranslation();
