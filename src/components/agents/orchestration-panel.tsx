@@ -33,7 +33,7 @@ export function OrchestrationPanel({ agents, teams }: { agents: Agent[]; teams: 
         id: task.id,
         title: task.title.trim(),
         instructions: task.instructions.trim(),
-        agentId: task.agentId,
+        agentId: task.agentId || null,
         dependsOn: task.dependsOnPrevious && previousTask ? [previousTask.id] : [],
       };
     });
