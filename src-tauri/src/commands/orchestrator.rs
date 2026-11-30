@@ -73,7 +73,7 @@ async fn set_task_status(db:&Database,orchestration_id:&str,task_id:&str,status:
 
 #[tauri::command]
 pub async fn orchestrator_create_plan(input:PlanInput,db:State<'_,Database>)->AppResult<PlanSnapshot>{
- if input.objective.trim().is_empty()||input.objective.len()>100_000{return Err(AppError::Validation("Objectif vide ou trop long.".into()))}
+ if input.objective.trim().is_empty()||input.objective.len()>20_000{return Err(AppError::Validation("Objectif vide ou trop long.".into()))}
  if !["sequential","parallel","hybrid"].contains(&input.strategy.as_str())||input.tasks.is_empty()||input.tasks.len()>100{return Err(AppError::Validation("Stratégie invalide ou nombre de tâches hors limites (1 à 100).".into()))}
  for task in &input.tasks {if task.id.trim().is_empty()||task.id.len()>80||task.title.trim().is_empty()||task.title.len()>500||task.instructions.len()>20_000{return Err(AppError::Validation("Tâche invalide.".into()))}}
  let dag:Vec<PlannedTask>=input.tasks.iter().map(|t|PlannedTask{id:t.id.clone(),depends_on:t.depends_on.clone()}).collect();
