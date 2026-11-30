@@ -347,7 +347,7 @@ export function ChatWorkspace() {
   };
 
   return (
-    <section data-request-state={requestState} className="mx-auto flex min-h-[min(760px,calc(100vh-11rem))] w-full max-w-5xl flex-col">
+    <section data-request-state={requestState} className="mx-auto flex min-h-[min(760px,calc(100vh-11rem))] w-full max-w-8xl flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-1 pb-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -481,7 +481,7 @@ export function ChatWorkspace() {
             {runStatus && <span className="text-primary">{runStatus}</span>}
           </div>
         )}
-        <div className="mx-auto max-w-3xl rounded-[1.65rem] border border-border/80 bg-card shadow-[0_8px_35px_-18px_rgba(0,0,0,0.28)] transition-all focus-within:border-primary/35 focus-within:shadow-[0_10px_40px_-18px_rgba(0,0,0,0.35)]">
+        <div className="mx-auto max-w-5xl rounded-[1.65rem] border border-border/80 bg-card shadow-[0_8px_35px_-18px_rgba(0,0,0,0.28)] transition-all focus-within:border-primary/35 focus-within:shadow-[0_10px_40px_-18px_rgba(0,0,0,0.35)]">
           <Textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
@@ -505,7 +505,7 @@ export function ChatWorkspace() {
             </div>
           </div>
         </div>
-        <div className="mx-auto mt-2 flex max-w-3xl items-center justify-between px-2 text-[10px] text-muted-foreground/70">
+        <div className="mx-auto mt-2 flex max-w-5xl items-center justify-between px-2 text-[10px] text-muted-foreground/70">
           <span>{selectedAgent ? "Votre message lancera une mission." : "Leanna peut faire des erreurs. Vérifiez les informations importantes."}</span>
           <Link to="/agents" className="inline-flex items-center gap-1 transition-colors hover:text-foreground"><Activity className="size-3" />{runningAgents.length ? `${runningAgents.length} en cours` : "Agents"}</Link>
         </div>
