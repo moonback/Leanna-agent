@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 const { chromium } = require('playwright');
+const { lookup } = require('node:dns/promises');
+const net = require('node:net');
 const readline = require('node:readline');
 
 const MAX_INPUT = 64 * 1024;
@@ -16,6 +18,11 @@ function isAllowedHost(host, allowed) {
     return rule.startsWith('*.') ? name.endsWith('.' + rule.slice(2)) : name === rule;
   });
 }
+function isPublicIp(value) {
+  if (net.isIP(value) === 4) { const p=value.split('.').map(Number); return !(p[0]===0||p[0]===10||p[0]===127||p[0]>=224||(p[0]===169&&p[1]===254)||(p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)); }
+  if (net.isIP(value) === 6) { const v=value.toLowerCase(); return v==='::1' ? false : !(v.startsWith('fc')||v.startsWith('fd')||v.startsWith('fe8')||v.startsWith('fe9')||v.startsWith('fea')||v.startsWith('feb')||v.startsWith('::ffff:127.')||v==='::'); }
+  return false;
+}
 function checkedUrl(raw, allowed) {
   const url = new URL(raw);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || !isAllowedHost(url.hostname, allowed)) {
@@ -30,6 +37,14 @@ async function main(input) {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: 'block' });
   const page = await context.newPage();
+  await page.route('**/*', async route => {
+    try {
+      const target = checkedUrl(route.request().url(), allowed);
+      const records = await lookup(target.hostname, { all: true, verbatim: true });
+      if (!records.length || records.some(record => !isPublicIp(record.address))) return route.abort('blockedbyclient');
+      return route.continue();
+    } catch { return route.abort('blockedbyclient'); }
+  });
   page.setDefaultTimeout(10000);
   const responses = [];
   try {
