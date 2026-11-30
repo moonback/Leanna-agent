@@ -16,7 +16,7 @@
 ### Journal de livraison
 
 - **Validation Windows / PR #34 :** `pnpm typecheck` réussi ; `pnpm test` réussi (5 fichiers, 49 tests) ; `pnpm build` réussi. Avertissement Vite non bloquant sur le bundle principal de 580,67 kB. Le test manuel de conservation du brouillon après navigation reste à effectuer.
-- **Phase 1 / lot composer (en cours) :** le brouillon est restauré depuis `localStorage` au montage du chat, sauvegardé à chaque modification et peut être effacé explicitement. Les erreurs/quota de stockage restent non bloquants. Cette première tranche prépare la conservation des brouillons lors des navigations ; les tests et la validation Windows restent à exécuter.
+- **Phase 1 / lot composer (en cours) :** le stockage du brouillon est isolé dans `src/services/chat-draft.ts` ; restauration, sauvegarde, suppression et erreurs/quota sont couverts par `chat-draft.test.ts`. Le composant reste utilisable si le stockage est indisponible. Les tests ajoutés doivent encore être exécutés sur Windows ; le parcours manuel `/chat` → autre page → `/chat` reste à valider.
 
 - **Phase 0 / lot 2 (en cours) :** ajout et intégration dans `ChatWorkspace` d’une machine à états explicite pour les requêtes (`idle`, `starting`, `active`, `cancellation_requested`, `completed`, `cancelled`, `failed`). Les transitions sont synchronisées avec les deltas, les événements `step`/`finished` et les retours des demandes d’arrêt ; un arrêt refusé ramène la requête à l’état actif. Les tests unitaires couvrent les transitions valides et invalides, l’annulation avant réception du `runId` et la reprise après refus. Les tests d’intégration OpenRouter/agents, les scénarios de fermeture et les validations complètes restent à faire.
 
@@ -212,7 +212,7 @@ Ordre recommandé : terminer P0 avant d'investir dans les fonctions avancées.
 - [ ] Auto-ajuster la hauteur du champ jusqu'à une limite raisonnable.
 - [ ] Conserver le raccourci Entrée / Maj+Entrée et le rendre configurable si nécessaire.
 - [ ] Ajouter un compteur de caractères ou de tokens estimés si utile.
-- [ ] Ajouter un bouton d'effacement du brouillon.
+- [x] Ajouter un bouton d'effacement du brouillon.
 - [ ] Prévenir la perte d'un brouillon lors d'un changement de conversation.
 - [ ] Ajouter un état désactivé explicite lorsqu'aucun modèle n'est configuré.
 - [ ] Ajouter une confirmation avant de quitter une conversation avec une requête active, si le comportement de fermeture le permet.
