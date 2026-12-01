@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Bot, GitBranch, Layers3, Play, Trash2, Users, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,14 +11,17 @@ import type { AgentTeam } from "@/types/teams";
 import { orchestrator } from "@/services/orchestrator";
 import type { OrchestrationEvent, OrchestrationPlan, OrchestrationStrategy, OrchestrationTaskInput, RevisionProposal } from "@/services/orchestrator";
 
-type DraftTask = { id: string; title: string; instructions: string; agentId: string; dependsOnPrevious: boolean; verificationCriteria: string };
-const newTask = (): DraftTask => ({ id: crypto.randomUUID(), title: "", instructions: "", agentId: "", dependsOnPrevious: false, verificationCriteria: "" });
+type DraftTask = { id: string; title: string; instructions: string; agentId: string; dependsOn: string[]; verificationCriteria: string };
+const newTask = (): DraftTask => ({ id: crypto.randomUUID(), title: "", instructions: "", agentId: "", dependsOn: [], verificationCriteria: "" });
 
 export function OrchestrationPanel({ agents, teams }: { agents: Agent[]; teams: AgentTeam[] }) {
   const [objective, setObjective] = useState("");
   const [strategy, setStrategy] = useState<OrchestrationStrategy>("hybrid");
   const [teamId, setTeamId] = useState("");
   const selectedTeam = teams.find(team => team.id === teamId);
+  const availableAgents = selectedTeam ? agents.filter(agent => selectedTeam.members.some(member => member.agentId === agent.id)) : agents;
+  const completedTasks = plan?.tasks.filter(task => ["completed", "verified"].includes(task.status)).length ?? 0;
+  const progress = plan?.tasks.length ? Math.round(completedTasks / plan.tasks.length * 100) : 0;
   const [tasks, setTasks] = useState<DraftTask[]>([newTask()]);
   const [plan, setPlan] = useState<OrchestrationPlan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,11 +32,8 @@ export function OrchestrationPanel({ agents, teams }: { agents: Agent[]; teams: 
   const create = async () => {
     const valid = tasks.filter(task => task.title.trim() && (teamId || task.agentId));
     if (!objective.trim() || valid.length === 0) { toast.error("Indiquez un objectif, une équipe ou affectez chaque tâche à un agent."); return; }
-    const payload: OrchestrationTaskInput[] = valid.map((task, index) => {
-      const previousTask = valid[index - 1];
-      return { id: task.id, title: task.title.trim(), instructions: task.instructions.trim(), agentId: task.agentId || null,
-        dependsOn: task.dependsOnPrevious && previousTask ? [previousTask.id] : [] };
-    });
+    const validIds = new Set(valid.map(task => task.id));
+    const payload: OrchestrationTaskInput[] = valid.map(task => ({ id: task.id, title: task.title.trim(), instructions: task.instructions.trim(), agentId: task.agentId || null, dependsOn: task.dependsOn.filter(dependencyId => validIds.has(dependencyId)) }));
     setBusy(true);
     try {
       const created = await orchestrator.createPlan({ objective: objective.trim(), strategy, teamId: teamId || null, tasks: payload });
