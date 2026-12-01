@@ -379,7 +379,7 @@ export function ChatWorkspace() {
         </div>
       </header>
 
-      {historySidebarOpen && <aside id="chat-history-sidebar" aria-label="Historique des conversations" className="absolute inset-y-14 left-0 z-30 flex w-[min(340px,calc(100vw-2rem))] flex-col gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-2xl backdrop-blur-xl">
+      {historySidebarOpen && <aside id="chat-history-sidebar" aria-label="Historique des conversations" className="fixed right-4 top-20 bottom-4 z-50 flex w-[min(340px,calc(100vw-2rem))] flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card/95 p-3 shadow-2xl backdrop-blur-xl">
         <div className="flex items-center justify-between gap-2">
           <div><h4 className="text-sm font-semibold">Conversations</h4><p className="text-[11px] text-muted-foreground">{conversations.length} au total</p></div>
           <Button size="icon" variant="ghost" className="size-8" aria-label="Fermer l’historique" onClick={() => setHistorySidebarOpen(false)}><X className="size-4" /></Button>
