@@ -75,7 +75,7 @@ export function DashboardPage() {
     {dashboard.isError && <ErrorState title="Activité des agents indisponible" error={dashboard.error} onRetry={() => void dashboard.refetch()} />}
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold tracking-tight">{t("Indicateurs clés")}</h3><span className="text-[11px] text-muted-foreground">Actualisé automatiquement</span></div>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{stats.map(stat => <StatCard key={stat.label} stat={stat} loading={loading} />)}</div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-4">{stats.map(stat => <StatCard key={stat.label} stat={stat} loading={loading} />)}</div>
     </section>
     <Card className="gap-0 overflow-hidden p-0">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-4 sm:px-6">
