@@ -363,7 +363,8 @@ export function ChatWorkspace() {
           </Badge>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <Button size="sm" variant={historySidebarOpen ? "secondary" : "ghost"} className="h-8 gap-1.5 px-2.5 text-xs" aria-expanded={historySidebarOpen} aria-controls="chat-history-sidebar" onClick={() => setHistorySidebarOpen((open) => !open)}><PanelLeftOpen className="size-4" /><span className="hidden sm:inline">Historique</span></Button>
           <label className="sr-only" htmlFor="chat-target">Choisir un assistant</label>
           <select id="chat-target" aria-label="Assistant ou agent" className="h-8 max-w-[190px] rounded-lg border border-border/70 bg-background px-2.5 text-xs outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" value={target} onChange={(event) => setTarget(event.target.value)} disabled={busy}>
             <option value="leanna">Leanna · OpenRouter</option>
@@ -374,9 +375,6 @@ export function ChatWorkspace() {
           </Button>
           <Button asChild size="icon" variant="ghost" aria-label="Paramètres des modèles" title="Paramètres des modèles">
             <Link to="/models"><Settings2 /></Link>
-          </Button>
-          <Button size="icon" variant="ghost" aria-label="Créer une conversation" title="Nouvelle conversation" onClick={newConversation} disabled={busy}>
-            <Plus />
           </Button>
         </div>
       </header>
@@ -421,9 +419,9 @@ export function ChatWorkspace() {
           ))}
           {!visibleConversations.length && <p className="px-2 py-3 text-xs text-muted-foreground">Aucune conversation correspondante.</p>}
         </nav>
-      </section>
+      </aside>}
 
-      <div className="flex-1 overflow-y-auto px-1 py-7 sm:px-5">
+      <div className="flex-1 overflow-y-auto px-1 py-5 sm:px-5">
         {!history.length ? (
           <div className="flex min-h-[430px] flex-col items-center justify-center pb-8 text-center">
             <div className="mb-6 flex size-14 items-center justify-center rounded-2xl border border-primary/15 bg-primary/10 text-primary shadow-sm">
