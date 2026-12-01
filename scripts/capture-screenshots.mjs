@@ -14,6 +14,7 @@
  *
  * LEANNA_PLAYWRIGHT_MODULE peut pointer vers le dossier/module Playwright global.
  */
+import { execSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -60,18 +61,42 @@ function readArgs(argv) {
   return options;
 }
 
+async function importPlaywrightFromDir(dirPath) {
+  const resolvedPath = path.resolve(dirPath);
+  const stats = await fs.stat(resolvedPath);
+  const entryPoint = stats.isDirectory() ? path.join(resolvedPath, "index.mjs") : resolvedPath;
+  return import(pathToFileURL(entryPoint).href);
+}
+
+function getGlobalNpmRoot() {
+  try {
+    return execSync("npm root -g", {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return process.env.APPDATA ? path.join(process.env.APPDATA, "npm", "node_modules") : null;
+  }
+}
+
 async function loadPlaywright() {
   const configuredModule = process.env.LEANNA_PLAYWRIGHT_MODULE;
   if (configuredModule) {
-    const resolvedPath = path.resolve(configuredModule);
-    const stats = await fs.stat(resolvedPath);
-    const entryPoint = stats.isDirectory() ? path.join(resolvedPath, "index.mjs") : resolvedPath;
-    return import(pathToFileURL(entryPoint).href);
+    return importPlaywrightFromDir(configuredModule);
   }
 
   try {
     return await import("playwright");
   } catch {
+    const globalRoot = getGlobalNpmRoot();
+    if (globalRoot) {
+      try {
+        return await importPlaywrightFromDir(path.join(globalRoot, "playwright"));
+      } catch {
+        // Fall through to error below.
+      }
+    }
+
     throw new Error(
       "Playwright est introuvable. Installez-le avec « npm install --global playwright » " +
       "puis « playwright install chromium », ou définissez LEANNA_PLAYWRIGHT_MODULE.",
