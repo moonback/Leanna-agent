@@ -438,10 +438,20 @@ export function ChatWorkspace() {
                 <span className="block text-sm font-medium">Organiser un projet</span>
                 <span className="mt-1 block text-xs leading-5 text-muted-foreground">Structurer les étapes et définir les priorités.</span>
               </button>
-              <button type="button" onClick={() => setDraft("Analyse le code de mon projet et propose des améliorations.")} className="group rounded-2xl border border-border/70 bg-card/60 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-accent/60">
+              <button type="button" onClick={() => setDraft("Analyse le code de mon projet et propose des améliorations.")} className="chat-suggestion group rounded-2xl border border-border/70 bg-card/60 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-accent/60">
                 <Activity className="mb-3 size-4 text-primary" />
                 <span className="block text-sm font-medium">Analyser un projet</span>
                 <span className="mt-1 block text-xs leading-5 text-muted-foreground">Repérer les améliorations possibles dans le code.</span>
+              </button>
+              <button type="button" onClick={() => setDraft("Aide-moi à décomposer cet objectif en tâches dépendantes et à définir une stratégie d'orchestration multi-agents.")} className="chat-suggestion group rounded-2xl border border-border/70 bg-card/60 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-accent/60">
+                <Bot className="mb-3 size-4 text-primary" />
+                <span className="block text-sm font-medium">Orchestrer une mission</span>
+                <span className="mt-1 block text-xs leading-5 text-muted-foreground">Définir les tâches, les agents et leurs dépendances.</span>
+              </button>
+              <button type="button" onClick={() => setDraft("Aide-moi à définir un nouvel agent : son rôle, ses instructions, ses outils et ses critères de réussite.")} className="chat-suggestion group rounded-2xl border border-border/70 bg-card/60 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-accent/60">
+                <Sparkles className="mb-3 size-4 text-primary" />
+                <span className="block text-sm font-medium">Concevoir un agent</span>
+                <span className="mt-1 block text-xs leading-5 text-muted-foreground">Définir un rôle clair et des permissions adaptées.</span>
               </button>
             </div>
           </div>
