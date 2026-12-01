@@ -379,7 +379,12 @@ export function ChatWorkspace() {
         </div>
       </header>
 
-      {historySidebarOpen && <aside id="chat-history-sidebar" aria-label="Historique des conversations" className="absolute inset-y-14 left-0 z-30 flex w-[min(340px,calc(100vw-2rem))] flex-col gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-2xl backdrop-blur-xl">\n        <div className="flex items-center justify-between gap-2">\n          <div><h4 className="text-sm font-semibold">Conversations</h4><p className="text-[11px] text-muted-foreground">{conversations.length} au total</p></div>\n          <Button size="icon" variant="ghost" className="size-8" aria-label="Fermer l’historique" onClick={() => setHistorySidebarOpen(false)}><X className="size-4" /></Button>\n        </div>\n        <Button onClick={newConversation} disabled={busy} className="h-9 w-full justify-start gap-2 text-xs"><Plus className="size-4" />Nouvelle conversation</Button>
+      {historySidebarOpen && <aside id="chat-history-sidebar" aria-label="Historique des conversations" className="absolute inset-y-14 left-0 z-30 flex w-[min(340px,calc(100vw-2rem))] flex-col gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-2xl backdrop-blur-xl">
+        <div className="flex items-center justify-between gap-2">
+          <div><h4 className="text-sm font-semibold">Conversations</h4><p className="text-[11px] text-muted-foreground">{conversations.length} au total</p></div>
+          <Button size="icon" variant="ghost" className="size-8" aria-label="Fermer l’historique" onClick={() => setHistorySidebarOpen(false)}><X className="size-4" /></Button>
+        </div>
+        <Button onClick={newConversation} disabled={busy} className="h-9 w-full justify-start gap-2 text-xs"><Plus className="size-4" />Nouvelle conversation</Button>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
