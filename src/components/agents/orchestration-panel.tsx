@@ -21,10 +21,10 @@ export function OrchestrationPanel({ agents, teams }: { agents: Agent[]; teams: 
   const [teamId, setTeamId] = useState("");
   const selectedTeam = teams.find(team => team.id === teamId);
   const availableAgents = selectedTeam ? agents.filter(agent => selectedTeam.members.some(member => member.agentId === agent.id)) : agents;
-  const completedTasks = plan?.tasks.filter(task => ["completed", "verified"].includes(task.status)).length ?? 0;
-  const progress = plan?.tasks.length ? Math.round(completedTasks / plan.tasks.length * 100) : 0;
   const [tasks, setTasks] = useState<DraftTask[]>([newTask()]);
   const [plan, setPlan] = useState<OrchestrationPlan | null>(null);
+  const completedTasks = plan?.tasks.filter(task => ["completed", "verified"].includes(task.status)).length ?? 0;
+  const progress = plan?.tasks.length ? Math.round(completedTasks / plan.tasks.length * 100) : 0;
   const [busy, setBusy] = useState(false);
   const [events, setEvents] = useState<OrchestrationEvent[]>([]);
   const [revision, setRevision] = useState<RevisionProposal | null>(null);
