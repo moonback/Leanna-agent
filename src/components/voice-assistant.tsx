@@ -142,8 +142,12 @@ export function VoiceAssistant() {
         return { status: "invalid_argument", retryable: false, message: "Le nom ou la description dépasse la longueur autorisée." };
       }
       try {
-        const [existingAgents, catalog] = await Promise.all([agents.list(), openrouter.listModels(false)]);
-        const modelId = existingAgents[0]?.modelId ?? catalog.find(model => model.isDefault)?.id ?? catalog[0]?.id;
+        const existingAgents = await agents.list();
+        let modelId = existingAgents[0]?.modelId;
+        if (!modelId) {
+          const catalog = await openrouter.listModels(false);
+          modelId = catalog.find(model => model.isDefault)?.id ?? catalog[0]?.id;
+        }
         if (!modelId) {
           return { status: "configuration_required", retryable: false, message: "Aucun modèle OpenRouter disponible. Configurez OpenRouter et choisissez un modèle avant de créer un agent." };
         }
@@ -210,7 +214,7 @@ export function VoiceAssistant() {
       }
     }
     return { status: "unknown_tool", retryable: false, message: "Outil vocal inconnu." };
-  }, []);
+  }, [addLine]);
 
   const handleServerMessage = useCallback(async (message: Record<string, any>) => {
     if (message.error) {
