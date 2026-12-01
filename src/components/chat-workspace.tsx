@@ -347,7 +347,7 @@ export function ChatWorkspace() {
   };
 
   return (
-    <section data-request-state={requestState} className="mx-auto flex min-h-[min(760px,calc(100vh-11rem))] w-full max-w-8xl flex-col">
+    <section data-request-state={requestState} className="chat-workspace mx-auto flex min-h-[min(760px,calc(100vh-9.5rem))] w-full max-w-[90rem] flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-1 pb-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -393,7 +393,7 @@ export function ChatWorkspace() {
         </div>
         <nav aria-label="Conversations" className="flex min-w-0 items-start gap-2 overflow-x-auto pb-1">
           {visibleConversations.map((conversation) => (
-            <div key={conversation.id} className={conversation.id === chatState.activeId ? "min-w-40 max-w-56 shrink-0 rounded-xl border border-primary/25 bg-primary/5 p-2" : "min-w-40 max-w-56 shrink-0 rounded-xl border border-border/60 p-2"}>
+            <div key={conversation.id} className={conversation.id === chatState.activeId ? "chat-conversation-tab chat-conversation-tab-active min-w-40 max-w-56 shrink-0 rounded-xl border border-primary/25 bg-primary/5 p-2" : "chat-conversation-tab min-w-40 max-w-56 shrink-0 rounded-xl border border-border/60 p-2"}>
               {renamingId === conversation.id ? (
                 <div className="flex items-center gap-1">
                   <input autoFocus aria-label="Nouveau titre de conversation" value={renameValue} maxLength={60} onChange={(event) => setRenameValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveRename(conversation.id); if (event.key === "Escape") setRenamingId(null); }} className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs" />
@@ -433,7 +433,7 @@ export function ChatWorkspace() {
               Posez une question, explorez une idée ou confiez une tâche à l’un de vos agents.
             </p>
             <div className="mt-8 grid w-full max-w-2xl gap-3 sm:grid-cols-2">
-              <button type="button" onClick={() => setDraft("Aide-moi à organiser mon prochain projet.")} className="group rounded-2xl border border-border/70 bg-card/60 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-accent/60">
+              <button type="button" onClick={() => setDraft("Aide-moi à organiser mon prochain projet.")} className="chat-suggestion group rounded-2xl border border-border/70 bg-card/60 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-accent/60">
                 <MessageSquare className="mb-3 size-4 text-primary" />
                 <span className="block text-sm font-medium">Organiser un projet</span>
                 <span className="mt-1 block text-xs leading-5 text-muted-foreground">Structurer les étapes et définir les priorités.</span>
@@ -481,7 +481,7 @@ export function ChatWorkspace() {
             {runStatus && <span className="text-primary">{runStatus}</span>}
           </div>
         )}
-        <div className="mx-auto max-w-5xl rounded-[1.65rem] border border-border/80 bg-card shadow-[0_8px_35px_-18px_rgba(0,0,0,0.28)] transition-all focus-within:border-primary/35 focus-within:shadow-[0_10px_40px_-18px_rgba(0,0,0,0.35)]">
+        <div className="chat-composer mx-auto max-w-5xl rounded-[1.4rem] border border-border/80 bg-card shadow-[0_8px_35px_-18px_rgba(0,0,0,0.28)] transition-all focus-within:border-primary/35 focus-within:shadow-[0_10px_40px_-18px_rgba(0,0,0,0.35)]">
           <Textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
