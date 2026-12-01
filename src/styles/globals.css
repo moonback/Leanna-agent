@@ -312,3 +312,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
 @media (prefers-reduced-motion: reduce) {
   .chat-conversation-tab, .chat-suggestion, .chat-composer { transition: none !important; }
 }
+
+[data-sonner-toaster] { font-family: var(--font-sans); }
+[data-sonner-toast] {
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  background: color-mix(in oklch, var(--popover) 92%, transparent) !important;
+  box-shadow: var(--shadow-float) !important;
+  backdrop-filter: blur(16px) saturate(140%);
+  font-size: 13px !important;
+}
+[data-sonner-toast][data-type="error"] { border-color: color-mix(in oklch, var(--destructive) 34%, var(--border)) !important; }
+[data-sonner-toast][data-type="success"] { border-color: color-mix(in oklch, var(--success) 32%, var(--border)) !important; }
