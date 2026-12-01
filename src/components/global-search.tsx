@@ -102,7 +102,7 @@ export function GlobalSearch() {
   };
 
   return (
-    <div className="relative w-72">
+    <div className="relative w-64 xl:w-72 max-[900px]:w-52 max-[760px]:w-40 max-[600px]:w-32">
       <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <input
         ref={inputRef}
@@ -136,9 +136,9 @@ export function GlobalSearch() {
             inputRef.current?.blur();
           }
         }}
-        className="h-8 w-full rounded-md border bg-muted/40 pr-12 pl-8 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="h-9 w-full rounded-xl border border-border/80 bg-muted/35 pr-11 pl-9 text-[12px] shadow-inner shadow-black/[.02] outline-none placeholder:text-muted-foreground/80 focus-visible:border-primary/50 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-primary/10"
       />
-      <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border bg-background px-1.5 font-mono text-[10px] text-muted-foreground">
+      <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-md border bg-background/80 px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground max-[760px]:hidden">
         Ctrl K
       </kbd>
       {open && (
