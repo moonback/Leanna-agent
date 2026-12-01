@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { call } from "@/services/ipc";
 import { agents } from "@/services/agents";
+import { openrouter } from "@/services/openrouter";
 import { settings, DEFAULT_VOICE_SYSTEM_PROMPT } from "@/services/settings";
-import type { Agent, AgentRun, RunEvent } from "@/types/agents";
+import type { Agent, AgentInput, AgentRun, RunEvent } from "@/types/agents";
 
 type GeminiStatus = { configured: boolean };
 type VoiceLine = { id: number; role: "user" | "assistant" | "system"; text: string };
@@ -19,6 +20,7 @@ const MODEL = "models/gemini-3.8-live";
 const VOICE_TOOLS = [{
   functionDeclarations: [
     { name: "list_agents", description: "Liste les agents disponibles et leur état actuel.", parameters: { type: "OBJECT", properties: {} } },
+    { name: "create_agent", description: "Crée un nouvel agent lorsqu’aucun agent existant ne convient à la mission. Déduis un nom et une description précis du besoin exprimé. Demande une précision seulement si le rôle ou le périmètre est réellement ambigu. N’annonce jamais la création avant son succès.", parameters: { type: "OBJECT", properties: { name: { type: "STRING", description: "Nom court et explicite du nouvel agent" }, description: { type: "STRING", description: "Rôle, spécialité et périmètre de l’agent" }, systemPrompt: { type: "STRING", description: "Instructions système détaillées adaptées au rôle (facultatif)" } }, required: ["name", "description"] } },
     { name: "start_agent_mission", description: "Lance une mission sur l'agent choisi. Demande une confirmation orale si la mission ou l'agent n'est pas clair.", parameters: { type: "OBJECT", properties: { agentId: { type: "STRING", description: "Identifiant exact de l'agent" }, mission: { type: "STRING", description: "Mission à exécuter" } }, required: ["agentId", "mission"] } },
     { name: "get_agent_missions", description: "Affiche l'historique récent des missions d'un agent.", parameters: { type: "OBJECT", properties: { agentId: { type: "STRING", description: "Identifiant exact de l'agent" } }, required: ["agentId"] } },
   ],
@@ -129,6 +131,46 @@ export function VoiceAssistant() {
       const items = await agents.list();
       return { status: "ok", agents: items.map((agent: Agent) => ({ id: agent.id, name: agent.name, status: agent.status, description: agent.description })) };
     }
+    if (name === "create_agent") {
+      const agentName = String(args.name ?? "").trim();
+      const description = String(args.description ?? "").trim();
+      const systemPrompt = String(args.systemPrompt ?? "").trim();
+      if (!agentName || !description) {
+        return { status: "invalid_argument", retryable: false, message: "Le nom et la description de l'agent sont obligatoires." };
+      }
+      if (agentName.length > 120 || description.length > 2000) {
+        return { status: "invalid_argument", retryable: false, message: "Le nom ou la description dépasse la longueur autorisée." };
+      }
+      try {
+        const [existingAgents, catalog] = await Promise.all([agents.list(), openrouter.listModels(false)]);
+        const modelId = existingAgents[0]?.modelId ?? catalog.find(model => model.isDefault)?.id ?? catalog[0]?.id;
+        if (!modelId) {
+          return { status: "configuration_required", retryable: false, message: "Aucun modèle OpenRouter disponible. Configurez OpenRouter et choisissez un modèle avant de créer un agent." };
+        }
+        const input: AgentInput = {
+          name: agentName,
+          description,
+          systemPrompt: systemPrompt || [
+            "Tu es " + agentName + ", un agent spécialisé.",
+            description,
+            "Analyse chaque mission, décompose-la en étapes concrètes, utilise les outils autorisés lorsqu'ils sont disponibles et vérifie tes résultats.",
+            "Respecte strictement les permissions, les approbations, les limites de budget et les règles de sécurité de l'application.",
+            "N'affirme jamais avoir réalisé une action qui n'a pas été effectivement exécutée."
+          ].join("\\n\\n"),
+          modelId,
+          temperature: 0.7,
+          maxTokens: 4096,
+          timeoutSecs: 300,
+          maxIterations: 5,
+          budgetUsd: 1,
+        };
+        const created = await agents.create(input);
+        addLine("system", "Agent créé : " + created.name + " (" + created.modelId + ").");
+        return { status: "created", agent: { id: created.id, name: created.name, description: created.description, modelId: created.modelId } };
+      } catch (error) {
+        return { status: "error", retryable: false, message: "La création de l'agent a échoué : " + String(error) };
+      }
+    }
     if (name === "get_agent_missions") {
       const agentId = String(args.agentId ?? "");
       const history = await agents.history(agentId);
@@ -231,7 +273,7 @@ export function VoiceAssistant() {
           setup: {
             model: MODEL,
             generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } },
-            systemInstruction: { parts: [{ text: systemPrompt }] },
+            systemInstruction: { parts: [{ text: systemPrompt + "\\n\\nGESTION DES AGENTS : commence par consulter les agents existants. Si aucun ne possède la spécialité nécessaire, crée un agent adapté avec create_agent, puis utilise-le pour la mission. Réutilise les agents existants lorsqu’ils conviennent. Attends le résultat de l’outil avant d’annoncer une création." }] },
             tools: VOICE_TOOLS,
             inputAudioTranscription: {},
             outputAudioTranscription: {},
