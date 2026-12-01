@@ -160,7 +160,7 @@ export function VoiceAssistant() {
             "Analyse chaque mission, décompose-la en étapes concrètes, utilise les outils autorisés lorsqu'ils sont disponibles et vérifie tes résultats.",
             "Respecte strictement les permissions, les approbations, les limites de budget et les règles de sécurité de l'application.",
             "N'affirme jamais avoir réalisé une action qui n'a pas été effectivement exécutée."
-          ].join("\\n\\n"),
+          ].join("\n\n"),
           modelId,
           temperature: 0.7,
           maxTokens: 4096,
@@ -277,7 +277,7 @@ export function VoiceAssistant() {
           setup: {
             model: MODEL,
             generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } },
-            systemInstruction: { parts: [{ text: systemPrompt + "\\n\\nGESTION DES AGENTS : commence par consulter les agents existants. Si aucun ne possède la spécialité nécessaire, crée un agent adapté avec create_agent, puis utilise-le pour la mission. Réutilise les agents existants lorsqu’ils conviennent. Attends le résultat de l’outil avant d’annoncer une création." }] },
+            systemInstruction: { parts: [{ text: systemPrompt + "\n\nGESTION DES AGENTS : commence par consulter les agents existants. Si aucun ne possède la spécialité nécessaire, crée un agent adapté avec create_agent, puis utilise-le pour la mission. Réutilise les agents existants lorsqu’ils conviennent. Attends le résultat de l’outil avant d’annoncer une création." }] },
             tools: VOICE_TOOLS,
             inputAudioTranscription: {},
             outputAudioTranscription: {},
