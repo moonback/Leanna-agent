@@ -63,8 +63,10 @@ function readArgs(argv) {
 async function loadPlaywright() {
   const configuredModule = process.env.LEANNA_PLAYWRIGHT_MODULE;
   if (configuredModule) {
-    const moduleUrl = pathToFileURL(path.resolve(configuredModule)).href;
-    return import(moduleUrl);
+    const resolvedPath = path.resolve(configuredModule);
+    const stats = await fs.stat(resolvedPath);
+    const entryPoint = stats.isDirectory() ? path.join(resolvedPath, "index.mjs") : resolvedPath;
+    return import(pathToFileURL(entryPoint).href);
   }
 
   try {
